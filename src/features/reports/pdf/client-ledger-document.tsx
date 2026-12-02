@@ -1,5 +1,6 @@
 import React from "react";
 import { Document, Image, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
+import { isDueDatePassed } from "@/lib/datetime";
 import { formatPkr } from "@/lib/money";
 import { SARDARS_MALL_MARK_DATA_URL } from "@/features/documents/pdf/logo-base64";
 import type { ClientLedgerReportData } from "../queries";
@@ -7,6 +8,7 @@ import type { ClientLedgerReportData } from "../queries";
 export interface ClientLedgerPdfProps {
   data: ClientLedgerReportData;
   mode?: "print" | "download";
+  asOfDate?: Date;
 }
 
 const styles = StyleSheet.create({
@@ -481,6 +483,7 @@ function formatDateTime(date: Date) {
 
 function computeScheduleRowsWithBalance(
   scheduleRows: NonNullable<ClientLedgerReportData["scheduleRows"]>,
+  asOfDate: Date = new Date(),
 ) {
   let totalDue = 0;
   let totalPaid = 0;
@@ -488,13 +491,23 @@ function computeScheduleRowsWithBalance(
 
   const rows = scheduleRows.map((row) => {
     const dueAmt = Number(row.amountPkr) || 0;
-    const isPaid = row.status?.toUpperCase() === "PAID";
+    const statusUpper = row.status?.toUpperCase() || "";
+    const isPaid = statusUpper === "PAID";
+    const isCancelled = statusUpper === "CANCELLED";
+    const isOverdue = statusUpper === "OVERDUE";
     const hasPaidAmt = row.paidAmountPkr && Number(row.paidAmountPkr) > 0;
     const paidAmt = hasPaidAmt ? Number(row.paidAmountPkr) : isPaid ? dueAmt : 0;
 
     totalDue += dueAmt;
     totalPaid += paidAmt;
-    runningBal = Math.max(0, runningBal + (dueAmt - paidAmt));
+
+    const duePassed =
+      !isCancelled && (isOverdue || isDueDatePassed(row.dueDate, asOfDate));
+    let balanceDue: number | null = null;
+    if (!isCancelled && (duePassed || isPaid)) {
+      runningBal = Math.max(0, runningBal + (dueAmt - paidAmt));
+      balanceDue = runningBal;
+    }
 
     return {
       ...row,
@@ -502,7 +515,7 @@ function computeScheduleRowsWithBalance(
       paidAmt,
       hasPaidAmt,
       isPaid,
-      balanceDue: runningBal,
+      balanceDue,
     };
   });
 
@@ -545,16 +558,20 @@ function computeFallbackEntriesWithBalance(
   };
 }
 
-export function ClientLedgerPdf({ data, mode = "download" }: ClientLedgerPdfProps) {
+export function ClientLedgerPdf({
+  data,
+  mode = "download",
+  asOfDate,
+}: ClientLedgerPdfProps) {
   const isPrint = mode === "print";
   const { client, nextOfKin, selectedUnitDetails, financials, scheduleRows, statement } =
     data;
-  const now = new Date();
+  const now = asOfDate ?? new Date();
 
   // Compute running balance due and totals for Schedule B
   const scheduleData =
     scheduleRows && scheduleRows.length > 0
-      ? computeScheduleRowsWithBalance(scheduleRows)
+      ? computeScheduleRowsWithBalance(scheduleRows, now)
       : null;
   const fallbackData = !scheduleData
     ? computeFallbackEntriesWithBalance(statement.entries)
@@ -900,17 +917,28 @@ export function ClientLedgerPdf({ data, mode = "download" }: ClientLedgerPdfProp
                     >
                       <Text>{surchargeStr}</Text>
                     </View>
-                    <View style={styles.payColBalanceDue}>
-                      <Text
-                        style={[
-                          styles.bold,
-                          {
-                            color: row.balanceDue > 0 ? "#0B558B" : "#475569",
-                          },
-                        ]}
-                      >
-                        {formatPkr(row.balanceDue.toFixed(2))}
-                      </Text>
+                    <View
+                      style={[
+                        styles.payColBalanceDue,
+                        row.balanceDue === null
+                          ? { textAlign: "center", paddingRight: 0 }
+                          : undefined,
+                      ]}
+                    >
+                      {row.balanceDue === null ? (
+                        <Text>—</Text>
+                      ) : (
+                        <Text
+                          style={[
+                            styles.bold,
+                            {
+                              color: row.balanceDue > 0 ? "#0B558B" : "#475569",
+                            },
+                          ]}
+                        >
+                          {formatPkr(row.balanceDue.toFixed(2))}
+                        </Text>
+                      )}
                     </View>
                     <View style={styles.payColReceipt}>
                       <Text style={{ fontSize: 5.8 }}>{row.receiptNo || "—"}</Text>

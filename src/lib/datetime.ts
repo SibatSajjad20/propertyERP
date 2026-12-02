@@ -32,3 +32,38 @@ export function formatKarachiDate(value: Date | string): string {
     year: "numeric",
   }).format(date);
 }
+
+function toKarachiDayStamp(value: Date | string | null | undefined): number | null {
+  if (!value) return null;
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value.trim())) {
+    const [year, month, day] = value.trim().split("-").map(Number);
+    return Date.UTC(year!, month! - 1, day!);
+  }
+  const date = value instanceof Date ? value : new Date(value);
+  if (isNaN(date.getTime())) return null;
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: KARACHI,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date);
+  const year = Number(part(parts, "year"));
+  const month = Number(part(parts, "month"));
+  const day = Number(part(parts, "day"));
+  if (!year || !month || !day) return null;
+  return Date.UTC(year, month - 1, day);
+}
+
+/**
+ * Returns true if the due date's calendar day (in Asia/Karachi) is strictly
+ * before the reference date's calendar day.
+ */
+export function isDueDatePassed(
+  dueDate: Date | string | null | undefined,
+  asOfDate: Date = new Date(),
+): boolean {
+  const dueStamp = toKarachiDayStamp(dueDate);
+  const asOfStamp = toKarachiDayStamp(asOfDate);
+  if (dueStamp === null || asOfStamp === null) return false;
+  return dueStamp < asOfStamp;
+}

@@ -384,10 +384,11 @@ describe("Sale & Purchase Agreement Template & PDF", () => {
     }
   }, 15000);
 
-  it("renders Schedule-B with exact 10-column order and cumulative Balance Due", () => {
+  it("renders Schedule-B with exact 10-column order and shows Balance Due only when due date has passed", () => {
     const element = SalePurchaseAgreementPdf({
       agreementNo: "SM-AGR-2026-0005",
-      agreementDate: new Date("2026-11-19T00:00:00Z"),
+      agreementDate: new Date("2026-10-19T00:00:00Z"),
+      asOfDate: new Date("2026-12-02T12:00:00Z"),
       sellerName: "Mr. Afnan Khan",
       anticipatedCompletionDate: "Feb-2029",
       buyer: {
@@ -408,20 +409,20 @@ describe("Sale & Purchase Agreement Template & PDF", () => {
         grossAreaSqft: "649.00",
       },
       financials: {
-        totalPricePkr: "1600000.00",
+        totalPricePkr: "1800000.00",
         bookingAmountPkr: "1400000.00",
         downPaymentPaidAmountPkr: "1400000.00",
         downPaymentReceiptNo: "SM-REC-2026-0002",
-        downPaymentPaidAt: new Date("2026-11-21T00:00:00Z"),
+        downPaymentPaidAt: new Date("2026-10-21T00:00:00Z"),
       },
       scheduleRows: [
         {
           seq: 1,
           label: "Installment #1",
           type: "REGULAR",
-          dueDate: new Date("2026-12-18T00:00:00Z"),
+          dueDate: new Date("2026-11-01T00:00:00Z"),
           amountPkr: "100000.00",
-          paidDate: new Date("2026-12-20T00:00:00Z"),
+          paidDate: new Date("2026-11-03T00:00:00Z"),
           paidAmountPkr: "100000.00",
           surchargePkr: "500.00",
           receiptNo: "SM-REC-2026-0009",
@@ -431,6 +432,22 @@ describe("Sale & Purchase Agreement Template & PDF", () => {
           seq: 2,
           label: "Installment #2",
           type: "REGULAR",
+          dueDate: new Date("2026-11-18T00:00:00Z"),
+          amountPkr: "100000.00",
+          status: "PENDING",
+        },
+        {
+          seq: 3,
+          label: "Installment #3",
+          type: "REGULAR",
+          dueDate: new Date("2026-12-02T00:00:00Z"),
+          amountPkr: "100000.00",
+          status: "PENDING",
+        },
+        {
+          seq: 4,
+          label: "Installment #4",
+          type: "REGULAR",
           dueDate: new Date("2027-01-18T00:00:00Z"),
           amountPkr: "100000.00",
           status: "PENDING",
@@ -439,7 +456,7 @@ describe("Sale & Purchase Agreement Template & PDF", () => {
     });
 
     const rows = findScheduleBTableRows(element);
-    expect(rows.length).toBe(5); // header + down payment + 2 installments + total
+    expect(rows.length).toBe(7); // header + down payment + 4 installments + total
     expect(rows[0]).toEqual([
       "Sr #",
       "Payment Milestone",
@@ -469,20 +486,28 @@ describe("Sale & Purchase Agreement Template & PDF", () => {
     expect(rows[2]?.[8]).toBe("SM-REC-2026-0009");
     expect(rows[2]?.[9]).toBe("PAID");
 
-    // Pending installment: Surcharge="—", Balance Due="Rs 1,00,000", Receipt No="—", Status="PENDING"
+    // Past-due pending installment: shows pending amount in Balance Due
     expect(rows[3]?.[0]).toBe("2");
     expect(rows[3]?.[6]).toBe("—");
     expect(rows[3]?.[7]).toBe("Rs 1,00,000");
     expect(rows[3]?.[8]).toBe("—");
     expect(rows[3]?.[9]).toBe("PENDING");
 
-    // Total row
-    expect(rows[4]?.[1]).toBe("TOTAL PURCHASE PRICE");
-    expect(rows[4]?.[3]).toBe("Rs 16,00,000");
-    expect(rows[4]?.[5]).toBe("Rs 15,00,000");
-    expect(rows[4]?.[6]).toBe("—");
-    expect(rows[4]?.[7]).toBe("Rs 1,00,000");
-    expect(rows[4]?.[8]).toBe("—");
-    expect(rows[4]?.[9]).toBe("—");
+    // Installment due today (not yet passed): displays dash in Balance Due
+    expect(rows[4]?.[0]).toBe("3");
+    expect(rows[4]?.[7]).toBe("—");
+
+    // Future pending installment: displays dash in Balance Due
+    expect(rows[5]?.[0]).toBe("4");
+    expect(rows[5]?.[7]).toBe("—");
+
+    // Total row still shows contract-wide totals
+    expect(rows[6]?.[1]).toBe("TOTAL PURCHASE PRICE");
+    expect(rows[6]?.[3]).toBe("Rs 18,00,000");
+    expect(rows[6]?.[5]).toBe("Rs 15,00,000");
+    expect(rows[6]?.[6]).toBe("—");
+    expect(rows[6]?.[7]).toBe("Rs 3,00,000");
+    expect(rows[6]?.[8]).toBe("—");
+    expect(rows[6]?.[9]).toBe("—");
   });
 });

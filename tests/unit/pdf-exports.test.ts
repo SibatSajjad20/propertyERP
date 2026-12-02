@@ -356,8 +356,9 @@ describe("New PDF Document Renderers", () => {
     expect(buf.subarray(0, 4).toString()).toBe("%PDF");
   });
 
-  it("renders ClientLedgerPdf Schedule-B with exact 10-column order matching Agreement PDF", () => {
+  it("renders ClientLedgerPdf Schedule-B with exact 10-column order and shows Balance Due only when due date has passed", () => {
     const element = ClientLedgerPdf({
+      asOfDate: new Date("2026-12-02T12:00:00Z"),
       data: {
         client: {
           id: "client-1",
@@ -374,7 +375,7 @@ describe("New PDF Document Renderers", () => {
             unitId: "unit-1",
             unitCode: "4F-08",
             floorName: "4th Floor",
-            amountPkr: "140000.00",
+            amountPkr: "320000.00",
             relationType: "BOOKED",
             date: new Date("2026-09-01T00:00:00Z"),
           },
@@ -404,20 +405,44 @@ describe("New PDF Document Renderers", () => {
             surchargePkr: "250.00",
             status: "PARTIAL",
           },
+          {
+            seq: 2,
+            label: "Installment #2",
+            type: "REGULAR",
+            dueDate: new Date("2026-11-20T00:00:00Z"),
+            amountPkr: "90000.00",
+            paidDate: null,
+            paidAmountPkr: null,
+            receiptNo: null,
+            surchargePkr: "—",
+            status: "PENDING",
+          },
+          {
+            seq: 3,
+            label: "Installment #3",
+            type: "REGULAR",
+            dueDate: new Date("2026-12-27T00:00:00Z"),
+            amountPkr: "90000.00",
+            paidDate: null,
+            paidAmountPkr: null,
+            receiptNo: null,
+            surchargePkr: "—",
+            status: "PENDING",
+          },
         ],
         statement: {
-          period: { startDate: "2026-09-01", endDate: "2026-10-31" },
+          period: { startDate: "2026-09-01", endDate: "2026-12-31" },
           openingBalancePkr: "0.00",
-          totalDebitsPkr: "140000.00",
+          totalDebitsPkr: "320000.00",
           totalCreditsPkr: "90000.00",
-          closingBalancePkr: "50000.00",
+          closingBalancePkr: "230000.00",
           entries: [],
         },
       },
     });
 
     const rows = findScheduleBTableRows(element);
-    expect(rows.length).toBe(4); // header + 2 schedule rows + totals row
+    expect(rows.length).toBe(6); // header + 4 schedule rows + totals row
     expect(rows[0]).toEqual([
       "Sr #",
       "Payment Milestone",
@@ -439,7 +464,7 @@ describe("New PDF Document Renderers", () => {
     expect(rows[1]?.[8]).toBe("SM-REC-001");
     expect(rows[1]?.[9]).toBe("PAID");
 
-    // Partial installment row: Surcharge before Balance Due, Receipt No before Status
+    // Past-due partial installment row: Surcharge before Balance Due, Receipt No before Status
     expect(rows[2]?.[0]).toBe("1");
     expect(rows[2]?.[1]).toBe("Installment #1");
     expect(rows[2]?.[6]).toBe("Rs 250");
@@ -447,14 +472,24 @@ describe("New PDF Document Renderers", () => {
     expect(rows[2]?.[8]).toBe("SM-REC-002");
     expect(rows[2]?.[9]).toBe("PARTIAL");
 
+    // Second past-due unpaid installment row: cumulative pending Balance Due
+    expect(rows[3]?.[0]).toBe("2");
+    expect(rows[3]?.[7]).toBe("Rs 1,40,000");
+    expect(rows[3]?.[9]).toBe("PENDING");
+
+    // Future installment row (due date not passed): displays dash in Balance Due
+    expect(rows[4]?.[0]).toBe("3");
+    expect(rows[4]?.[7]).toBe("—");
+    expect(rows[4]?.[9]).toBe("PENDING");
+
     // Totals row (merged first 3 cols -> 8 cells total)
-    expect(rows[3]).toEqual([
+    expect(rows[5]).toEqual([
       "TOTAL",
-      "Rs 1,40,000",
+      "Rs 3,20,000",
       "—",
       "Rs 90,000",
       "—",
-      "Rs 50,000",
+      "Rs 2,30,000",
       "—",
       "—",
     ]);

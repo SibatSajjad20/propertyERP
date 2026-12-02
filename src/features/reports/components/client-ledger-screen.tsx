@@ -23,6 +23,7 @@ import { StatStrip, StatCell } from "@/components/ui/stat-strip";
 import { Panel } from "@/components/ui/panel";
 import { DefinitionList, DefinitionRow } from "@/components/ui/definition-list";
 import { cn } from "@/lib/cn";
+import { isDueDatePassed } from "@/lib/datetime";
 import { formatPkr } from "@/lib/money";
 import { reportPresets, type ReportPreset } from "../schema";
 import type { ClientLedgerReportData, ClientLedgerScheduleRow } from "../queries";
@@ -57,6 +58,7 @@ function formatDate(date: Date | string | null | undefined) {
 
 function computeScheduleRowsWithBalance(
   scheduleRows: NonNullable<ClientLedgerReportData["scheduleRows"]>,
+  asOfDate: Date = new Date(),
 ) {
   let totalDue = 0;
   let totalPaid = 0;
@@ -64,13 +66,23 @@ function computeScheduleRowsWithBalance(
 
   const rows = scheduleRows.map((row) => {
     const dueAmt = Number(row.amountPkr) || 0;
-    const isPaid = row.status?.toUpperCase() === "PAID";
+    const statusUpper = row.status?.toUpperCase() || "";
+    const isPaid = statusUpper === "PAID";
+    const isCancelled = statusUpper === "CANCELLED";
+    const isOverdue = statusUpper === "OVERDUE";
     const hasPaidAmt = row.paidAmountPkr && Number(row.paidAmountPkr) > 0;
     const paidAmt = hasPaidAmt ? Number(row.paidAmountPkr) : isPaid ? dueAmt : 0;
 
     totalDue += dueAmt;
     totalPaid += paidAmt;
-    runningBal = Math.max(0, runningBal + (dueAmt - paidAmt));
+
+    const duePassed =
+      !isCancelled && (isOverdue || isDueDatePassed(row.dueDate, asOfDate));
+    let balanceDue: number | null = null;
+    if (!isCancelled && (duePassed || isPaid)) {
+      runningBal = Math.max(0, runningBal + (dueAmt - paidAmt));
+      balanceDue = runningBal;
+    }
 
     return {
       ...row,
@@ -78,7 +90,7 @@ function computeScheduleRowsWithBalance(
       paidAmt,
       hasPaidAmt,
       isPaid,
-      balanceDue: runningBal,
+      balanceDue,
     };
   });
 
@@ -838,8 +850,19 @@ function ClientLedgerScreenInner({
                               <td className="px-3 py-2 text-right font-medium text-available tabular-nums">
                                 {paidAmtStr}
                               </td>
-                              <td className="px-3 py-2 text-right font-semibold text-primary tabular-nums">
-                                {formatPkr(row.balanceDue.toFixed(2))}
+                              <td
+                                className={cn(
+                                  "px-3 py-2 tabular-nums",
+                                  row.balanceDue === null
+                                    ? "text-center text-ink-muted"
+                                    : row.balanceDue > 0
+                                      ? "text-right font-semibold text-primary"
+                                      : "text-right font-semibold text-ink-muted",
+                                )}
+                              >
+                                {row.balanceDue === null
+                                  ? "—"
+                                  : formatPkr(row.balanceDue.toFixed(2))}
                               </td>
                               <td className="px-3 py-2 text-center font-sans text-[11px] whitespace-nowrap text-primary tabular-nums">
                                 {row.receiptNo || "—"}

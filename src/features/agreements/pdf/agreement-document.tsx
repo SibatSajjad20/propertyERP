@@ -1,6 +1,7 @@
 /* eslint-disable jsx-a11y/alt-text, react/no-unescaped-entities */
 import { Document, Image, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
 import { formatUnitDisplayCode } from "@/lib/area";
+import { isDueDatePassed } from "@/lib/datetime";
 import { formatDecimal, formatPkr, parseDecimal } from "@/lib/money";
 import { AGREEMENT_CLAUSES, AGREEMENT_DEFINITIONS } from "../template";
 import { ASSH_LETTERHEAD_DATA_URL } from "./letterhead-base64";
@@ -83,6 +84,7 @@ export interface AgreementPdfProps {
   witness1Name?: string | null;
   witness2Name?: string | null;
   scheduleRows: AgreementPdfScheduleRow[];
+  asOfDate?: Date;
 }
 
 const styles = StyleSheet.create({
@@ -452,21 +454,30 @@ function safeParseDecimal(value: string | null | undefined): bigint {
 function computeAgreementScheduleBalance(
   financials: AgreementPdfProps["financials"],
   scheduleRows: AgreementPdfScheduleRow[],
+  agreementDate: Date | string,
+  asOfDate: Date = new Date(),
 ) {
   const downPaymentDuePaisa = safeParseDecimal(financials.bookingAmountPkr);
   const downPaymentPaidStr =
     financials.downPaymentPaidAmountPkr || financials.bookingAmountPkr;
   const downPaymentPaidPaisa = safeParseDecimal(downPaymentPaidStr);
 
-  let runningBalancePaisa =
+  const downPaymentUnpaidPaisa =
     downPaymentDuePaisa > downPaymentPaidPaisa
       ? downPaymentDuePaisa - downPaymentPaidPaisa
       : 0n;
-  const downPaymentBalanceDuePaisa = runningBalancePaisa;
+  const downPaymentDuePassed = isDueDatePassed(agreementDate, asOfDate);
+  const downPaymentBalanceDuePaisa: bigint | null =
+    downPaymentDuePassed || downPaymentUnpaidPaisa === 0n ? downPaymentUnpaidPaisa : null;
+
+  let runningBalancePaisa = downPaymentBalanceDuePaisa ?? 0n;
   let totalPaidPaisa = downPaymentPaidPaisa;
 
   const scheduleRowsWithBalance = scheduleRows.map((row) => {
-    const isPaid = row.status?.toUpperCase() === "PAID";
+    const statusUpper = row.status?.toUpperCase() || "";
+    const isPaid = statusUpper === "PAID";
+    const isCancelled = statusUpper === "CANCELLED";
+    const isOverdue = statusUpper === "OVERDUE";
     const hasPaidAmt = Boolean(row.paidAmountPkr && Number(row.paidAmountPkr) > 0);
     const duePaisa = safeParseDecimal(row.amountPkr);
     const paidPaisa = hasPaidAmt
@@ -476,14 +487,21 @@ function computeAgreementScheduleBalance(
         : 0n;
 
     totalPaidPaisa += paidPaisa;
-    const nextBal = runningBalancePaisa + (duePaisa - paidPaisa);
-    runningBalancePaisa = nextBal > 0n ? nextBal : 0n;
+
+    const duePassed =
+      !isCancelled && (isOverdue || isDueDatePassed(row.dueDate, asOfDate));
+    let balanceDuePaisa: bigint | null = null;
+    if (!isCancelled && (duePassed || isPaid)) {
+      const nextBal = runningBalancePaisa + (duePaisa - paidPaisa);
+      runningBalancePaisa = nextBal > 0n ? nextBal : 0n;
+      balanceDuePaisa = runningBalancePaisa;
+    }
 
     return {
       ...row,
       isPaid,
       hasPaidAmt,
-      balanceDuePaisa: runningBalancePaisa,
+      balanceDuePaisa,
     };
   });
 
@@ -517,7 +535,12 @@ export function SalePurchaseAgreementPdf(props: AgreementPdfProps) {
     scheduleRowsWithBalance,
     totalPaidAmountPkr,
     totalBalanceDuePkr,
-  } = computeAgreementScheduleBalance(props.financials, props.scheduleRows);
+  } = computeAgreementScheduleBalance(
+    props.financials,
+    props.scheduleRows,
+    props.agreementDate,
+    props.asOfDate,
+  );
 
   return (
     <Document
@@ -945,17 +968,28 @@ export function SalePurchaseAgreementPdf(props: AgreementPdfProps) {
             >
               <Text>—</Text>
             </View>
-            <View style={styles.payColBalanceDue}>
-              <Text
-                style={[
-                  styles.bold,
-                  {
-                    color: downPaymentBalanceDuePaisa > 0n ? "#0B558B" : "#475569",
-                  },
-                ]}
-              >
-                {formatPkr(formatDecimal(downPaymentBalanceDuePaisa))}
-              </Text>
+            <View
+              style={[
+                styles.payColBalanceDue,
+                downPaymentBalanceDuePaisa === null
+                  ? { textAlign: "center", paddingRight: 0 }
+                  : undefined,
+              ]}
+            >
+              {downPaymentBalanceDuePaisa === null ? (
+                <Text>—</Text>
+              ) : (
+                <Text
+                  style={[
+                    styles.bold,
+                    {
+                      color: downPaymentBalanceDuePaisa > 0n ? "#0B558B" : "#475569",
+                    },
+                  ]}
+                >
+                  {formatPkr(formatDecimal(downPaymentBalanceDuePaisa))}
+                </Text>
+              )}
             </View>
             <View style={styles.payColReceipt}>
               <Text style={{ fontSize: 5.8 }}>
@@ -1021,17 +1055,28 @@ export function SalePurchaseAgreementPdf(props: AgreementPdfProps) {
                 >
                   <Text>{surchargeStr}</Text>
                 </View>
-                <View style={styles.payColBalanceDue}>
-                  <Text
-                    style={[
-                      styles.bold,
-                      {
-                        color: row.balanceDuePaisa > 0n ? "#0B558B" : "#475569",
-                      },
-                    ]}
-                  >
-                    {formatPkr(formatDecimal(row.balanceDuePaisa))}
-                  </Text>
+                <View
+                  style={[
+                    styles.payColBalanceDue,
+                    row.balanceDuePaisa === null
+                      ? { textAlign: "center", paddingRight: 0 }
+                      : undefined,
+                  ]}
+                >
+                  {row.balanceDuePaisa === null ? (
+                    <Text>—</Text>
+                  ) : (
+                    <Text
+                      style={[
+                        styles.bold,
+                        {
+                          color: row.balanceDuePaisa > 0n ? "#0B558B" : "#475569",
+                        },
+                      ]}
+                    >
+                      {formatPkr(formatDecimal(row.balanceDuePaisa))}
+                    </Text>
+                  )}
                 </View>
                 <View style={styles.payColReceipt}>
                   <Text style={{ fontSize: 5.8 }}>{row.receiptNo || "—"}</Text>
