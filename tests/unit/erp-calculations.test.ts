@@ -7,6 +7,7 @@ import {
 } from "@/lib/area";
 import { computeTotalPrice, parseDecimal } from "@/lib/money";
 import { generateSchedule, resolveChargeAmount } from "@/features/sales/calculator";
+import { createBookingSchema } from "@/features/sales/schema";
 import {
   calculateInstallmentSurcharge,
   summarizeBookingSurcharges,
@@ -62,7 +63,60 @@ describe("Booking Payment Schedule — Down Payment, Possession, Annual Balloon 
     });
   });
 
-  it("applies 10% balloon payment on remaining balance divided across years (10M price, 2.5M down, 1.5M poss -> 6M bal -> 600k total = 200k/yr), and preserves exact paisa invariant", () => {
+  it("calculates Rs 5,45,10,000 example with default PERCENT balloon on total price (25% down, 15% poss, 10% balloon = 54,51,000 -> 18,17,000/yr; 50% regular pool = 2,72,55,000)", () => {
+    const schedule = generateSchedule({
+      listPricePkr: "54510000.00",
+      downPaymentType: "PERCENT",
+      downPaymentValue: "25",
+      possessionType: "PERCENT",
+      possessionValue: "15",
+      balloonType: "PERCENT",
+      balloonValue: "10",
+      plan: "MONTHLY",
+      installmentCount: 36,
+      startDate: new Date("2026-03-01T00:00:00Z"),
+    });
+
+    expect(schedule.isValid).toBe(true);
+    expect(schedule.downPaymentPkr).toBe("13627500.00");
+    expect(schedule.possessionAmountPkr).toBe("8176500.00");
+    expect(schedule.balloonCount).toBe(3);
+    expect(schedule.balloonPercent).toBe(10);
+    expect(schedule.balloonPercentPerYear).toBe(3.33);
+    expect(schedule.balloonRemainingPercent).toBe(16.67);
+    // 10% of 5,45,10,000 = 54,51,000 total balloon; divided across 3 years = 18,17,000/yr
+    expect(schedule.balloonTotalAmountPkr).toBe("5451000.00");
+    expect(schedule.balloonAmountPerYearPkr).toBe("1817000.00");
+    // Regular installment pool = 5,45,10,000 - (1,36,27,500 + 81,76,500 + 54,51,000) = 2,72,55,000
+    expect(schedule.totalInstallmentsPkr).toBe("27255000.00");
+
+    const regular = schedule.installments.filter((i) => i.type === "REGULAR");
+    const balloons = schedule.installments.filter((i) => i.type === "BALLOON");
+    const possessions = schedule.installments.filter((i) => i.type === "POSSESSION");
+
+    expect(regular).toHaveLength(36);
+    expect(balloons).toHaveLength(3);
+    expect(possessions).toHaveLength(1);
+
+    expect(balloons[0]?.amountPkr).toBe("1817000.00");
+    expect(balloons[1]?.amountPkr).toBe("1817000.00");
+    expect(balloons[2]?.amountPkr).toBe("1817000.00");
+
+    // 2,72,55,000 / 36 = 7,57,083.33 -> rounded to nearest Rs 100 = 7,57,100.00 for first 35, remainder 7,56,500.00 on 36th
+    expect(regular[0]?.amountPkr).toBe("757100.00");
+    expect(regular[34]?.amountPkr).toBe("757100.00");
+    expect(regular[35]?.amountPkr).toBe("756500.00");
+
+    const scheduleSum = schedule.installments.reduce(
+      (acc, i) => acc + parseDecimal(i.amountPkr),
+      0n,
+    );
+    expect(scheduleSum + parseDecimal(schedule.downPaymentPkr)).toBe(
+      parseDecimal("54510000.00"),
+    );
+  });
+
+  it("applies 10% PERCENT balloon on total net price (10M price -> 2.5M down, 1.5M poss, 1.0M balloon, 5.0M regular) and preserves exact paisa invariant", () => {
     const schedule = generateSchedule({
       listPricePkr: "10000000.00",
       downPaymentType: "PERCENT",
@@ -82,12 +136,11 @@ describe("Booking Payment Schedule — Down Payment, Possession, Annual Balloon 
     expect(schedule.balloonCount).toBe(3);
     expect(schedule.balloonPercent).toBe(10);
     expect(schedule.balloonPercentPerYear).toBe(3.33);
-    // Remaining balance after down (2.5M) + poss (1.5M) = 6.0M.
-    // 10% of 6.0M = 600k total balloon. Divided over 3 years = 200k/yr.
-    expect(schedule.balloonAmountPerYearPkr).toBe("200000.00");
-    expect(schedule.balloonTotalAmountPkr).toBe("600000.00");
-    // Remaining regular installments = 6.0M - 600k = 5.4M
-    expect(schedule.totalInstallmentsPkr).toBe("5400000.00");
+    // 10% of 10.0M = 1.0M total balloon. Divided over 3 years = 333,333.33 + 333,333.33 + 333,333.34
+    expect(schedule.balloonTotalAmountPkr).toBe("1000000.00");
+    expect(schedule.balloonAmountPerYearPkr).toBe("333333.33");
+    // Remaining regular installments = 10.0M - 2.5M - 1.5M - 1.0M = 5.0M
+    expect(schedule.totalInstallmentsPkr).toBe("5000000.00");
 
     const regular = schedule.installments.filter((i) => i.type === "REGULAR");
     const balloons = schedule.installments.filter((i) => i.type === "BALLOON");
@@ -97,9 +150,9 @@ describe("Booking Payment Schedule — Down Payment, Possession, Annual Balloon 
     expect(balloons).toHaveLength(3);
     expect(possessions).toHaveLength(1);
 
-    expect(balloons[0]?.amountPkr).toBe("200000.00");
-    expect(balloons[1]?.amountPkr).toBe("200000.00");
-    expect(balloons[2]?.amountPkr).toBe("200000.00");
+    expect(balloons[0]?.amountPkr).toBe("333333.33");
+    expect(balloons[1]?.amountPkr).toBe("333333.33");
+    expect(balloons[2]?.amountPkr).toBe("333333.34");
 
     const scheduleSum = schedule.installments.reduce(
       (acc, i) => acc + parseDecimal(i.amountPkr),
@@ -110,14 +163,14 @@ describe("Booking Payment Schedule — Down Payment, Possession, Annual Balloon 
     );
   });
 
-  it("calculates user's Rs 300,000 example: 25% down (75k), 15% possession (45k), remaining 180k -> 10% balloon is 18k, divided by 3 years = 6k/yr; remaining 162k installments (4.5k/mo)", () => {
+  it("supports REMAINING_PERCENT secondary option (Rs 300,000 example: 25% down, 15% poss, remaining 180k -> 10% balloon = 18k -> 6k/yr; 162k regular = 4.5k/mo)", () => {
     const schedule = generateSchedule({
       listPricePkr: "300000.00",
       downPaymentType: "PERCENT",
       downPaymentValue: "25",
       possessionType: "PERCENT",
       possessionValue: "15",
-      balloonType: "PERCENT",
+      balloonType: "REMAINING_PERCENT",
       balloonValue: "10",
       plan: "MONTHLY",
       installmentCount: 36,
@@ -128,10 +181,13 @@ describe("Booking Payment Schedule — Down Payment, Possession, Annual Balloon 
     expect(schedule.downPaymentPkr).toBe("75000.00");
     expect(schedule.possessionAmountPkr).toBe("45000.00");
     expect(schedule.balloonCount).toBe(3);
-    expect(schedule.balloonPercent).toBe(10);
-    // 10% on remaining balance of 180,000 is 18,000 total balloon!
+    expect(schedule.balloonRemainingPercent).toBe(10);
+    // 18,000 / 300,000 = 6% share of total net price
+    expect(schedule.balloonPercent).toBe(6);
+    expect(schedule.balloonPercentPerYear).toBe(2);
+    // 10% on remaining balance of 180,000 is 18,000 total balloon
     expect(schedule.balloonTotalAmountPkr).toBe("18000.00");
-    // 18,000 divided by 3 years = 6,000 every year!
+    // 18,000 divided by 3 years = 6,000 every year
     expect(schedule.balloonAmountPerYearPkr).toBe("6000.00");
     // Remaining for regular monthly installments = 180,000 - 18,000 = 162,000
     expect(schedule.totalInstallmentsPkr).toBe("162000.00");
@@ -192,16 +248,211 @@ describe("Booking Payment Schedule — Down Payment, Possession, Annual Balloon 
     );
   });
 
-  it("flags invalid schedule when down + balloon + possession exceeds net price", () => {
+  it("flags invalid schedule when down + balloon + possession exceeds net price (for both PERCENT and REMAINING_PERCENT)", () => {
+    const percentExceeds = generateSchedule({
+      listPricePkr: "10000000.00",
+      downPaymentType: "PERCENT",
+      downPaymentValue: "50",
+      possessionType: "PERCENT",
+      possessionValue: "30",
+      // 50% + 30% + 25% = 105% of net price
+      balloonType: "PERCENT",
+      balloonValue: "25",
+      plan: "MONTHLY",
+      installmentCount: 36,
+      startDate: new Date("2026-03-01T00:00:00Z"),
+    });
+    expect(percentExceeds.isValid).toBe(false);
+    expect(percentExceeds.validationError).toBeTruthy();
+
+    const remainingExceeds = generateSchedule({
+      listPricePkr: "10000000.00",
+      downPaymentType: "PERCENT",
+      downPaymentValue: "50",
+      possessionType: "PERCENT",
+      possessionValue: "30",
+      // Financed balance is 20% (2M). 110% of financed balance (2.2M) > 2M
+      balloonType: "REMAINING_PERCENT",
+      balloonValue: "110",
+      plan: "MONTHLY",
+      installmentCount: 36,
+      startDate: new Date("2026-03-01T00:00:00Z"),
+    });
+    expect(remainingExceeds.isValid).toBe(false);
+    expect(remainingExceeds.validationError).toBeTruthy();
+  });
+
+  it("accepts PERCENT, REMAINING_PERCENT, and AMOUNT balloonType values in createBookingSchema", () => {
+    const basePayload = {
+      unitId: "11111111-1111-4111-8111-111111111111",
+      client: {
+        title: "Mr" as const,
+        fullName: "Test Client",
+        relationPrefix: "S/O" as const,
+        relationName: "Test Father",
+        cnic: "35201-1234567-1",
+        phone: "03001234567",
+        homeAddress: "123 Main Street, Lahore",
+        postalAddress: "123 Main Street, Lahore",
+      },
+      nextOfKin: {
+        name: "Test Kin",
+        relationPrefix: "S/O" as const,
+        relationName: "Test Father",
+        relation: "Brother",
+        cnic: "35201-7654321-1",
+        phone: "03007654321",
+      },
+      plan: "MONTHLY" as const,
+      installmentCount: 36,
+      startDate: "2026-03-01",
+    };
+
+    const defaultParsed = createBookingSchema.parse(basePayload);
+    expect(defaultParsed.balloonType).toBe("PERCENT");
+    expect(defaultParsed.postPossessionType).toBe("PERCENT");
+
+    for (const type of ["PERCENT", "REMAINING_PERCENT", "AMOUNT"] as const) {
+      const parsed = createBookingSchema.parse({
+        ...basePayload,
+        optionalMilestoneMode: "BALLOON",
+        balloonType: type,
+        balloonValue: type === "AMOUNT" ? "500000" : "10",
+      });
+      expect(parsed.balloonType).toBe(type);
+      expect(parsed.optionalMilestoneMode).toBe("BALLOON");
+    }
+
+    const postPossParsed = createBookingSchema.parse({
+      ...basePayload,
+      optionalMilestoneMode: "POST_POSSESSION",
+      postPossessionType: "PERCENT",
+      postPossessionValue: "10",
+      postPossessionDueDate: "2029-06-01",
+    });
+    expect(postPossParsed.optionalMilestoneMode).toBe("POST_POSSESSION");
+    expect(postPossParsed.postPossessionType).toBe("PERCENT");
+    expect(postPossParsed.postPossessionValue).toBe("10");
+    expect(postPossParsed.postPossessionDueDate).toBe("2029-06-01");
+  });
+
+  it("supports Post-Possession Payment in PERCENT and AMOUNT modes with custom due date placed after Possession", () => {
+    const customDueDate = new Date("2029-09-15T00:00:00Z");
+    const percentSched = generateSchedule({
+      listPricePkr: "54510000.00",
+      downPaymentType: "PERCENT",
+      downPaymentValue: "25",
+      possessionType: "PERCENT",
+      possessionValue: "15",
+      postPossessionType: "PERCENT",
+      postPossessionValue: "10",
+      postPossessionDueDate: customDueDate,
+      plan: "MONTHLY",
+      installmentCount: 36,
+      startDate: new Date("2026-03-01T00:00:00Z"),
+    });
+
+    expect(percentSched.isValid).toBe(true);
+    expect(percentSched.balloonCount).toBe(0);
+    expect(percentSched.balloonTotalAmountPkr).toBe("0.00");
+    expect(percentSched.postPossessionAmountPkr).toBe("5451000.00");
+    expect(percentSched.postPossessionPercent).toBe(10);
+    expect(percentSched.postPossessionDueDate?.toISOString()).toBe(
+      customDueDate.toISOString(),
+    );
+    // 50% regular installment pool
+    expect(percentSched.totalInstallmentsPkr).toBe("27255000.00");
+
+    const postPossRows = percentSched.installments.filter(
+      (i) => i.type === "POST_POSSESSION",
+    );
+    expect(postPossRows).toHaveLength(1);
+    expect(postPossRows[0]?.label).toBe("Post-Possession Payment");
+    expect(postPossRows[0]?.amountPkr).toBe("5451000.00");
+    expect(postPossRows[0]?.dueDate.toISOString()).toBe(customDueDate.toISOString());
+
+    // Must be last row after POSSESSION
+    const lastRow = percentSched.installments[percentSched.installments.length - 1];
+    const secondLastRow = percentSched.installments[percentSched.installments.length - 2];
+    expect(secondLastRow?.type).toBe("POSSESSION");
+    expect(lastRow?.type).toBe("POST_POSSESSION");
+
+    const sumPercent = percentSched.installments.reduce(
+      (acc, i) => acc + parseDecimal(i.amountPkr),
+      0n,
+    );
+    expect(sumPercent + parseDecimal(percentSched.downPaymentPkr)).toBe(
+      parseDecimal("54510000.00"),
+    );
+
+    // Fixed PKR amount mode
+    const amountSched = generateSchedule({
+      listPricePkr: "10000000.00",
+      downPaymentType: "PERCENT",
+      downPaymentValue: "25",
+      possessionType: "PERCENT",
+      possessionValue: "15",
+      postPossessionType: "AMOUNT",
+      postPossessionValue: "1500000",
+      postPossessionDueDate: "2029-12-01",
+      plan: "MONTHLY",
+      installmentCount: 36,
+      startDate: new Date("2026-03-01T00:00:00Z"),
+    });
+
+    expect(amountSched.isValid).toBe(true);
+    expect(amountSched.postPossessionAmountPkr).toBe("1500000.00");
+    expect(amountSched.postPossessionPercent).toBe(15);
+    expect(amountSched.totalInstallmentsPkr).toBe("4500000.00");
+    const sumAmount = amountSched.installments.reduce(
+      (acc, i) => acc + parseDecimal(i.amountPkr),
+      0n,
+    );
+    expect(sumAmount + parseDecimal(amountSched.downPaymentPkr)).toBe(
+      parseDecimal("10000000.00"),
+    );
+  });
+
+  it("supports None (neither balloon nor post-possession) allocating remaining 60% to regular installments", () => {
+    const schedule = generateSchedule({
+      listPricePkr: "10000000.00",
+      downPaymentType: "PERCENT",
+      downPaymentValue: "25",
+      possessionType: "PERCENT",
+      possessionValue: "15",
+      plan: "MONTHLY",
+      installmentCount: 36,
+      startDate: new Date("2026-03-01T00:00:00Z"),
+    });
+
+    expect(schedule.isValid).toBe(true);
+    expect(schedule.balloonCount).toBe(0);
+    expect(schedule.balloonTotalAmountPkr).toBe("0.00");
+    expect(schedule.postPossessionAmountPkr).toBe("0.00");
+    expect(schedule.postPossessionDueDate).toBeNull();
+    expect(schedule.totalInstallmentsPkr).toBe("6000000.00");
+    expect(schedule.installments.filter((i) => i.type === "BALLOON")).toHaveLength(0);
+    expect(
+      schedule.installments.filter((i) => i.type === "POST_POSSESSION"),
+    ).toHaveLength(0);
+    expect(schedule.installments.filter((i) => i.type === "POSSESSION")).toHaveLength(1);
+    const sum = schedule.installments.reduce(
+      (acc, i) => acc + parseDecimal(i.amountPkr),
+      0n,
+    );
+    expect(sum + parseDecimal(schedule.downPaymentPkr)).toBe(parseDecimal("10000000.00"));
+  });
+
+  it("flags invalid schedule when down + possession + post-possession exceeds net price", () => {
     const schedule = generateSchedule({
       listPricePkr: "10000000.00",
       downPaymentType: "PERCENT",
       downPaymentValue: "50",
       possessionType: "PERCENT",
       possessionValue: "30",
-      // Financed balance is 20% (2M). If balloon is 110% of financed balance > 20%
-      balloonType: "PERCENT",
-      balloonValue: "110",
+      postPossessionType: "PERCENT",
+      postPossessionValue: "25",
+      postPossessionDueDate: "2029-12-01",
       plan: "MONTHLY",
       installmentCount: 36,
       startDate: new Date("2026-03-01T00:00:00Z"),

@@ -472,8 +472,45 @@ export async function createBooking(input: unknown) {
         ? parsed.possessionValue!
         : (parsed.possessionAmountPkr ?? "0");
 
+      const milestoneMode = parsed.optionalMilestoneMode;
       const effectiveBalloonType = parsed.balloonType ?? "PERCENT";
-      const effectiveBalloonValue = parsed.balloonValue ?? "10";
+      const effectiveBalloonValue =
+        milestoneMode === "NONE" || milestoneMode === "POST_POSSESSION"
+          ? "0"
+          : (parsed.balloonValue ?? "0");
+
+      const effectivePostPossType = parsed.postPossessionType ?? "PERCENT";
+      const effectivePostPossValue =
+        milestoneMode === "NONE" || milestoneMode === "BALLOON"
+          ? "0"
+          : (parsed.postPossessionValue ?? "0");
+
+      const hasBalloonInput =
+        effectiveBalloonValue.trim() !== "" && parseDecimal(effectiveBalloonValue) > 0n;
+      const hasPostPossInput =
+        effectivePostPossValue.trim() !== "" && parseDecimal(effectivePostPossValue) > 0n;
+
+      if (hasBalloonInput && hasPostPossInput) {
+        throw new ValidationError(
+          "Select either Balloon Payment or Post-Possession Amount, not both.",
+        );
+      }
+
+      let parsedPostPossDueDate: Date | null = null;
+      if (hasPostPossInput) {
+        if (!parsed.postPossessionDueDate?.trim()) {
+          throw new ValidationError(
+            "Please select a due date for the Post-Possession payment.",
+          );
+        }
+        const dt = new Date(parsed.postPossessionDueDate);
+        if (isNaN(dt.getTime())) {
+          throw new ValidationError(
+            "Please provide a valid due date for the Post-Possession payment.",
+          );
+        }
+        parsedPostPossDueDate = dt;
+      }
 
       // Check token adjustment from reservation
       const availableTokenPaisa =
@@ -489,8 +526,11 @@ export async function createBooking(input: unknown) {
         downPaymentValue: effectiveDownValue,
         possessionType: effectivePossType,
         possessionValue: effectivePossValue,
-        balloonType: effectiveBalloonType,
-        balloonValue: effectiveBalloonValue,
+        postPossessionType: hasPostPossInput ? effectivePostPossType : null,
+        postPossessionValue: hasPostPossInput ? effectivePostPossValue : "0",
+        postPossessionDueDate: parsedPostPossDueDate,
+        balloonType: hasBalloonInput ? effectiveBalloonType : null,
+        balloonValue: hasBalloonInput ? effectiveBalloonValue : "0",
         tokenAdjustedPkr: formatDecimal(availableTokenPaisa),
         plan: parsed.plan,
         installmentCount: parsed.installmentCount,
@@ -522,6 +562,13 @@ export async function createBooking(input: unknown) {
 
       const isFullyPaid = downPaymentPaisa >= netPricePaisa;
 
+      const persistedBalloonType =
+        effectiveBalloonType === "REMAINING_PERCENT" ? "AMOUNT" : effectiveBalloonType;
+      const persistedBalloonInputValue =
+        effectiveBalloonType === "REMAINING_PERCENT"
+          ? schedule.balloonTotalAmountPkr
+          : effectiveBalloonValue || "0";
+
       // Insert booking
       const [booking] = await tx
         .insert(bookings)
@@ -543,8 +590,12 @@ export async function createBooking(input: unknown) {
           possessionType: effectivePossType,
           possessionInputValue: effectivePossValue,
           possessionAmount: schedule.possessionAmountPkr,
-          balloonType: effectiveBalloonType,
-          balloonInputValue: effectiveBalloonValue || "0",
+          postPossessionType: effectivePostPossType,
+          postPossessionInputValue: hasPostPossInput ? effectivePostPossValue : "0",
+          postPossessionAmount: schedule.postPossessionAmountPkr,
+          postPossessionDueDate: schedule.postPossessionDueDate,
+          balloonType: persistedBalloonType,
+          balloonInputValue: hasBalloonInput ? persistedBalloonInputValue : "0",
           balloonAmountPerYear: schedule.balloonAmountPerYearPkr,
           balloonTotalAmount: schedule.balloonTotalAmountPkr,
           tokenAdjustedAmount: schedule.tokenAdjustedPkr,

@@ -574,13 +574,18 @@ export function InstallmentsScreen({
                                           ? `Balloon #${inst.seq}`
                                           : inst.type === "POSSESSION"
                                             ? "Possession"
-                                            : `Installment #${inst.seq}`)}
+                                            : inst.type === "POST_POSSESSION"
+                                              ? "Post-Possession"
+                                              : `Installment #${inst.seq}`)}
                                     </span>
                                     {inst.type === "BALLOON" && (
                                       <Badge tone="accent">Balloon</Badge>
                                     )}
                                     {inst.type === "POSSESSION" && (
                                       <Badge tone="primary">Possession</Badge>
+                                    )}
+                                    {inst.type === "POST_POSSESSION" && (
+                                      <Badge tone="accent">Post-Possession</Badge>
                                     )}
                                   </div>
                                 </td>

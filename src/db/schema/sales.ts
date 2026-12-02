@@ -170,6 +170,22 @@ export const bookings = pgTable(
     possessionAmount: numeric("possession_amount", { precision: 14, scale: 2 })
       .default("0")
       .notNull(),
+    postPossessionType: discountTypeEnum("post_possession_type")
+      .default("PERCENT")
+      .notNull(),
+    postPossessionInputValue: numeric("post_possession_input_value", {
+      precision: 14,
+      scale: 2,
+    })
+      .default("0")
+      .notNull(),
+    postPossessionAmount: numeric("post_possession_amount", {
+      precision: 14,
+      scale: 2,
+    })
+      .default("0")
+      .notNull(),
+    postPossessionDueDate: timestamp("post_possession_due_date"),
     balloonType: discountTypeEnum("balloon_type").default("PERCENT").notNull(),
     balloonInputValue: numeric("balloon_input_value", {
       precision: 14,

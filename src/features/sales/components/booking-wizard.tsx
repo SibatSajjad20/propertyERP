@@ -40,10 +40,11 @@ import { ClientForm } from "./client-form";
 import { PaymentPlanPanel } from "./payment-plan-panel";
 import { UnitSelector, type SelectableUnit } from "./unit-selector";
 import {
-  DEFAULT_BALLOON_PERCENT,
   DEFAULT_DOWN_PAYMENT_PERCENT,
   DEFAULT_POSSESSION_PERCENT,
   generateSchedule,
+  type BalloonType,
+  type OptionalMilestoneMode,
 } from "../calculator";
 
 interface BookingWizardProps {
@@ -101,8 +102,12 @@ export function BookingWizard({
     downPaymentValue: DEFAULT_DOWN_PAYMENT_PERCENT,
     possessionType: "PERCENT" as DiscountType,
     possessionValue: DEFAULT_POSSESSION_PERCENT,
-    balloonType: "PERCENT" as DiscountType,
-    balloonValue: DEFAULT_BALLOON_PERCENT,
+    optionalMilestoneMode: "NONE" as OptionalMilestoneMode,
+    balloonType: "PERCENT" as BalloonType,
+    balloonValue: "0",
+    postPossessionType: "PERCENT" as DiscountType,
+    postPossessionValue: "0",
+    postPossessionDueDate: "",
     adjustTokenAmount: true,
     plan: "MONTHLY" as PaymentPlan,
     installmentCount: 36,
@@ -157,8 +162,26 @@ export function BookingWizard({
       downPaymentValue: paymentState.downPaymentValue || "0",
       possessionType: paymentState.possessionType,
       possessionValue: paymentState.possessionValue || "0",
-      balloonType: paymentState.balloonType,
-      balloonValue: paymentState.balloonValue || "0",
+      balloonType:
+        paymentState.optionalMilestoneMode === "BALLOON"
+          ? paymentState.balloonType
+          : null,
+      balloonValue:
+        paymentState.optionalMilestoneMode === "BALLOON"
+          ? paymentState.balloonValue || "0"
+          : "0",
+      postPossessionType:
+        paymentState.optionalMilestoneMode === "POST_POSSESSION"
+          ? paymentState.postPossessionType
+          : null,
+      postPossessionValue:
+        paymentState.optionalMilestoneMode === "POST_POSSESSION"
+          ? paymentState.postPossessionValue || "0"
+          : "0",
+      postPossessionDueDate:
+        paymentState.optionalMilestoneMode === "POST_POSSESSION"
+          ? paymentState.postPossessionDueDate || null
+          : null,
       tokenAdjustedPkr: paymentState.adjustTokenAmount ? reservationTokenAmount : "0",
       plan: paymentState.plan,
       installmentCount: paymentState.installmentCount,
@@ -167,12 +190,18 @@ export function BookingWizard({
   }, [selectedUnit, paymentState, reservationTokenAmount]);
 
   // Validation per step
+  const hasPostPossessionAmount = Boolean(
+    paymentState.optionalMilestoneMode === "POST_POSSESSION" &&
+    liveSchedule &&
+    parseDecimal(liveSchedule.postPossessionAmountPkr) > 0n,
+  );
   const canProceedStep1 = Boolean(selectedUnit);
   const canProceedStep2 = Boolean(
     liveSchedule &&
     liveSchedule.isValid &&
     parseDecimal(liveSchedule.downPaymentPkr) > 0n &&
     parseDecimal(liveSchedule.possessionAmountPkr) > 0n &&
+    (!hasPostPossessionAmount || Boolean(paymentState.postPossessionDueDate.trim())) &&
     paymentState.installmentCount > 0,
   );
 
@@ -277,6 +306,11 @@ export function BookingWizard({
           toast.error(liveSchedule.validationError);
         } else if (liveSchedule && parseDecimal(liveSchedule.possessionAmountPkr) <= 0n) {
           toast.error("Possession payment is required and must be greater than 0");
+        } else if (
+          hasPostPossessionAmount &&
+          !paymentState.postPossessionDueDate.trim()
+        ) {
+          toast.error("Please select a due date for the Post-Possession payment");
         } else {
           toast.error("Please enter valid down payment and possession amounts");
         }
@@ -378,8 +412,21 @@ export function BookingWizard({
         downPaymentValue: paymentState.downPaymentValue,
         possessionType: paymentState.possessionType,
         possessionValue: paymentState.possessionValue,
+        optionalMilestoneMode: paymentState.optionalMilestoneMode,
         balloonType: paymentState.balloonType,
-        balloonValue: paymentState.balloonValue,
+        balloonValue:
+          paymentState.optionalMilestoneMode === "BALLOON"
+            ? paymentState.balloonValue
+            : "0",
+        postPossessionType: paymentState.postPossessionType,
+        postPossessionValue:
+          paymentState.optionalMilestoneMode === "POST_POSSESSION"
+            ? paymentState.postPossessionValue
+            : "0",
+        postPossessionDueDate:
+          paymentState.optionalMilestoneMode === "POST_POSSESSION"
+            ? paymentState.postPossessionDueDate || undefined
+            : undefined,
         adjustTokenAmount: paymentState.adjustTokenAmount,
         plan: paymentState.plan,
         installmentCount: paymentState.installmentCount,
@@ -628,8 +675,12 @@ export function BookingWizard({
               downPaymentValue={paymentState.downPaymentValue}
               possessionType={paymentState.possessionType}
               possessionValue={paymentState.possessionValue}
+              optionalMilestoneMode={paymentState.optionalMilestoneMode}
               balloonType={paymentState.balloonType}
               balloonValue={paymentState.balloonValue}
+              postPossessionType={paymentState.postPossessionType}
+              postPossessionValue={paymentState.postPossessionValue}
+              postPossessionDueDate={paymentState.postPossessionDueDate}
               reservationTokenAmount={reservationTokenAmount}
               reservationTokenReceiptNo={reservationTokenReceiptNo}
               adjustTokenAmount={paymentState.adjustTokenAmount}
@@ -1044,6 +1095,34 @@ export function BookingWizard({
                             </tr>
                           )}
 
+                        {/* Post-Possession */}
+                        {liveSchedule &&
+                          parseDecimal(liveSchedule.postPossessionAmountPkr) > 0n && (
+                            <tr>
+                              <td className="px-4 py-2.5 font-medium text-ink">
+                                Post-Possession Payment
+                              </td>
+                              <td className="px-4 py-2.5 text-ink-muted">
+                                {liveSchedule.postPossessionDueDate
+                                  ? liveSchedule.postPossessionDueDate.toLocaleDateString(
+                                      "en-GB",
+                                      {
+                                        day: "2-digit",
+                                        month: "short",
+                                        year: "numeric",
+                                      },
+                                    )
+                                  : "Post Handover"}
+                              </td>
+                              <td className="px-4 py-2.5 text-right font-medium text-ink tabular-nums">
+                                {formatPkr(liveSchedule.postPossessionAmountPkr)}
+                              </td>
+                              <td className="px-4 py-2.5 text-right text-ink-muted tabular-nums">
+                                {liveSchedule.postPossessionPercent}%
+                              </td>
+                            </tr>
+                          )}
+
                         {/* Total Net Price */}
                         <tr className="border-t-2 border-line bg-subtle/30 font-semibold">
                           <td className="px-4 py-3 text-ink">Total Net Price</td>
@@ -1165,6 +1244,26 @@ export function BookingWizard({
                         <td className="py-2 text-ink-muted">On Possession</td>
                         <td className="py-2 text-right font-medium text-ink tabular-nums">
                           {formatPkr(liveSchedule.possessionAmountPkr)}
+                        </td>
+                      </tr>
+                    )}
+                    {parseDecimal(liveSchedule.postPossessionAmountPkr) > 0n && (
+                      <tr>
+                        <td className="py-2 text-ink-muted">
+                          Post-Possession
+                          {liveSchedule.postPossessionDueDate
+                            ? ` (${liveSchedule.postPossessionDueDate.toLocaleDateString(
+                                "en-GB",
+                                {
+                                  day: "2-digit",
+                                  month: "short",
+                                  year: "numeric",
+                                },
+                              )})`
+                            : ""}
+                        </td>
+                        <td className="py-2 text-right font-medium text-ink tabular-nums">
+                          {formatPkr(liveSchedule.postPossessionAmountPkr)}
                         </td>
                       </tr>
                     )}

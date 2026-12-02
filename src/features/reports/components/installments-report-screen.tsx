@@ -132,11 +132,16 @@ export function InstallmentsReportScreen({
                                 ? `Balloon #${row.seq}`
                                 : row.type === "POSSESSION"
                                   ? "Possession"
-                                  : `Installment #${row.seq}`)}
+                                  : row.type === "POST_POSSESSION"
+                                    ? "Post-Possession"
+                                    : `Installment #${row.seq}`)}
                           </span>
                           {row.type === "BALLOON" && <Pill tone="accent">Balloon</Pill>}
                           {row.type === "POSSESSION" && (
                             <Pill tone="primary">Possession</Pill>
+                          )}
+                          {row.type === "POST_POSSESSION" && (
+                            <Pill tone="accent">Post-Possession</Pill>
                           )}
                         </div>
                       </td>

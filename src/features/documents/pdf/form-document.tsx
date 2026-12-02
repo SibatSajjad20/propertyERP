@@ -74,6 +74,8 @@ export type FormPdfProps = {
     balloonAmountPerYear?: string;
     balloonTotalAmount?: string;
     possessionAmount?: string;
+    postPossessionAmount?: string;
+    postPossessionDueDate?: Date | string | null;
     surchargeAmount?: string;
   };
   installments?: PdfInstallment[];
@@ -355,16 +357,29 @@ export function FormalFormPdf(props: FormPdfProps) {
               />
             </View>
             <View style={[pdfStyles.fieldRow, { marginBottom: 0 }]}>
-              <GridField
-                label="Annual Balloon Payments"
-                value={
-                  props.payment.balloonTotalAmount &&
-                  Number(props.payment.balloonTotalAmount) > 0
-                    ? formatPkr(props.payment.balloonTotalAmount)
-                    : "None"
-                }
-                isPrice
-              />
+              {props.payment.postPossessionAmount &&
+              Number(props.payment.postPossessionAmount) > 0 ? (
+                <GridField
+                  label="Post-Possession Amount"
+                  value={
+                    props.payment.postPossessionDueDate
+                      ? `${formatPkr(props.payment.postPossessionAmount)} (${dateLabel(props.payment.postPossessionDueDate)})`
+                      : formatPkr(props.payment.postPossessionAmount)
+                  }
+                  isPrice
+                />
+              ) : (
+                <GridField
+                  label="Annual Balloon Payments"
+                  value={
+                    props.payment.balloonTotalAmount &&
+                    Number(props.payment.balloonTotalAmount) > 0
+                      ? formatPkr(props.payment.balloonTotalAmount)
+                      : "None"
+                  }
+                  isPrice
+                />
+              )}
               <GridField
                 label="On Possession Amount"
                 value={
@@ -601,15 +616,25 @@ export function FormalFormPdf(props: FormPdfProps) {
                 {props.payment.downPayment ? formatPkr(props.payment.downPayment) : "—"}
               </Text>
             </View>
-            <View style={pdfStyles.kpiCard}>
-              <Text style={pdfStyles.kpiLabel}>Annual Balloons</Text>
-              <Text style={pdfStyles.kpiValue}>
-                {props.payment.balloonTotalAmount &&
-                Number(props.payment.balloonTotalAmount) > 0
-                  ? formatPkr(props.payment.balloonTotalAmount)
-                  : "None"}
-              </Text>
-            </View>
+            {props.payment.postPossessionAmount &&
+            Number(props.payment.postPossessionAmount) > 0 ? (
+              <View style={pdfStyles.kpiCard}>
+                <Text style={pdfStyles.kpiLabel}>Post-Possession</Text>
+                <Text style={pdfStyles.kpiValue}>
+                  {formatPkr(props.payment.postPossessionAmount)}
+                </Text>
+              </View>
+            ) : (
+              <View style={pdfStyles.kpiCard}>
+                <Text style={pdfStyles.kpiLabel}>Annual Balloons</Text>
+                <Text style={pdfStyles.kpiValue}>
+                  {props.payment.balloonTotalAmount &&
+                  Number(props.payment.balloonTotalAmount) > 0
+                    ? formatPkr(props.payment.balloonTotalAmount)
+                    : "None"}
+                </Text>
+              </View>
+            )}
             <View style={pdfStyles.kpiCard}>
               <Text style={pdfStyles.kpiLabel}>On Possession</Text>
               <Text style={pdfStyles.kpiValue}>
@@ -685,7 +710,9 @@ export function FormalFormPdf(props: FormPdfProps) {
                         ? `Balloon Payment #${inst.seq}`
                         : inst.type === "POSSESSION"
                           ? "Possession Payment"
-                          : `Installment ${String(inst.seq).padStart(2, "0")}`)}
+                          : inst.type === "POST_POSSESSION"
+                            ? "Post-Possession Payment"
+                            : `Installment ${String(inst.seq).padStart(2, "0")}`)}
                   </Text>
                   <Text
                     style={[

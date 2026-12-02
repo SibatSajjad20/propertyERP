@@ -1829,6 +1829,8 @@ export interface DetailedCollectionsReportData {
     installmentsCount: number;
     possessionTotalPkr: string;
     possessionCount: number;
+    postPossessionTotalPkr: string;
+    postPossessionCount: number;
     balloonTotalPkr: string;
     balloonCount: number;
     surchargeCollectedPkr: string;
@@ -1840,6 +1842,7 @@ export interface DetailedCollectionsReportData {
   downPayments: DetailedCollectionTxRow[];
   installments: DetailedCollectionTxRow[];
   possessions: DetailedCollectionTxRow[];
+  postPossessions: DetailedCollectionTxRow[];
   balloons: DetailedCollectionTxRow[];
   surcharges: SurchargeCollectionRow[];
 }
@@ -2061,11 +2064,13 @@ export async function getDetailedCollectionsReport(
     const downPayments: DetailedCollectionTxRow[] = [];
     const installmentCols: DetailedCollectionTxRow[] = [];
     const possessions: DetailedCollectionTxRow[] = [];
+    const postPossessions: DetailedCollectionTxRow[] = [];
     const balloons: DetailedCollectionTxRow[] = [];
 
     let downTotal = 0n;
     let instTotal = 0n;
     let possTotal = 0n;
+    let postPossTotal = 0n;
     let balloonTotal = 0n;
     let surchargeCollected = 0n;
 
@@ -2099,6 +2104,10 @@ export async function getDetailedCollectionsReport(
         case "POSSESSION":
           possTotal += principalPart;
           possessions.push(row);
+          break;
+        case "POST_POSSESSION":
+          postPossTotal += principalPart;
+          postPossessions.push(row);
           break;
         case "BALLOON":
           balloonTotal += principalPart;
@@ -2180,7 +2189,13 @@ export async function getDetailedCollectionsReport(
     }
 
     const grandTotal =
-      tokenTotal + downTotal + instTotal + possTotal + balloonTotal + surchargeCollected;
+      tokenTotal +
+      downTotal +
+      instTotal +
+      possTotal +
+      postPossTotal +
+      balloonTotal +
+      surchargeCollected;
 
     return {
       summary: {
@@ -2192,6 +2207,8 @@ export async function getDetailedCollectionsReport(
         installmentsCount: installmentCols.length,
         possessionTotalPkr: formatDecimal(possTotal),
         possessionCount: possessions.length,
+        postPossessionTotalPkr: formatDecimal(postPossTotal),
+        postPossessionCount: postPossessions.length,
         balloonTotalPkr: formatDecimal(balloonTotal),
         balloonCount: balloons.length,
         surchargeCollectedPkr: formatDecimal(surchargeCollected),
@@ -2203,6 +2220,7 @@ export async function getDetailedCollectionsReport(
       downPayments,
       installments: installmentCols,
       possessions,
+      postPossessions,
       balloons,
       surcharges,
     };

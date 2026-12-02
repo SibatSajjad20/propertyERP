@@ -30,6 +30,7 @@ type CategoryTab =
   | "downPayments"
   | "installments"
   | "possessions"
+  | "postPossessions"
   | "balloons"
   | "surcharges";
 
@@ -137,6 +138,7 @@ export function CollectionsReportScreen({
       ...data.tokens.map((r) => ({ ...r, categoryLabel: "Token" })),
       ...data.installments.map((r) => ({ ...r, categoryLabel: "Installment" })),
       ...data.possessions.map((r) => ({ ...r, categoryLabel: "Possession" })),
+      ...data.postPossessions.map((r) => ({ ...r, categoryLabel: "Post-Possession" })),
       ...data.balloons.map((r) => ({ ...r, categoryLabel: "Balloon" })),
     ];
     return list.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
@@ -189,6 +191,14 @@ export function CollectionsReportScreen({
       count: s.possessionCount,
       tone: "neutral",
       subtext: `${s.possessionCount} record${s.possessionCount === 1 ? "" : "s"}`,
+    },
+    {
+      key: "postPossessions",
+      label: "Post-Possession",
+      total: s.postPossessionTotalPkr,
+      count: s.postPossessionCount,
+      tone: "neutral",
+      subtext: `${s.postPossessionCount} record${s.postPossessionCount === 1 ? "" : "s"}`,
     },
     {
       key: "balloons",
@@ -370,6 +380,12 @@ export function CollectionsReportScreen({
               <TxTable
                 rows={data.possessions}
                 emptyLabel="No possession receipts recorded."
+              />
+            )}
+            {activeTab === "postPossessions" && (
+              <TxTable
+                rows={data.postPossessions}
+                emptyLabel="No post-possession payments recorded."
               />
             )}
             {activeTab === "balloons" && (

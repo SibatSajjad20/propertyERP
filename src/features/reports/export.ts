@@ -702,6 +702,11 @@ export async function generateDetailedCollectionsExcel(
   addTxSheet("Down Payments", "Down Payment Collections", data.downPayments);
   addTxSheet("Installments", "Installment Collections", data.installments);
   addTxSheet("Possession Payments", "Possession Payment Collections", data.possessions);
+  addTxSheet(
+    "Post-Possession Payments",
+    "Post-Possession Payment Collections",
+    data.postPossessions,
+  );
   addTxSheet("Balloon Payments", "Annual Balloon Payment Collections", data.balloons);
 
   const surWs = wb.addWorksheet("Surcharges", {

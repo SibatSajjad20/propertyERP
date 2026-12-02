@@ -131,6 +131,8 @@ export async function recordInstallmentPayment(input: unknown) {
         paymentCategory = "BALLOON";
       } else if (oldestUnpaid?.type === "POSSESSION") {
         paymentCategory = "POSSESSION";
+      } else if (oldestUnpaid?.type === "POST_POSSESSION") {
+        paymentCategory = "POST_POSSESSION";
       } else {
         paymentCategory = "INSTALLMENT";
       }

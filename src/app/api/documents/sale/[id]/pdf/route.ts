@@ -153,6 +153,8 @@ export async function GET(
         balloonTotalAmount: booking.balloonTotalAmount,
         balloonAmountPerYear: booking.balloonAmountPerYear,
         possessionAmount: booking.possessionAmount,
+        postPossessionAmount: booking.postPossessionAmount,
+        postPossessionDueDate: booking.postPossessionDueDate,
       },
       enclosure: enclosureFromDownPayment(downPayment),
       installments: data.data.installments.map((inst) => ({

@@ -32,8 +32,12 @@ import type {
 } from "@/db/schema/enums";
 import {
   calculateDiscount,
+  DEFAULT_BALLOON_PERCENT,
+  DEFAULT_POST_POSSESSION_PERCENT,
   generateSchedule,
   MAX_SALES_DISCOUNT_PERCENT,
+  type BalloonType,
+  type OptionalMilestoneMode,
   type PaymentSchedule,
 } from "../calculator";
 
@@ -45,8 +49,12 @@ export interface PaymentPlanStateFields {
   downPaymentValue: string;
   possessionType: DiscountType;
   possessionValue: string;
-  balloonType: DiscountType;
+  optionalMilestoneMode: OptionalMilestoneMode;
+  balloonType: BalloonType;
   balloonValue: string;
+  postPossessionType: DiscountType;
+  postPossessionValue: string;
+  postPossessionDueDate: string;
   adjustTokenAmount: boolean;
   plan: PaymentPlan;
   installmentCount: number;
@@ -67,8 +75,12 @@ interface PaymentPlanPanelProps {
   downPaymentValue: string;
   possessionType: DiscountType;
   possessionValue: string;
-  balloonType: DiscountType;
+  optionalMilestoneMode: OptionalMilestoneMode;
+  balloonType: BalloonType;
   balloonValue: string;
+  postPossessionType: DiscountType;
+  postPossessionValue: string;
+  postPossessionDueDate: string;
   reservationTokenAmount?: string;
   reservationTokenReceiptNo?: string;
   adjustTokenAmount?: boolean;
@@ -82,6 +94,12 @@ interface PaymentPlanPanelProps {
   onChange: (fields: Partial<PaymentPlanStateFields>) => void;
 }
 
+function defaultPostPossessionDateIso(possessionDueDate: Date): string {
+  const d = new Date(possessionDueDate.getTime());
+  d.setMonth(d.getMonth() + 1);
+  return d.toISOString().slice(0, 10);
+}
+
 export function PaymentPlanPanel({
   listPricePkr,
   role = "SALES",
@@ -92,8 +110,12 @@ export function PaymentPlanPanel({
   downPaymentValue,
   possessionType,
   possessionValue,
+  optionalMilestoneMode,
   balloonType,
   balloonValue,
+  postPossessionType,
+  postPossessionValue,
+  postPossessionDueDate,
   reservationTokenAmount = "0",
   reservationTokenReceiptNo,
   adjustTokenAmount = true,
@@ -124,8 +146,16 @@ export function PaymentPlanPanel({
       downPaymentValue: downPaymentValue || "0",
       possessionType,
       possessionValue: possessionValue || "0",
-      balloonType,
-      balloonValue: balloonValue || "0",
+      balloonType: optionalMilestoneMode === "BALLOON" ? balloonType : null,
+      balloonValue: optionalMilestoneMode === "BALLOON" ? balloonValue || "0" : "0",
+      postPossessionType:
+        optionalMilestoneMode === "POST_POSSESSION" ? postPossessionType : null,
+      postPossessionValue:
+        optionalMilestoneMode === "POST_POSSESSION" ? postPossessionValue || "0" : "0",
+      postPossessionDueDate:
+        optionalMilestoneMode === "POST_POSSESSION"
+          ? postPossessionDueDate || null
+          : null,
       tokenAdjustedPkr:
         hasReservationToken && adjustTokenAmount ? reservationTokenAmount : "0",
       plan,
@@ -140,8 +170,12 @@ export function PaymentPlanPanel({
     downPaymentValue,
     possessionType,
     possessionValue,
+    optionalMilestoneMode,
     balloonType,
     balloonValue,
+    postPossessionType,
+    postPossessionValue,
+    postPossessionDueDate,
     hasReservationToken,
     adjustTokenAmount,
     reservationTokenAmount,
@@ -179,8 +213,18 @@ export function PaymentPlanPanel({
           downPaymentValue: downPaymentValue || "0",
           possessionType,
           possessionValue: possessionValue || "0",
-          balloonType,
-          balloonValue: balloonValue || "0",
+          balloonType: optionalMilestoneMode === "BALLOON" ? balloonType : null,
+          balloonValue: optionalMilestoneMode === "BALLOON" ? balloonValue || "0" : "0",
+          postPossessionType:
+            optionalMilestoneMode === "POST_POSSESSION" ? postPossessionType : null,
+          postPossessionValue:
+            optionalMilestoneMode === "POST_POSSESSION"
+              ? postPossessionValue || "0"
+              : "0",
+          postPossessionDueDate:
+            optionalMilestoneMode === "POST_POSSESSION"
+              ? postPossessionDueDate || null
+              : null,
           tokenAdjustedPkr:
             hasReservationToken && adjustTokenAmount ? reservationTokenAmount : "0",
           plan: p.id,
@@ -209,8 +253,12 @@ export function PaymentPlanPanel({
     downPaymentValue,
     possessionType,
     possessionValue,
+    optionalMilestoneMode,
     balloonType,
     balloonValue,
+    postPossessionType,
+    postPossessionValue,
+    postPossessionDueDate,
     hasReservationToken,
     adjustTokenAmount,
     reservationTokenAmount,
@@ -358,7 +406,7 @@ export function PaymentPlanPanel({
       {/* 2. Payment Structure Section */}
       <Panel
         title="Payment Structure"
-        hint="Down payment, possession milestone, and optional annual balloons"
+        hint="Down payment & possession (mandatory), plus an optional balloon or post-possession milestone"
       >
         <div className="space-y-4">
           {/* Down Payment */}
@@ -505,106 +553,317 @@ export function PaymentPlanPanel({
             </div>
           </div>
 
-          {/* Balloon Payment */}
-          <div className="rounded-[10px] border border-line bg-subtle/30 p-4">
-            <div className="grid grid-cols-1 items-end gap-4 sm:grid-cols-12">
-              <div className="sm:col-span-4">
-                <Label
-                  htmlFor="balloon-type"
-                  className="mb-1.5 block text-[12px] font-medium text-ink"
-                >
-                  Balloon Payment Type
-                </Label>
-                <Select
-                  value={balloonType}
-                  onValueChange={(val) =>
-                    onChange({
-                      balloonType: val as DiscountType,
-                      balloonValue:
-                        val === "PERCENT"
+          {/* Optional 3rd Milestone Selector */}
+          <div className="rounded-[10px] border border-dashed border-line-strong/80 bg-surface p-4">
+            <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+              <Label className="text-[12px] font-medium text-ink">
+                Additional Milestone{" "}
+                <span className="font-normal text-ink-muted">(Optional)</span>
+              </Label>
+              <span className="text-[11px] text-ink-muted">
+                Choose either Balloon Payment or Post-Possession Amount, or leave None
+              </span>
+            </div>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              {(
+                [
+                  {
+                    id: "NONE" as const,
+                    label: "None",
+                    desc: "Regular installments only",
+                  },
+                  {
+                    id: "BALLOON" as const,
+                    label: "Balloon Payment",
+                    desc: "Annual lump-sum milestones",
+                  },
+                  {
+                    id: "POST_POSSESSION" as const,
+                    label: "Post Possession Amount",
+                    desc: "Single milestone after handover",
+                  },
+                ] as const
+              ).map((opt) => {
+                const isSelected = optionalMilestoneMode === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() => {
+                      if (opt.id === "NONE") {
+                        onChange({
+                          optionalMilestoneMode: "NONE",
+                          balloonValue: "0",
+                          postPossessionValue: "0",
+                        });
+                      } else if (opt.id === "BALLOON") {
+                        const existing = parseFloat(balloonValue || "0");
+                        onChange({
+                          optionalMilestoneMode: "BALLOON",
+                          balloonType: balloonType || "PERCENT",
+                          balloonValue:
+                            existing > 0 ? balloonValue : DEFAULT_BALLOON_PERCENT,
+                          postPossessionValue: "0",
+                        });
+                      } else {
+                        const existing = parseFloat(postPossessionValue || "0");
+                        onChange({
+                          optionalMilestoneMode: "POST_POSSESSION",
+                          postPossessionType: postPossessionType || "PERCENT",
+                          postPossessionValue:
+                            existing > 0
+                              ? postPossessionValue
+                              : DEFAULT_POST_POSSESSION_PERCENT,
+                          postPossessionDueDate:
+                            postPossessionDueDate ||
+                            defaultPostPossessionDateIso(schedule.possessionDueDate),
+                          balloonValue: "0",
+                        });
+                      }
+                    }}
+                    className={cn(
+                      "flex flex-col items-start gap-0.5 rounded-[8px] border px-3 py-2.5 text-left transition-all",
+                      isSelected
+                        ? "border-primary bg-primary-soft/30 shadow-[0_0_0_1px_var(--color-primary)]"
+                        : "border-line bg-subtle/30 hover:border-line-strong hover:bg-subtle/60",
+                    )}
+                  >
+                    <div className="flex w-full items-center justify-between gap-2">
+                      <span className="text-[12.5px] font-semibold text-ink">
+                        {opt.label}
+                      </span>
+                      <span
+                        className={cn(
+                          "size-3.5 shrink-0 rounded-full border transition-colors",
+                          isSelected
+                            ? "border-[4px] border-primary bg-surface"
+                            : "border-line-strong bg-surface",
+                        )}
+                      />
+                    </div>
+                    <span className="text-[11px] text-ink-muted">{opt.desc}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 3rd Field: Balloon Payment (when BALLOON selected) */}
+          {optionalMilestoneMode === "BALLOON" && (
+            <div className="rounded-[10px] border border-line bg-subtle/30 p-4">
+              <div className="grid grid-cols-1 items-end gap-4 sm:grid-cols-12">
+                <div className="sm:col-span-4">
+                  <Label
+                    htmlFor="balloon-type"
+                    className="mb-1.5 block text-[12px] font-medium text-ink"
+                  >
+                    Balloon Payment Type
+                  </Label>
+                  <Select
+                    value={balloonType}
+                    onValueChange={(val) => {
+                      const nextType = val as BalloonType;
+                      const nextValue =
+                        nextType === "PERCENT"
                           ? String(schedule.balloonPercent || 10)
-                          : schedule.balloonTotalAmountPkr,
-                    })
-                  }
-                >
-                  <SelectTrigger id="balloon-type" className="h-10">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="PERCENT">Remaining Balance (%)</SelectItem>
-                    <SelectItem value="AMOUNT">Total Fixed Amount (PKR)</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
+                          : nextType === "REMAINING_PERCENT"
+                            ? String(schedule.balloonRemainingPercent || 10)
+                            : schedule.balloonTotalAmountPkr;
+                      onChange({
+                        balloonType: nextType,
+                        balloonValue: nextValue,
+                      });
+                    }}
+                  >
+                    <SelectTrigger id="balloon-type" className="h-10">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="PERCENT">Percentage (%)</SelectItem>
+                      <SelectItem value="REMAINING_PERCENT">
+                        Remaining Balance (%)
+                      </SelectItem>
+                      <SelectItem value="AMOUNT">Fixed Amount (PKR)</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
 
-              <div className="sm:col-span-4">
-                <Label
-                  htmlFor="balloon-val"
-                  className="mb-1.5 block text-[12px] font-medium text-ink"
-                >
-                  {balloonType === "PERCENT"
-                    ? "Balloon Payment %"
-                    : "Balloon Payment (PKR)"}
-                </Label>
-                {balloonType === "AMOUNT" ? (
-                  <MoneyInput
-                    id="balloon-val"
-                    value={balloonValue}
-                    onValueChange={(v) => onChange({ balloonValue: v })}
-                    placeholder="e.g. 18,00,000"
-                    className="h-10 tabular-nums"
-                  />
-                ) : (
-                  <Input
-                    id="balloon-val"
-                    value={balloonValue}
-                    onChange={(e) => onChange({ balloonValue: e.target.value })}
-                    placeholder="e.g. 10"
-                    className="h-10 tabular-nums"
-                  />
-                )}
-              </div>
+                <div className="sm:col-span-4">
+                  <Label
+                    htmlFor="balloon-val"
+                    className="mb-1.5 block text-[12px] font-medium text-ink"
+                  >
+                    {balloonType === "AMOUNT"
+                      ? "Balloon Payment (PKR)"
+                      : balloonType === "REMAINING_PERCENT"
+                        ? "Balloon (% of Remaining)"
+                        : "Balloon Payment (%)"}
+                  </Label>
+                  {balloonType === "AMOUNT" ? (
+                    <MoneyInput
+                      id="balloon-val"
+                      value={balloonValue}
+                      onValueChange={(v) => onChange({ balloonValue: v })}
+                      placeholder="e.g. 18,00,000"
+                      className="h-10 tabular-nums"
+                    />
+                  ) : (
+                    <Input
+                      id="balloon-val"
+                      value={balloonValue}
+                      onChange={(e) => onChange({ balloonValue: e.target.value })}
+                      placeholder="e.g. 10"
+                      className="h-10 tabular-nums"
+                    />
+                  )}
+                </div>
 
-              <div className="sm:col-span-4">
-                <div className="flex h-[60px] flex-col justify-center rounded-[8px] border border-line/60 bg-surface px-3.5 py-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-medium text-ink-muted">
-                      Computed Balloon
+                <div className="sm:col-span-4">
+                  <div className="flex h-[60px] flex-col justify-center rounded-[8px] border border-line/60 bg-surface px-3.5 py-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-medium text-ink-muted">
+                        Computed Balloon
+                      </span>
+                      <TooltipProvider delayDuration={150}>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <button
+                              type="button"
+                              aria-label="Balloon details"
+                              className="inline-flex cursor-pointer items-center justify-center text-ink-muted hover:text-ink focus:outline-none"
+                            >
+                              <Info className="size-3.5" />
+                            </button>
+                          </TooltipTrigger>
+                          <TooltipContent className="flex flex-col items-start gap-1 p-2.5 text-[11.5px] leading-snug">
+                            <span className="font-medium text-white/90">
+                              Divided Annually ({schedule.balloonCount} ×{" "}
+                              {formatPkr(schedule.balloonAmountPerYearPkr)})
+                            </span>
+                            <span className="font-bold text-white tabular-nums">
+                              {formatPkr(schedule.balloonTotalAmountPkr)}
+                            </span>
+                            <span className="text-white/80 tabular-nums">
+                              {balloonType === "REMAINING_PERCENT"
+                                ? `${schedule.balloonRemainingPercent}% of remaining (${schedule.balloonPercent}% of total)`
+                                : `${schedule.balloonPercent}% of total price (${schedule.balloonPercentPerYear}% / yr)`}
+                            </span>
+                          </TooltipContent>
+                        </Tooltip>
+                      </TooltipProvider>
+                    </div>
+                    <span className="text-[14px] font-bold text-ink tabular-nums">
+                      {formatPkr(schedule.balloonTotalAmountPkr)}
                     </span>
-                    <TooltipProvider delayDuration={150}>
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <button
-                            type="button"
-                            aria-label="Balloon details"
-                            className="inline-flex cursor-pointer items-center justify-center text-ink-muted hover:text-ink focus:outline-none"
-                          >
-                            <Info className="size-3.5" />
-                          </button>
-                        </TooltipTrigger>
-                        <TooltipContent className="flex flex-col items-start gap-1 p-2.5 text-[11.5px] leading-snug">
-                          <span className="font-medium text-white/90">
-                            Divided Annually ({schedule.balloonCount} ×{" "}
-                            {formatPkr(schedule.balloonAmountPerYearPkr)})
-                          </span>
-                          <span className="font-bold text-white tabular-nums">
-                            {formatPkr(schedule.balloonTotalAmountPkr)}
-                          </span>
-                          <span className="text-white/80 tabular-nums">
-                            {schedule.balloonPercent}% of remaining (
-                            {schedule.balloonPercentPerYear}% / yr)
-                          </span>
-                        </TooltipContent>
-                      </Tooltip>
-                    </TooltipProvider>
                   </div>
-                  <span className="text-[14px] font-bold text-ink tabular-nums">
-                    {formatPkr(schedule.balloonTotalAmountPkr)}
-                  </span>
                 </div>
               </div>
             </div>
-          </div>
+          )}
+
+          {/* 3rd Field: Post Possession Payment (when POST_POSSESSION selected) */}
+          {optionalMilestoneMode === "POST_POSSESSION" && (
+            <div className="space-y-4 rounded-[10px] border border-line bg-subtle/30 p-4">
+              <div className="grid grid-cols-1 items-end gap-4 sm:grid-cols-12">
+                <div className="sm:col-span-4">
+                  <Label
+                    htmlFor="post-poss-type"
+                    className="mb-1.5 block text-[12px] font-medium text-ink"
+                  >
+                    Post Possession Type
+                  </Label>
+                  <Select
+                    value={postPossessionType}
+                    onValueChange={(val) =>
+                      onChange({
+                        postPossessionType: val as DiscountType,
+                        postPossessionValue:
+                          val === "PERCENT"
+                            ? String(schedule.postPossessionPercent || 10)
+                            : schedule.postPossessionAmountPkr,
+                      })
+                    }
+                  >
+                    <SelectTrigger id="post-poss-type" className="h-10">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="PERCENT">Percentage (%)</SelectItem>
+                      <SelectItem value="AMOUNT">Fixed Amount (PKR)</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="sm:col-span-4">
+                  <Label
+                    htmlFor="post-poss-val"
+                    className="mb-1.5 block text-[12px] font-medium text-ink"
+                  >
+                    Post Possession {postPossessionType === "PERCENT" ? "(%)" : "(PKR)"}
+                  </Label>
+                  {postPossessionType === "AMOUNT" ? (
+                    <MoneyInput
+                      id="post-poss-val"
+                      value={postPossessionValue}
+                      onValueChange={(v) => onChange({ postPossessionValue: v })}
+                      placeholder="e.g. 10,00,000"
+                      className="h-10 tabular-nums"
+                    />
+                  ) : (
+                    <Input
+                      id="post-poss-val"
+                      value={postPossessionValue}
+                      onChange={(e) => onChange({ postPossessionValue: e.target.value })}
+                      placeholder="e.g. 10"
+                      className="h-10 tabular-nums"
+                    />
+                  )}
+                </div>
+
+                <div className="sm:col-span-4">
+                  <div className="flex h-[60px] flex-col justify-center rounded-[8px] border border-line/60 bg-surface px-3.5 py-2">
+                    <span className="text-[11px] font-medium text-ink-muted">
+                      Computed Post Possession
+                    </span>
+                    <span className="text-[14px] font-bold text-ink tabular-nums">
+                      {formatPkr(schedule.postPossessionAmountPkr)}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 items-end gap-4 border-t border-line/60 pt-3 sm:grid-cols-12">
+                <div className="sm:col-span-6">
+                  <Label
+                    htmlFor="post-poss-due-date"
+                    className="mb-1.5 block text-[12px] font-medium text-ink"
+                  >
+                    Post Possession Due Date <span className="text-sold">*</span>
+                  </Label>
+                  <DatePicker
+                    id="post-poss-due-date"
+                    value={postPossessionDueDate}
+                    onChange={(val) => onChange({ postPossessionDueDate: val })}
+                    triggerClassName="h-10"
+                  />
+                </div>
+                <div className="sm:col-span-6">
+                  <p className="pb-2 text-[11.5px] leading-snug text-ink-muted">
+                    Possession is scheduled for{" "}
+                    <span className="font-medium text-ink tabular-nums">
+                      {schedule.possessionDueDate.toLocaleDateString("en-GB", {
+                        day: "2-digit",
+                        month: "short",
+                        year: "numeric",
+                      })}
+                    </span>
+                    . Select the due date for this post-possession milestone.
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
 
           {!schedule.isValid && schedule.validationError && (
             <div className="flex items-center gap-2 rounded-[8px] border border-sold/30 bg-sold/10 p-3 text-[12px] font-medium text-sold">

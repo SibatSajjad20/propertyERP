@@ -231,6 +231,7 @@ export async function GET(
           ...data.downPayments.map((x) => ({ ...x, category: "Down Payment" })),
           ...data.installments.map((x) => ({ ...x, category: "Installment" })),
           ...data.possessions.map((x) => ({ ...x, category: "Possession" })),
+          ...data.postPossessions.map((x) => ({ ...x, category: "Post-Possession" })),
           ...data.balloons.map((x) => ({ ...x, category: "Balloon" })),
           ...data.tokens.map((x) => ({ ...x, category: "Token" })),
         ].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());

@@ -568,9 +568,16 @@ export function BookingDetailScreen({
           value={formatPkr(booking.remainingBalancePkr)}
           valueClassName="whitespace-nowrap text-[21px] xl:text-[23px] 2xl:text-[25px]"
           subLine={
-            parseDecimal(booking.possessionAmount || "0") > 0n
-              ? `incl. possession ${formatPkr(booking.possessionAmount)}`
-              : "—"
+            [
+              parseDecimal(booking.possessionAmount || "0") > 0n
+                ? `incl. possession ${formatPkr(booking.possessionAmount)}`
+                : null,
+              parseDecimal(booking.postPossessionAmount || "0") > 0n
+                ? `post-possession ${formatPkr(booking.postPossessionAmount)}`
+                : null,
+            ]
+              .filter(Boolean)
+              .join(" · ") || "—"
           }
         />
 
@@ -887,6 +894,9 @@ export function BookingDetailScreen({
                               )}
                               {inst.type === "POSSESSION" && (
                                 <Badge tone="primary">Possession</Badge>
+                              )}
+                              {inst.type === "POST_POSSESSION" && (
+                                <Badge tone="accent">Post-Possession</Badge>
                               )}
                             </div>
                             {inst.receiptNos && (

@@ -90,6 +90,8 @@ export async function GET(
         balloonTotalAmount: data.booking.balloonTotalAmount,
         balloonAmountPerYear: data.booking.balloonAmountPerYear,
         possessionAmount: data.booking.possessionAmount,
+        postPossessionAmount: data.booking.postPossessionAmount,
+        postPossessionDueDate: data.booking.postPossessionDueDate,
         surchargeAmount:
           data.payments.reduce(
             (sum, p) => sum + (p.isVoided ? 0 : Number(p.surchargeAmount || 0)),

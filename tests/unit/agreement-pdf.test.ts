@@ -1,7 +1,85 @@
+import React from "react";
 import { describe, expect, it } from "vitest";
 import { renderToBuffer } from "@react-pdf/renderer";
-import { SalePurchaseAgreementPdf } from "@/features/agreements/pdf/agreement-document";
+import {
+  LETTERHEAD_FOOTER_TOP_PT,
+  LETTERHEAD_PADDING_BOTTOM_PT,
+  LETTERHEAD_PADDING_TOP_PT,
+  LETTERHEAD_START_PAGE,
+  SalePurchaseAgreementPdf,
+} from "@/features/agreements/pdf/agreement-document";
 import { AGREEMENT_CLAUSES, AGREEMENT_DEFINITIONS } from "@/features/agreements/template";
+
+function collectText(node: React.ReactNode): string {
+  if (node == null || typeof node === "boolean") return "";
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(collectText).join("");
+  if (React.isValidElement<{ children?: React.ReactNode }>(node)) {
+    return collectText(node.props.children);
+  }
+  return "";
+}
+
+function findScheduleBTableRows(tree: React.ReactNode): string[][] {
+  const tables: string[][][] = [];
+  function walk(node: React.ReactNode) {
+    if (!node || typeof node !== "object") return;
+    if (Array.isArray(node)) {
+      node.forEach(walk);
+      return;
+    }
+    if (!React.isValidElement<{ children?: React.ReactNode }>(node)) return;
+    const children = React.Children.toArray(node.props.children);
+    if (children.length >= 2) {
+      const firstRow = children[0];
+      if (React.isValidElement<{ children?: React.ReactNode }>(firstRow)) {
+        const headerCells = React.Children.toArray(firstRow.props.children).map((c) =>
+          collectText(c).trim(),
+        );
+        if (headerCells[0] === "Sr #") {
+          const allRows = children.flatMap((rowNode) => {
+            if (!React.isValidElement<{ children?: React.ReactNode }>(rowNode)) return [];
+            return [
+              React.Children.toArray(rowNode.props.children).map((c) =>
+                collectText(c).trim(),
+              ),
+            ];
+          });
+          tables.push(allRows);
+          return;
+        }
+      }
+    }
+    children.forEach(walk);
+  }
+  walk(tree);
+  return tables[0] ?? [];
+}
+
+function inspectPdfPageImages(buf: Buffer) {
+  const raw = buf.toString("latin1");
+  const objs = new Map<string, string>();
+  const objRegex = /(\d+)\s+0\s+obj\s*([\s\S]*?)endobj/g;
+  let match: RegExpExecArray | null;
+  while ((match = objRegex.exec(raw)) !== null) {
+    objs.set(match[1]!, match[2]!);
+  }
+  const pagesRoot = [...objs.values()].find((body) => /\/Type\s*\/Pages\b/.test(body));
+  const kids = pagesRoot
+    ? [...pagesRoot.matchAll(/(\d+)\s+0\s+R/g)].map((m) => m[1]!)
+    : [];
+  const pages = kids.map((id, idx) => {
+    const body = objs.get(id) ?? "";
+    const resMatch = body.match(/\/Resources\s+(\d+)\s+0\s+R/);
+    const resBody = resMatch ? (objs.get(resMatch[1]!) ?? "") : body;
+    return {
+      pageNumber: idx + 1,
+      hasImage: /\/XObject\s*<<[\s\S]*?\/I\d+/.test(resBody),
+    };
+  });
+  const totalEmbeddedImages = (raw.match(/\/Subtype\s*\/Image\b/g) || []).length;
+  return { pages, totalEmbeddedImages };
+}
 
 describe("Sale & Purchase Agreement Template & PDF", () => {
   it("contains all 22 clauses and complete definitions table", () => {
@@ -171,5 +249,240 @@ describe("Sale & Purchase Agreement Template & PDF", () => {
 
     expect(Buffer.isBuffer(buf)).toBe(true);
     expect(buf.subarray(0, 4).toString()).toBe("%PDF");
+  });
+
+  it("renders PDF with Post-Possession Amount in Schedule-A and Schedule-B", async () => {
+    const buf = await renderToBuffer(
+      SalePurchaseAgreementPdf({
+        agreementNo: "SM-AGR-2026-0003",
+        agreementDate: new Date("2026-02-18T00:00:00Z"),
+        sellerName: "Mr. Afnan Khan",
+        anticipatedCompletionDate: "Feb-2029",
+        buyer: {
+          fullName: "Noreen Feroz",
+          relationPrefix: "W/O",
+          relationName: "Ghafoor Mahmood Iqbal",
+          cnic: "37401-7028130-6",
+          nationality: "Pakistani",
+          address: "NA160 New Mul Pur Satellite Town, Rawalpindi Pakistan",
+          phone: "+33650846069",
+          email: "mahmoodghafoor11@msn.com",
+        },
+        nominee: null,
+        unit: {
+          unitCode: "10F-RA1",
+          categoryName: "1-BED",
+          floorName: "10th Floor",
+          grossAreaSqft: "649.00",
+        },
+        financials: {
+          totalPricePkr: "10000000.00",
+          bookingAmountPkr: "2500000.00",
+          possessionAmountPkr: "1500000.00",
+          postPossessionAmountPkr: "1000000.00",
+          postPossessionDueDate: "2029-08-18",
+        },
+        scheduleRows: [
+          {
+            seq: 1,
+            label: "Installment #1",
+            type: "REGULAR",
+            dueDate: new Date("2026-03-18T00:00:00Z"),
+            amountPkr: "5000000.00",
+            status: "PENDING",
+          },
+          {
+            seq: 2,
+            label: "Possession Payment",
+            type: "POSSESSION",
+            dueDate: new Date("2029-02-18T00:00:00Z"),
+            amountPkr: "1500000.00",
+            status: "PENDING",
+          },
+          {
+            seq: 3,
+            label: "Post-Possession Payment",
+            type: "POST_POSSESSION",
+            dueDate: new Date("2029-08-18T00:00:00Z"),
+            amountPkr: "1000000.00",
+            status: "PENDING",
+          },
+        ],
+      }),
+    );
+
+    expect(Buffer.isBuffer(buf)).toBe(true);
+    expect(buf.byteLength).toBeGreaterThan(20000);
+    expect(buf.subarray(0, 4).toString()).toBe("%PDF");
+  });
+
+  it("omits letterhead on pages 1-2 and Schedules A & B while attaching deduplicated letterhead on middle pages", async () => {
+    expect(LETTERHEAD_START_PAGE).toBe(3);
+    expect(LETTERHEAD_PADDING_TOP_PT).toBeGreaterThanOrEqual(162);
+    expect(LETTERHEAD_PADDING_BOTTOM_PT).toBeGreaterThanOrEqual(100);
+    expect(LETTERHEAD_FOOTER_TOP_PT).toBeLessThanOrEqual(755);
+
+    const buf = await renderToBuffer(
+      SalePurchaseAgreementPdf({
+        agreementNo: "SM-AGR-2026-0004",
+        agreementDate: new Date("2026-02-18T00:00:00Z"),
+        sellerName: "Mr. Afnan Khan",
+        anticipatedCompletionDate: "Feb-2029",
+        buyer: {
+          fullName: "Noreen Feroz",
+          relationPrefix: "W/O",
+          relationName: "Ghafoor Mahmood Iqbal",
+          cnic: "37401-7028130-6",
+          nationality: "Pakistani",
+          address: "NA160 New Mul Pur Satellite Town, Rawalpindi Pakistan",
+          phone: "+33650846069",
+          email: "mahmoodghafoor11@msn.com",
+        },
+        nominee: null,
+        unit: {
+          unitCode: "10F-RA1",
+          categoryName: "1-BED",
+          floorName: "10th Floor",
+          grossAreaSqft: "649.00",
+        },
+        financials: {
+          totalPricePkr: "15576000.00",
+          bookingAmountPkr: "3894000.00",
+        },
+        scheduleRows: Array.from({ length: 12 }, (_, i) => ({
+          seq: i + 1,
+          label: `Installment #${i + 1}`,
+          type: "REGULAR",
+          dueDate: new Date(2026, 2 + i, 18),
+          amountPkr: "973500.00",
+          status: "PENDING",
+        })),
+      }),
+    );
+
+    const { pages, totalEmbeddedImages } = inspectPdfPageImages(buf);
+    expect(pages.length).toBeGreaterThanOrEqual(10);
+    expect(totalEmbeddedImages).toBe(1);
+    // Pages 1–2 omit letterhead (space reserved for pre-printed heavy-GSM paper)
+    expect(pages[0]?.hasImage).toBe(false);
+    expect(pages[1]?.hasImage).toBe(false);
+    // Page 3 starts digital letterhead through the end of clauses
+    expect(pages[2]?.hasImage).toBe(true);
+    const firstTrailingBlankIdx = pages.findIndex((p, idx) => idx >= 2 && !p.hasImage);
+    expect(firstTrailingBlankIdx).toBeGreaterThanOrEqual(5);
+    // All middle pages from Page 3 up to Schedule-A must have the letterhead
+    for (const p of pages.slice(2, firstTrailingBlankIdx)) {
+      expect(p.hasImage, `Page ${p.pageNumber} should include the letterhead`).toBe(true);
+    }
+    // Schedule-A and Schedule-B (trailing pages) must omit the letterhead
+    const schedulePages = pages.slice(firstTrailingBlankIdx);
+    expect(schedulePages.length).toBeGreaterThanOrEqual(2);
+    for (const p of schedulePages) {
+      expect(p.hasImage, `Schedule page ${p.pageNumber} should omit the letterhead`).toBe(
+        false,
+      );
+    }
+  }, 15000);
+
+  it("renders Schedule-B with exact 10-column order and cumulative Balance Due", () => {
+    const element = SalePurchaseAgreementPdf({
+      agreementNo: "SM-AGR-2026-0005",
+      agreementDate: new Date("2026-11-19T00:00:00Z"),
+      sellerName: "Mr. Afnan Khan",
+      anticipatedCompletionDate: "Feb-2029",
+      buyer: {
+        fullName: "Noreen Feroz",
+        relationPrefix: "W/O",
+        relationName: "Ghafoor Mahmood Iqbal",
+        cnic: "37401-7028130-6",
+        nationality: "Pakistani",
+        address: "NA160 New Mul Pur Satellite Town, Rawalpindi Pakistan",
+        phone: "+33650846069",
+        email: "mahmoodghafoor11@msn.com",
+      },
+      nominee: null,
+      unit: {
+        unitCode: "10F-RA1",
+        categoryName: "1-BED",
+        floorName: "10th Floor",
+        grossAreaSqft: "649.00",
+      },
+      financials: {
+        totalPricePkr: "1600000.00",
+        bookingAmountPkr: "1400000.00",
+        downPaymentPaidAmountPkr: "1400000.00",
+        downPaymentReceiptNo: "SM-REC-2026-0002",
+        downPaymentPaidAt: new Date("2026-11-21T00:00:00Z"),
+      },
+      scheduleRows: [
+        {
+          seq: 1,
+          label: "Installment #1",
+          type: "REGULAR",
+          dueDate: new Date("2026-12-18T00:00:00Z"),
+          amountPkr: "100000.00",
+          paidDate: new Date("2026-12-20T00:00:00Z"),
+          paidAmountPkr: "100000.00",
+          surchargePkr: "500.00",
+          receiptNo: "SM-REC-2026-0009",
+          status: "PAID",
+        },
+        {
+          seq: 2,
+          label: "Installment #2",
+          type: "REGULAR",
+          dueDate: new Date("2027-01-18T00:00:00Z"),
+          amountPkr: "100000.00",
+          status: "PENDING",
+        },
+      ],
+    });
+
+    const rows = findScheduleBTableRows(element);
+    expect(rows.length).toBe(5); // header + down payment + 2 installments + total
+    expect(rows[0]).toEqual([
+      "Sr #",
+      "Payment Milestone",
+      "Due Date",
+      "Due Amount",
+      "Paid Date",
+      "Paid Amount",
+      "Surcharge",
+      "Balance Due",
+      "Receipt No",
+      "Status",
+    ]);
+
+    // Down payment row: Surcharge="—", Balance Due="Rs 0", Receipt No="SM-REC-2026-0002", Status="PAID"
+    expect(rows[1]?.[0]).toBe("0");
+    expect(rows[1]?.[1]).toBe("Down Payment");
+    expect(rows[1]?.[6]).toBe("—");
+    expect(rows[1]?.[7]).toBe("Rs 0");
+    expect(rows[1]?.[8]).toBe("SM-REC-2026-0002");
+    expect(rows[1]?.[9]).toBe("PAID");
+
+    // Paid installment with surcharge: Surcharge="Rs 500", Balance Due="Rs 0", Receipt No="SM-REC-2026-0009", Status="PAID"
+    expect(rows[2]?.[0]).toBe("1");
+    expect(rows[2]?.[1]).toBe("Installment #1");
+    expect(rows[2]?.[6]).toBe("Rs 500");
+    expect(rows[2]?.[7]).toBe("Rs 0");
+    expect(rows[2]?.[8]).toBe("SM-REC-2026-0009");
+    expect(rows[2]?.[9]).toBe("PAID");
+
+    // Pending installment: Surcharge="—", Balance Due="Rs 1,00,000", Receipt No="—", Status="PENDING"
+    expect(rows[3]?.[0]).toBe("2");
+    expect(rows[3]?.[6]).toBe("—");
+    expect(rows[3]?.[7]).toBe("Rs 1,00,000");
+    expect(rows[3]?.[8]).toBe("—");
+    expect(rows[3]?.[9]).toBe("PENDING");
+
+    // Total row
+    expect(rows[4]?.[1]).toBe("TOTAL PURCHASE PRICE");
+    expect(rows[4]?.[3]).toBe("Rs 16,00,000");
+    expect(rows[4]?.[5]).toBe("Rs 15,00,000");
+    expect(rows[4]?.[6]).toBe("—");
+    expect(rows[4]?.[7]).toBe("Rs 1,00,000");
+    expect(rows[4]?.[8]).toBe("—");
+    expect(rows[4]?.[9]).toBe("—");
   });
 });

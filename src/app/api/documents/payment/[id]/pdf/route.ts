@@ -126,6 +126,7 @@ export async function GET(
           if (i.label) return i.label;
           if (i.type === "BALLOON") return `Balloon #${i.seq}`;
           if (i.type === "POSSESSION") return "Possession";
+          if (i.type === "POST_POSSESSION") return "Post-Possession";
           return `Installment #${i.seq}`;
         })
         .join(", ");
@@ -135,6 +136,8 @@ export async function GET(
       else if (paymentRow.category === "SURCHARGE") allocationLabel = "Late Surcharge";
       else if (paymentRow.category === "BALLOON") allocationLabel = "Balloon Payment";
       else if (paymentRow.category === "POSSESSION") allocationLabel = "Possession";
+      else if (paymentRow.category === "POST_POSSESSION")
+        allocationLabel = "Post-Possession Payment";
       else
         allocationLabel = paymentRow.category
           ? paymentRow.category.replaceAll("_", " ")

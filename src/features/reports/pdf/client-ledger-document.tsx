@@ -151,7 +151,7 @@ const styles = StyleSheet.create({
     borderRightColor: "#CBD5E1",
   },
   payColItem: {
-    width: "18%",
+    width: "17.5%",
     padding: 2.5,
     paddingLeft: 4,
     borderRightWidth: 0.5,
@@ -187,6 +187,14 @@ const styles = StyleSheet.create({
     borderRightWidth: 0.5,
     borderRightColor: "#CBD5E1",
   },
+  payColSurcharge: {
+    width: "8%",
+    padding: 2.5,
+    paddingRight: 4,
+    textAlign: "right",
+    borderRightWidth: 0.5,
+    borderRightColor: "#CBD5E1",
+  },
   payColBalanceDue: {
     width: "10.5%",
     padding: 2.5,
@@ -202,21 +210,13 @@ const styles = StyleSheet.create({
     borderRightWidth: 0.5,
     borderRightColor: "#CBD5E1",
   },
-  payColSurcharge: {
-    width: "7.5%",
-    padding: 2.5,
-    paddingRight: 4,
-    textAlign: "right",
-    borderRightWidth: 0.5,
-    borderRightColor: "#CBD5E1",
-  },
   payColStatus: {
     width: "9.5%",
     padding: 2.5,
     textAlign: "center",
   },
   payTotalLabelCol: {
-    width: "30%",
+    width: "29.5%",
     padding: 2.5,
     paddingRight: 6,
     textAlign: "right",
@@ -820,14 +820,14 @@ export function ClientLedgerPdf({ data, mode = "download" }: ClientLedgerPdfProp
             <View style={[styles.payColPaidAmt, styles.payHeaderCell]}>
               <Text>Paid Amount</Text>
             </View>
+            <View style={[styles.payColSurcharge, styles.payHeaderCell]}>
+              <Text>Surcharge</Text>
+            </View>
             <View style={[styles.payColBalanceDue, styles.payHeaderCell]}>
               <Text>Balance Due</Text>
             </View>
             <View style={[styles.payColReceipt, styles.payHeaderCell]}>
               <Text>Receipt No</Text>
-            </View>
-            <View style={[styles.payColSurcharge, styles.payHeaderCell]}>
-              <Text>Surcharge</Text>
             </View>
             <View style={[styles.payColStatus, styles.payHeaderCell]}>
               <Text>Status</Text>
@@ -876,12 +876,29 @@ export function ClientLedgerPdf({ data, mode = "download" }: ClientLedgerPdfProp
                     <View style={styles.payColPaidDate}>
                       <Text>{paidDateStr}</Text>
                     </View>
-                    <View style={styles.payColPaidAmt}>
+                    <View
+                      style={[
+                        styles.payColPaidAmt,
+                        paidAmtStr === "—"
+                          ? { textAlign: "center", paddingRight: 0 }
+                          : undefined,
+                      ]}
+                    >
                       <Text
                         style={row.hasPaidAmt || row.isPaid ? styles.bold : undefined}
                       >
                         {paidAmtStr}
                       </Text>
+                    </View>
+                    <View
+                      style={[
+                        styles.payColSurcharge,
+                        !hasSurcharge
+                          ? { textAlign: "center", paddingRight: 0 }
+                          : undefined,
+                      ]}
+                    >
+                      <Text>{surchargeStr}</Text>
                     </View>
                     <View style={styles.payColBalanceDue}>
                       <Text
@@ -897,16 +914,6 @@ export function ClientLedgerPdf({ data, mode = "download" }: ClientLedgerPdfProp
                     </View>
                     <View style={styles.payColReceipt}>
                       <Text style={{ fontSize: 5.8 }}>{row.receiptNo || "—"}</Text>
-                    </View>
-                    <View
-                      style={[
-                        styles.payColSurcharge,
-                        !hasSurcharge
-                          ? { textAlign: "center", paddingRight: 0 }
-                          : undefined,
-                      ]}
-                    >
-                      <Text>{surchargeStr}</Text>
                     </View>
                     <View style={styles.payColStatus}>
                       <Text
@@ -948,14 +955,6 @@ export function ClientLedgerPdf({ data, mode = "download" }: ClientLedgerPdfProp
                   <View style={styles.payColPaidAmt}>
                     <Text>{formatPkr(entry.creditPkr)}</Text>
                   </View>
-                  <View style={styles.payColBalanceDue}>
-                    <Text style={styles.bold}>
-                      {formatPkr(entry.balanceDue.toFixed(2))}
-                    </Text>
-                  </View>
-                  <View style={styles.payColReceipt}>
-                    <Text style={{ fontSize: 5.8 }}>{entry.receiptNo || "—"}</Text>
-                  </View>
                   <View
                     style={[
                       styles.payColSurcharge,
@@ -963,6 +962,14 @@ export function ClientLedgerPdf({ data, mode = "download" }: ClientLedgerPdfProp
                     ]}
                   >
                     <Text>—</Text>
+                  </View>
+                  <View style={styles.payColBalanceDue}>
+                    <Text style={styles.bold}>
+                      {formatPkr(entry.balanceDue.toFixed(2))}
+                    </Text>
+                  </View>
+                  <View style={styles.payColReceipt}>
+                    <Text style={{ fontSize: 5.8 }}>{entry.receiptNo || "—"}</Text>
                   </View>
                   <View style={styles.payColStatus}>
                     <Text style={[styles.bold, { color: "#166534" }]}>RECORDED</Text>
@@ -986,17 +993,17 @@ export function ClientLedgerPdf({ data, mode = "download" }: ClientLedgerPdfProp
                 {formatPkr(finalTotalPaid.toFixed(2))}
               </Text>
             </View>
+            <View
+              style={[styles.payColSurcharge, { textAlign: "center", paddingRight: 0 }]}
+            >
+              <Text>—</Text>
+            </View>
             <View style={styles.payColBalanceDue}>
               <Text style={[styles.bold, { color: "#0B558B" }]}>
                 {formatPkr(finalTotalBalanceDue.toFixed(2))}
               </Text>
             </View>
             <View style={styles.payColReceipt}>
-              <Text>—</Text>
-            </View>
-            <View
-              style={[styles.payColSurcharge, { textAlign: "center", paddingRight: 0 }]}
-            >
               <Text>—</Text>
             </View>
             <View style={styles.payColStatus}>

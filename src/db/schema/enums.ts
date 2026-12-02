@@ -64,7 +64,12 @@ export const documentTypes = [
 export type DocumentType = (typeof documentTypes)[number];
 export const documentTypeEnum = pgEnum("document_type", documentTypes);
 
-export const installmentTypes = ["REGULAR", "BALLOON", "POSSESSION"] as const;
+export const installmentTypes = [
+  "REGULAR",
+  "BALLOON",
+  "POSSESSION",
+  "POST_POSSESSION",
+] as const;
 export type InstallmentType = (typeof installmentTypes)[number];
 export const installmentTypeEnum = pgEnum("installment_type", installmentTypes);
 
@@ -73,6 +78,7 @@ export const paymentCategories = [
   "DOWN_PAYMENT",
   "INSTALLMENT",
   "POSSESSION",
+  "POST_POSSESSION",
   "BALLOON",
   "SURCHARGE",
 ] as const;

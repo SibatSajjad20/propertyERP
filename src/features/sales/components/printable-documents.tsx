@@ -315,11 +315,28 @@ export function PrintableBookingFormDialog({
                 <span className="text-ink-muted">Down Payment:</span>{" "}
                 {formatPkr(booking.downPayment)}
               </p>
+              {booking.possessionAmount && Number(booking.possessionAmount) > 0 ? (
+                <p>
+                  <span className="text-ink-muted">On Possession:</span>{" "}
+                  <span className="font-medium text-ink">
+                    {formatPkr(booking.possessionAmount)}
+                  </span>
+                </p>
+              ) : null}
               {booking.balloonTotalAmount && Number(booking.balloonTotalAmount) > 0 ? (
                 <p>
                   <span className="text-ink-muted">Annual Balloons:</span>{" "}
                   <span className="font-medium text-ink">
                     {formatPkr(booking.balloonTotalAmount)}
+                  </span>
+                </p>
+              ) : null}
+              {booking.postPossessionAmount &&
+              Number(booking.postPossessionAmount) > 0 ? (
+                <p>
+                  <span className="text-ink-muted">Post-Possession:</span>{" "}
+                  <span className="font-medium text-ink">
+                    {formatPkr(booking.postPossessionAmount)}
                   </span>
                 </p>
               ) : null}
@@ -362,7 +379,9 @@ export function PrintableBookingFormDialog({
                           ? `Balloon ${inst.seq}`
                           : inst.type === "POSSESSION"
                             ? "Possession"
-                            : `Inst. ${inst.seq}`)}
+                            : inst.type === "POST_POSSESSION"
+                              ? "Post-Possession"
+                              : `Inst. ${inst.seq}`)}
                     </td>
                     <td className="border border-line px-2 py-1">
                       {new Date(inst.dueDate).toLocaleDateString("en-GB", {

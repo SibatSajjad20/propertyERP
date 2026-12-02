@@ -1,8 +1,26 @@
-/* eslint-disable react/no-unescaped-entities */
-import { Document, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
+/* eslint-disable jsx-a11y/alt-text, react/no-unescaped-entities */
+import { Document, Image, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
 import { formatUnitDisplayCode } from "@/lib/area";
 import { formatDecimal, formatPkr, parseDecimal } from "@/lib/money";
 import { AGREEMENT_CLAUSES, AGREEMENT_DEFINITIONS } from "../template";
+import { ASSH_LETTERHEAD_DATA_URL } from "./letterhead-base64";
+
+// A4 dimensions in PDF points (210mm x 297mm)
+const A4_WIDTH_PT = 595.28;
+const A4_HEIGHT_PT = 841.89;
+
+// Precision layout metrics measured from the official ASSH Developers (Pvt) Ltd. A4 letterhead
+// (1650x2350 print trim box with crop marks removed):
+// - Header (logo, bar, NTN/SECP line) ends at 145.8pt (51.4mm) from top -> 166pt (58.6mm) reserves ~7.1mm clear margin
+// - Footer (QR code, address, email, phone, bottom bar) starts at 68.4pt (24.1mm) from bottom (y = 773.5pt) ->
+//   running footer sits at top 746pt (~4.9mm above QR/phones) and body content stops at 104pt from bottom (~3.5mm above footer)
+// - Letterhead left/right visual rails sit at ~27pt -> 40pt horizontal padding centers body cleanly inside.
+// Pages 1–2 and Schedules A & B omit the letterhead graphic while keeping identical margins for pre-printed heavy-GSM paper.
+export const LETTERHEAD_START_PAGE = 3;
+export const LETTERHEAD_PADDING_TOP_PT = 166;
+export const LETTERHEAD_PADDING_BOTTOM_PT = 104;
+export const LETTERHEAD_PADDING_HORIZONTAL_PT = 40;
+export const LETTERHEAD_FOOTER_TOP_PT = 746;
 
 export interface AgreementPdfScheduleRow {
   seq: number;
@@ -53,6 +71,8 @@ export interface AgreementPdfProps {
     totalPricePkr: string;
     bookingAmountPkr: string;
     possessionAmountPkr?: string;
+    postPossessionAmountPkr?: string;
+    postPossessionDueDate?: Date | string | null;
     balloonTotalAmountPkr?: string;
     tokenAdjustedAmountPkr?: string;
     plan?: string;
@@ -67,27 +87,39 @@ export interface AgreementPdfProps {
 
 const styles = StyleSheet.create({
   page: {
-    paddingTop: 42,
-    paddingBottom: 52,
-    paddingHorizontal: 44,
+    paddingTop: LETTERHEAD_PADDING_TOP_PT,
+    paddingBottom: LETTERHEAD_PADDING_BOTTOM_PT,
+    paddingHorizontal: LETTERHEAD_PADDING_HORIZONTAL_PT,
     fontSize: 9.2,
     lineHeight: 1.48,
     color: "#111827",
     fontFamily: "Helvetica",
+  },
+  letterheadLayer: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    width: A4_WIDTH_PT,
+    height: A4_HEIGHT_PT,
+  },
+  letterheadImage: {
+    width: A4_WIDTH_PT,
+    height: A4_HEIGHT_PT,
+    objectFit: "fill",
   },
   title: {
     fontSize: 15,
     fontFamily: "Helvetica-Bold",
     textAlign: "center",
     letterSpacing: 0.8,
-    marginBottom: 10,
+    marginBottom: 6,
     color: "#0F172A",
   },
   subtitle: {
     fontSize: 9,
     textAlign: "center",
     color: "#475569",
-    marginBottom: 14,
+    marginBottom: 10,
   },
   sectionHeading: {
     fontSize: 10.5,
@@ -178,77 +210,91 @@ const styles = StyleSheet.create({
   },
   footer: {
     position: "absolute",
-    bottom: 20,
-    left: 44,
-    right: 44,
+    top: LETTERHEAD_FOOTER_TOP_PT,
+    left: LETTERHEAD_PADDING_HORIZONTAL_PT,
+    right: LETTERHEAD_PADDING_HORIZONTAL_PT,
+  },
+  footerRule: {
+    height: 0.5,
+    backgroundColor: "#CBD5E1",
+    marginBottom: 4,
+  },
+  footerRow: {
     flexDirection: "row",
     justifyContent: "space-between",
-    paddingTop: 6,
     fontSize: 7.5,
     color: "#64748B",
   },
   payColSeq: {
-    width: "4%",
-    padding: 3,
+    width: "3.5%",
+    padding: 2.5,
     textAlign: "center",
     borderRightWidth: 0.5,
     borderRightColor: "#CBD5E1",
   },
   payColItem: {
-    width: "22%",
-    padding: 3,
+    width: "17.5%",
+    padding: 2.5,
     paddingLeft: 4,
     borderRightWidth: 0.5,
     borderRightColor: "#CBD5E1",
   },
   payColDueDate: {
-    width: "9.5%",
-    padding: 3,
+    width: "8.5%",
+    padding: 2.5,
     textAlign: "center",
     borderRightWidth: 0.5,
     borderRightColor: "#CBD5E1",
   },
   payColDueAmt: {
-    width: "11%",
-    padding: 3,
+    width: "10.5%",
+    padding: 2.5,
     paddingRight: 4,
     textAlign: "right",
     borderRightWidth: 0.5,
     borderRightColor: "#CBD5E1",
   },
   payColPaidDate: {
-    width: "9.5%",
-    padding: 3,
+    width: "8.5%",
+    padding: 2.5,
     textAlign: "center",
     borderRightWidth: 0.5,
     borderRightColor: "#CBD5E1",
   },
   payColPaidAmt: {
-    width: "11%",
-    padding: 3,
+    width: "10.5%",
+    padding: 2.5,
+    paddingRight: 4,
+    textAlign: "right",
+    borderRightWidth: 0.5,
+    borderRightColor: "#CBD5E1",
+  },
+  payColSurcharge: {
+    width: "8%",
+    padding: 2.5,
+    paddingRight: 4,
+    textAlign: "right",
+    borderRightWidth: 0.5,
+    borderRightColor: "#CBD5E1",
+  },
+  payColBalanceDue: {
+    width: "10.5%",
+    padding: 2.5,
     paddingRight: 4,
     textAlign: "right",
     borderRightWidth: 0.5,
     borderRightColor: "#CBD5E1",
   },
   payColReceipt: {
-    width: "12.5%",
-    padding: 3,
+    width: "13%",
+    padding: 2,
     textAlign: "center",
     borderRightWidth: 0.5,
     borderRightColor: "#CBD5E1",
   },
-  payColSurcharge: {
-    width: "9.5%",
-    padding: 3,
-    paddingRight: 4,
-    textAlign: "right",
-    borderRightWidth: 0.5,
-    borderRightColor: "#CBD5E1",
-  },
   payColStatus: {
-    width: "11%",
-    padding: 3,
+    width: "9.5%",
+    padding: 2.5,
     textAlign: "center",
   },
   payHeaderCell: {
@@ -343,6 +389,20 @@ function SignatureBlock({
   );
 }
 
+function AgreementLetterhead() {
+  return (
+    <View
+      style={styles.letterheadLayer}
+      fixed
+      render={({ pageNumber }) =>
+        pageNumber >= LETTERHEAD_START_PAGE ? (
+          <Image src={ASSH_LETTERHEAD_DATA_URL} style={styles.letterheadImage} />
+        ) : null
+      }
+    />
+  );
+}
+
 function AgreementFooter({
   agreementNo,
   unitDisplay,
@@ -352,10 +412,13 @@ function AgreementFooter({
 }) {
   return (
     <View style={styles.footer} fixed>
-      <Text>{`Agreement # ${agreementNo} • ${unitDisplay} • SARDAR'S MALL`}</Text>
-      <Text
-        render={({ pageNumber, totalPages }) => `Page ${pageNumber} of ${totalPages}`}
-      />
+      <View style={styles.footerRule} />
+      <View style={styles.footerRow}>
+        <Text>{`Agreement # ${agreementNo} • ${unitDisplay} • SARDAR'S MALL`}</Text>
+        <Text
+          render={({ pageNumber, totalPages }) => `Page ${pageNumber} of ${totalPages}`}
+        />
+      </View>
     </View>
   );
 }
@@ -377,6 +440,65 @@ function renderFormattedParagraph(text: string) {
   });
 }
 
+function safeParseDecimal(value: string | null | undefined): bigint {
+  if (!value) return 0n;
+  try {
+    return parseDecimal(value);
+  } catch {
+    return 0n;
+  }
+}
+
+function computeAgreementScheduleBalance(
+  financials: AgreementPdfProps["financials"],
+  scheduleRows: AgreementPdfScheduleRow[],
+) {
+  const downPaymentDuePaisa = safeParseDecimal(financials.bookingAmountPkr);
+  const downPaymentPaidStr =
+    financials.downPaymentPaidAmountPkr || financials.bookingAmountPkr;
+  const downPaymentPaidPaisa = safeParseDecimal(downPaymentPaidStr);
+
+  let runningBalancePaisa =
+    downPaymentDuePaisa > downPaymentPaidPaisa
+      ? downPaymentDuePaisa - downPaymentPaidPaisa
+      : 0n;
+  const downPaymentBalanceDuePaisa = runningBalancePaisa;
+  let totalPaidPaisa = downPaymentPaidPaisa;
+
+  const scheduleRowsWithBalance = scheduleRows.map((row) => {
+    const isPaid = row.status?.toUpperCase() === "PAID";
+    const hasPaidAmt = Boolean(row.paidAmountPkr && Number(row.paidAmountPkr) > 0);
+    const duePaisa = safeParseDecimal(row.amountPkr);
+    const paidPaisa = hasPaidAmt
+      ? safeParseDecimal(row.paidAmountPkr)
+      : isPaid
+        ? duePaisa
+        : 0n;
+
+    totalPaidPaisa += paidPaisa;
+    const nextBal = runningBalancePaisa + (duePaisa - paidPaisa);
+    runningBalancePaisa = nextBal > 0n ? nextBal : 0n;
+
+    return {
+      ...row,
+      isPaid,
+      hasPaidAmt,
+      balanceDuePaisa: runningBalancePaisa,
+    };
+  });
+
+  const totalPricePaisa = safeParseDecimal(financials.totalPricePkr);
+  const totalBalanceDuePaisa =
+    totalPricePaisa > totalPaidPaisa ? totalPricePaisa - totalPaidPaisa : 0n;
+
+  return {
+    downPaymentBalanceDuePaisa,
+    scheduleRowsWithBalance,
+    totalPaidAmountPkr: formatDecimal(totalPaidPaisa),
+    totalBalanceDuePkr: formatDecimal(totalBalanceDuePaisa),
+  };
+}
+
 export function SalePurchaseAgreementPdf(props: AgreementPdfProps) {
   const dt = formatDateParts(props.agreementDate);
   const unitDisplay = formatUnitDisplayCode(props.unit.unitCode, props.unit.categoryName);
@@ -390,32 +512,12 @@ export function SalePurchaseAgreementPdf(props: AgreementPdfProps) {
     props.buyer.relationPrefix === "W/O" ||
     props.buyer.relationPrefix === "D/O";
 
-  let totalPaidPaisa = 0n;
-  const downPaymentPaidStr =
-    props.financials.downPaymentPaidAmountPkr || props.financials.bookingAmountPkr;
-  if (downPaymentPaidStr) {
-    try {
-      totalPaidPaisa += parseDecimal(downPaymentPaidStr);
-    } catch {
-      // non-numeric fallback
-    }
-  }
-
-  for (const row of props.scheduleRows) {
-    const isPaid = row.status?.toUpperCase() === "PAID";
-    const hasPaidAmt = Boolean(row.paidAmountPkr && Number(row.paidAmountPkr) > 0);
-    if (hasPaidAmt) {
-      try {
-        totalPaidPaisa += parseDecimal(row.paidAmountPkr!);
-      } catch {}
-    } else if (isPaid && row.amountPkr) {
-      try {
-        totalPaidPaisa += parseDecimal(row.amountPkr);
-      } catch {}
-    }
-  }
-
-  const totalPaidAmountPkr = formatDecimal(totalPaidPaisa);
+  const {
+    downPaymentBalanceDuePaisa,
+    scheduleRowsWithBalance,
+    totalPaidAmountPkr,
+    totalBalanceDuePkr,
+  } = computeAgreementScheduleBalance(props.financials, props.scheduleRows);
 
   return (
     <Document
@@ -424,6 +526,7 @@ export function SalePurchaseAgreementPdf(props: AgreementPdfProps) {
     >
       {/* Pages 1+: Main Agreement Body & Clauses */}
       <Page size="A4" style={styles.page} wrap>
+        <AgreementLetterhead />
         <Text style={styles.title}>SALE AND PURCHASE AGREEMENT</Text>
         <Text style={styles.subtitle}>
           Agreement No. {props.agreementNo} • SARDAR'S MALL • 54-C Iran Road, Block C,
@@ -499,6 +602,7 @@ export function SalePurchaseAgreementPdf(props: AgreementPdfProps) {
 
       {/* Definitions & Interpretation */}
       <Page size="A4" style={styles.page}>
+        <AgreementLetterhead />
         <Text style={styles.sectionHeading}>DEFINITIONS AND INTERPRETATION</Text>
         <Text style={styles.paragraph}>
           Unless the context otherwise requires, capitalized terms used in this Agreement
@@ -531,6 +635,7 @@ export function SalePurchaseAgreementPdf(props: AgreementPdfProps) {
 
       {/* All 22 Clauses */}
       <Page size="A4" style={styles.page}>
+        <AgreementLetterhead />
         {AGREEMENT_CLAUSES.map((clause) => (
           <View key={clause.number}>
             <Text style={styles.sectionHeading}>
@@ -558,7 +663,7 @@ export function SalePurchaseAgreementPdf(props: AgreementPdfProps) {
         <AgreementFooter agreementNo={props.agreementNo} unitDisplay={unitDisplay} />
       </Page>
 
-      {/* Schedule-A: Owner Details */}
+      {/* Schedule-A: Owner Details (printed on pre-printed heavy-GSM letterhead; space reserved via styles.page) */}
       <Page size="A4" style={styles.page} wrap>
         <Text style={styles.title}>SCHEDULE-A</Text>
         <Text style={styles.subtitle}>OWNER &amp; UNIT DETAILS</Text>
@@ -693,6 +798,49 @@ export function SalePurchaseAgreementPdf(props: AgreementPdfProps) {
               </Text>
             </View>
           </View>
+          {props.financials.possessionAmountPkr &&
+          Number(props.financials.possessionAmountPkr) > 0 ? (
+            <View style={styles.tableRow} wrap={false}>
+              <View style={styles.schedLabelCell}>
+                <Text>POSSESSION AMOUNT</Text>
+              </View>
+              <View style={styles.schedValCell}>
+                <Text style={styles.bold}>
+                  {formatPkr(props.financials.possessionAmountPkr)}/- On Possession
+                </Text>
+              </View>
+            </View>
+          ) : null}
+          {props.financials.balloonTotalAmountPkr &&
+          Number(props.financials.balloonTotalAmountPkr) > 0 ? (
+            <View style={styles.tableRow} wrap={false}>
+              <View style={styles.schedLabelCell}>
+                <Text>ANNUAL BALLOON PAYMENTS</Text>
+              </View>
+              <View style={styles.schedValCell}>
+                <Text style={styles.bold}>
+                  {formatPkr(props.financials.balloonTotalAmountPkr)}/- Total Balloon
+                  Payments
+                </Text>
+              </View>
+            </View>
+          ) : null}
+          {props.financials.postPossessionAmountPkr &&
+          Number(props.financials.postPossessionAmountPkr) > 0 ? (
+            <View style={styles.tableRow} wrap={false}>
+              <View style={styles.schedLabelCell}>
+                <Text>POST-POSSESSION AMOUNT</Text>
+              </View>
+              <View style={styles.schedValCell}>
+                <Text style={styles.bold}>
+                  {formatPkr(props.financials.postPossessionAmountPkr)}/- Post-Possession
+                  {props.financials.postPossessionDueDate
+                    ? ` (Due: ${formatDateParts(props.financials.postPossessionDueDate).short})`
+                    : ""}
+                </Text>
+              </View>
+            </View>
+          ) : null}
         </View>
 
         <Text style={[styles.paragraph, { marginTop: 10 }]}>
@@ -717,7 +865,7 @@ export function SalePurchaseAgreementPdf(props: AgreementPdfProps) {
         <AgreementFooter agreementNo={props.agreementNo} unitDisplay={unitDisplay} />
       </Page>
 
-      {/* Schedule-B: Payment Plan Schedule */}
+      {/* Schedule-B: Payment Plan Schedule (printed on pre-printed heavy-GSM letterhead; space reserved via styles.page) */}
       <Page size="A4" style={styles.page} wrap>
         <Text style={styles.title}>SCHEDULE-B</Text>
         <Text style={styles.subtitle}>
@@ -726,14 +874,14 @@ export function SalePurchaseAgreementPdf(props: AgreementPdfProps) {
 
         <View style={styles.table}>
           <View
-            style={[styles.tableRow, styles.tableHeader, { fontSize: 6.8 }]}
+            style={[styles.tableRow, styles.tableHeader, { fontSize: 6.5 }]}
             wrap={false}
           >
             <View style={[styles.payColSeq, styles.payHeaderCell]}>
               <Text>Sr #</Text>
             </View>
             <View style={[styles.payColItem, styles.payHeaderCell]}>
-              <Text>Payment Milestone / Installment</Text>
+              <Text>Payment Milestone</Text>
             </View>
             <View style={[styles.payColDueDate, styles.payHeaderCell]}>
               <Text>Due Date</Text>
@@ -747,11 +895,14 @@ export function SalePurchaseAgreementPdf(props: AgreementPdfProps) {
             <View style={[styles.payColPaidAmt, styles.payHeaderCell]}>
               <Text>Paid Amount</Text>
             </View>
-            <View style={[styles.payColReceipt, styles.payHeaderCell]}>
-              <Text>Receipt No</Text>
-            </View>
             <View style={[styles.payColSurcharge, styles.payHeaderCell]}>
               <Text>Surcharge</Text>
+            </View>
+            <View style={[styles.payColBalanceDue, styles.payHeaderCell]}>
+              <Text>Balance Due</Text>
+            </View>
+            <View style={[styles.payColReceipt, styles.payHeaderCell]}>
+              <Text>Receipt No</Text>
             </View>
             <View style={[styles.payColStatus, styles.payHeaderCell]}>
               <Text>Status</Text>
@@ -789,31 +940,44 @@ export function SalePurchaseAgreementPdf(props: AgreementPdfProps) {
                 )}
               </Text>
             </View>
-            <View style={styles.payColReceipt}>
-              <Text style={{ fontSize: 6.2 }}>
-                {props.financials.downPaymentReceiptNo || "—"}
-              </Text>
-            </View>
             <View
               style={[styles.payColSurcharge, { textAlign: "center", paddingRight: 0 }]}
             >
               <Text>—</Text>
+            </View>
+            <View style={styles.payColBalanceDue}>
+              <Text
+                style={[
+                  styles.bold,
+                  {
+                    color: downPaymentBalanceDuePaisa > 0n ? "#0B558B" : "#475569",
+                  },
+                ]}
+              >
+                {formatPkr(formatDecimal(downPaymentBalanceDuePaisa))}
+              </Text>
+            </View>
+            <View style={styles.payColReceipt}>
+              <Text style={{ fontSize: 5.8 }}>
+                {props.financials.downPaymentReceiptNo || "—"}
+              </Text>
             </View>
             <View style={styles.payColStatus}>
               <Text style={[styles.bold, { color: "#166534" }]}>PAID</Text>
             </View>
           </View>
 
-          {props.scheduleRows.map((row) => {
-            const isPaid = row.status?.toUpperCase() === "PAID";
+          {scheduleRowsWithBalance.map((row) => {
             const paidDateStr = row.paidDate ? formatDateParts(row.paidDate).short : "—";
-            const hasPaidAmt = row.paidAmountPkr && Number(row.paidAmountPkr) > 0;
-            const paidAmtStr = hasPaidAmt
+            const paidAmtStr = row.hasPaidAmt
               ? formatPkr(row.paidAmountPkr!)
-              : isPaid
+              : row.isPaid
                 ? formatPkr(row.amountPkr)
                 : "—";
-            const hasSurcharge = row.surchargePkr && Number(row.surchargePkr) > 0;
+            const hasSurcharge =
+              row.surchargePkr &&
+              row.surchargePkr !== "—" &&
+              Number(row.surchargePkr) > 0;
             const surchargeStr = hasSurcharge ? formatPkr(row.surchargePkr!) : "—";
 
             return (
@@ -847,9 +1011,6 @@ export function SalePurchaseAgreementPdf(props: AgreementPdfProps) {
                 >
                   <Text>{paidAmtStr}</Text>
                 </View>
-                <View style={styles.payColReceipt}>
-                  <Text style={{ fontSize: 6.2 }}>{row.receiptNo || "—"}</Text>
-                </View>
                 <View
                   style={[
                     styles.payColSurcharge,
@@ -860,10 +1021,25 @@ export function SalePurchaseAgreementPdf(props: AgreementPdfProps) {
                 >
                   <Text>{surchargeStr}</Text>
                 </View>
+                <View style={styles.payColBalanceDue}>
+                  <Text
+                    style={[
+                      styles.bold,
+                      {
+                        color: row.balanceDuePaisa > 0n ? "#0B558B" : "#475569",
+                      },
+                    ]}
+                  >
+                    {formatPkr(formatDecimal(row.balanceDuePaisa))}
+                  </Text>
+                </View>
+                <View style={styles.payColReceipt}>
+                  <Text style={{ fontSize: 5.8 }}>{row.receiptNo || "—"}</Text>
+                </View>
                 <View style={styles.payColStatus}>
                   <Text
                     style={
-                      isPaid
+                      row.isPaid
                         ? [styles.bold, { color: "#166534" }]
                         : row.status?.toUpperCase() === "OVERDUE"
                           ? [styles.bold, { color: "#991B1B" }]
@@ -878,7 +1054,7 @@ export function SalePurchaseAgreementPdf(props: AgreementPdfProps) {
           })}
 
           <View
-            style={[styles.tableRow, styles.tableHeader, { fontSize: 6.8 }]}
+            style={[styles.tableRow, styles.tableHeader, { fontSize: 6.5 }]}
             wrap={false}
           >
             <View style={styles.payColSeq}>
@@ -897,14 +1073,21 @@ export function SalePurchaseAgreementPdf(props: AgreementPdfProps) {
               <Text>—</Text>
             </View>
             <View style={styles.payColPaidAmt}>
-              <Text style={styles.bold}>{formatPkr(totalPaidAmountPkr)}</Text>
-            </View>
-            <View style={styles.payColReceipt}>
-              <Text>—</Text>
+              <Text style={[styles.bold, { color: "#166534" }]}>
+                {formatPkr(totalPaidAmountPkr)}
+              </Text>
             </View>
             <View
               style={[styles.payColSurcharge, { textAlign: "center", paddingRight: 0 }]}
             >
+              <Text>—</Text>
+            </View>
+            <View style={styles.payColBalanceDue}>
+              <Text style={[styles.bold, { color: "#0B558B" }]}>
+                {formatPkr(totalBalanceDuePkr)}
+              </Text>
+            </View>
+            <View style={styles.payColReceipt}>
               <Text>—</Text>
             </View>
             <View style={styles.payColStatus}>

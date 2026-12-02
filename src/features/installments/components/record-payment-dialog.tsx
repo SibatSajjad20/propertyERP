@@ -197,6 +197,9 @@ export function RecordPaymentDialog({
                     <SelectItem value="INSTALLMENT">Installment</SelectItem>
                     <SelectItem value="BALLOON">Balloon Payment</SelectItem>
                     <SelectItem value="POSSESSION">Possession Payment</SelectItem>
+                    <SelectItem value="POST_POSSESSION">
+                      Post-Possession Payment
+                    </SelectItem>
                     <SelectItem value="SURCHARGE">Surcharge Only</SelectItem>
                     <SelectItem value="DOWN_PAYMENT">Down Payment</SelectItem>
                   </SelectContent>

@@ -1,8 +1,55 @@
+import React from "react";
 import { describe, expect, it } from "vitest";
 import { renderToBuffer } from "@react-pdf/renderer";
 import { InstallmentSchedulePdf } from "@/features/installments/pdf/installment-schedule-document";
 import { ClientLedgerPdf } from "@/features/reports/pdf/client-ledger-document";
 import { ReportPdfDocument } from "@/features/reports/pdf/report-document";
+
+function collectText(node: React.ReactNode): string {
+  if (node == null || typeof node === "boolean") return "";
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(collectText).join("");
+  if (React.isValidElement<{ children?: React.ReactNode }>(node)) {
+    return collectText(node.props.children);
+  }
+  return "";
+}
+
+function findScheduleBTableRows(tree: React.ReactNode): string[][] {
+  const tables: string[][][] = [];
+  function walk(node: React.ReactNode) {
+    if (!node || typeof node !== "object") return;
+    if (Array.isArray(node)) {
+      node.forEach(walk);
+      return;
+    }
+    if (!React.isValidElement<{ children?: React.ReactNode }>(node)) return;
+    const children = React.Children.toArray(node.props.children);
+    if (children.length >= 2) {
+      const firstRow = children[0];
+      if (React.isValidElement<{ children?: React.ReactNode }>(firstRow)) {
+        const headerCells = React.Children.toArray(firstRow.props.children).map((c) =>
+          collectText(c).trim(),
+        );
+        if (headerCells[0] === "Sr #") {
+          const allRows = children.flatMap((rowNode) => {
+            if (!React.isValidElement<{ children?: React.ReactNode }>(rowNode)) return [];
+            return [
+              React.Children.toArray(rowNode.props.children).map((c) =>
+                collectText(c).trim(),
+              ),
+            ];
+          });
+          tables.push(allRows);
+          return;
+        }
+      }
+    }
+    children.forEach(walk);
+  }
+  walk(tree);
+  return tables[0] ?? [];
+}
 
 describe("New PDF Document Renderers", () => {
   it("renders InstallmentSchedulePdf buffer without errors", async () => {
@@ -307,5 +354,109 @@ describe("New PDF Document Renderers", () => {
     expect(Buffer.isBuffer(buf)).toBe(true);
     expect(buf.byteLength).toBeGreaterThan(1000);
     expect(buf.subarray(0, 4).toString()).toBe("%PDF");
+  });
+
+  it("renders ClientLedgerPdf Schedule-B with exact 10-column order matching Agreement PDF", () => {
+    const element = ClientLedgerPdf({
+      data: {
+        client: {
+          id: "client-1",
+          fullName: "Rahim Baz Khan",
+          cnic: "11101-7634417-1",
+          phone: "+92 336 1050888",
+          email: "rahim@example.com",
+          homeAddress: "House 123, Islamabad",
+          postalAddress: "House 123, Islamabad",
+        },
+        nextOfKin: null,
+        units: [
+          {
+            unitId: "unit-1",
+            unitCode: "4F-08",
+            floorName: "4th Floor",
+            amountPkr: "140000.00",
+            relationType: "BOOKED",
+            date: new Date("2026-09-01T00:00:00Z"),
+          },
+        ],
+        scheduleRows: [
+          {
+            seq: 0,
+            label: "Down Payment",
+            type: "DOWN_PAYMENT",
+            dueDate: new Date("2026-09-01T00:00:00Z"),
+            amountPkr: "50000.00",
+            paidDate: new Date("2026-09-01T00:00:00Z"),
+            paidAmountPkr: "50000.00",
+            receiptNo: "SM-REC-001",
+            surchargePkr: "—",
+            status: "PAID",
+          },
+          {
+            seq: 1,
+            label: "Installment #1",
+            type: "REGULAR",
+            dueDate: new Date("2026-10-20T00:00:00Z"),
+            amountPkr: "90000.00",
+            paidDate: new Date("2026-10-25T00:00:00Z"),
+            paidAmountPkr: "40000.00",
+            receiptNo: "SM-REC-002",
+            surchargePkr: "250.00",
+            status: "PARTIAL",
+          },
+        ],
+        statement: {
+          period: { startDate: "2026-09-01", endDate: "2026-10-31" },
+          openingBalancePkr: "0.00",
+          totalDebitsPkr: "140000.00",
+          totalCreditsPkr: "90000.00",
+          closingBalancePkr: "50000.00",
+          entries: [],
+        },
+      },
+    });
+
+    const rows = findScheduleBTableRows(element);
+    expect(rows.length).toBe(4); // header + 2 schedule rows + totals row
+    expect(rows[0]).toEqual([
+      "Sr #",
+      "Payment Milestone",
+      "Due Date",
+      "Due Amount",
+      "Paid Date",
+      "Paid Amount",
+      "Surcharge",
+      "Balance Due",
+      "Receipt No",
+      "Status",
+    ]);
+
+    // Down payment row
+    expect(rows[1]?.[0]).toBe("0");
+    expect(rows[1]?.[1]).toBe("Down Payment");
+    expect(rows[1]?.[6]).toBe("—");
+    expect(rows[1]?.[7]).toBe("Rs 0");
+    expect(rows[1]?.[8]).toBe("SM-REC-001");
+    expect(rows[1]?.[9]).toBe("PAID");
+
+    // Partial installment row: Surcharge before Balance Due, Receipt No before Status
+    expect(rows[2]?.[0]).toBe("1");
+    expect(rows[2]?.[1]).toBe("Installment #1");
+    expect(rows[2]?.[6]).toBe("Rs 250");
+    expect(rows[2]?.[7]).toBe("Rs 50,000");
+    expect(rows[2]?.[8]).toBe("SM-REC-002");
+    expect(rows[2]?.[9]).toBe("PARTIAL");
+
+    // Totals row (merged first 3 cols -> 8 cells total)
+    expect(rows[3]).toEqual([
+      "TOTAL",
+      "Rs 1,40,000",
+      "—",
+      "Rs 90,000",
+      "—",
+      "Rs 50,000",
+      "—",
+      "—",
+    ]);
   });
 });

@@ -189,4 +189,48 @@ describe("booking form PDF legal text", () => {
     const pageMatches = text.match(/\/Type\s*\/Page\b/g) || [];
     expect(pageMatches.length).toBe(2);
   });
+
+  it("renders a booking with Post-Possession Amount and milestone row in exactly 3 pages", async () => {
+    registerPdfFonts();
+    const propsWithPostPoss = {
+      ...sampleProps,
+      payment: {
+        ...sampleProps.payment,
+        possessionAmount: "300000.00",
+        postPossessionAmount: "200000.00",
+        postPossessionDueDate: new Date("2027-06-05T00:00:00Z"),
+      },
+      installments: [
+        ...Array.from({ length: 12 }, (_, i) => ({
+          seq: i + 1,
+          type: "REGULAR",
+          label: `Installment #${i + 1}`,
+          dueDate: new Date(2026, i, 5),
+          amount: "91666.67",
+          status: "PENDING",
+        })),
+        {
+          seq: 13,
+          type: "POSSESSION",
+          label: "Possession Payment",
+          dueDate: new Date(2027, 0, 5),
+          amount: "300000.00",
+          status: "PENDING",
+        },
+        {
+          seq: 14,
+          type: "POST_POSSESSION",
+          label: "Post-Possession Payment",
+          dueDate: new Date("2027-06-05T00:00:00Z"),
+          amount: "200000.00",
+          status: "PENDING",
+        },
+      ],
+      appendix: { include: false },
+    };
+    const buffer = await renderToBuffer(FormalFormPdf(propsWithPostPoss));
+    const text = buffer.toString("latin1");
+    const pageMatches = text.match(/\/Type\s*\/Page\b/g) || [];
+    expect(pageMatches.length).toBe(3);
+  });
 });

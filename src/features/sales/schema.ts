@@ -7,6 +7,7 @@ import {
   paymentPlans,
   reservationStatuses,
 } from "@/db/schema/enums";
+import { balloonTypes, optionalMilestoneModes } from "./calculator";
 
 export const CNIC_REGEX = /^\d{5}-\d{7}-\d{1}$/;
 export const PHONE_REGEX = /^((\+92)|(0092)|(0))?3\d{2}[-.\s]?\d{7}$/;
@@ -194,10 +195,14 @@ export const createBookingSchema = z.object({
   possessionType: z.enum(discountTypes).default("PERCENT"),
   possessionValue: optionalMoneyField("Possession amount must be a valid amount"),
   possessionAmountPkr: optionalMoneyField("Possession amount must be a valid amount"),
-  balloonType: z.enum(discountTypes).default("PERCENT"),
-  balloonValue: optionalMoneyField("Balloon payment must be a valid amount").default(
-    "10",
+  optionalMilestoneMode: z.enum(optionalMilestoneModes).optional(),
+  balloonType: z.enum(balloonTypes).default("PERCENT"),
+  balloonValue: optionalMoneyField("Balloon payment must be a valid amount"),
+  postPossessionType: z.enum(discountTypes).default("PERCENT"),
+  postPossessionValue: optionalMoneyField(
+    "Post-possession amount must be a valid amount",
   ),
+  postPossessionDueDate: z.string().trim().optional(),
   adjustTokenAmount: z.boolean().optional().default(true),
   plan: z.enum(paymentPlans),
   installmentCount: z.number().int().min(1).max(120),

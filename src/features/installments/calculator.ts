@@ -392,7 +392,9 @@ export function getPaymentAllocationLabel(
               ? `Balloon #${inst.seq}`
               : inst.type === "POSSESSION"
                 ? "Possession"
-                : `Installment #${inst.seq}`),
+                : inst.type === "POST_POSSESSION"
+                  ? "Post-Possession"
+                  : `Installment #${inst.seq}`),
         )
         .join(", ");
     }
@@ -403,6 +405,7 @@ export function getPaymentAllocationLabel(
   if (payment.category === "SURCHARGE") return "Late Surcharge";
   if (payment.category === "BALLOON") return "Balloon Payment";
   if (payment.category === "POSSESSION") return "Possession";
+  if (payment.category === "POST_POSSESSION") return "Post-Possession Payment";
   if (payment.category === "INSTALLMENT") return "Installment";
   return payment.category ? payment.category.replaceAll("_", " ") : "Payment";
 }

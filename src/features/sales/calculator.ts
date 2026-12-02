@@ -5,6 +5,13 @@ export const MAX_SALES_DISCOUNT_PERCENT = 10;
 export const DEFAULT_DOWN_PAYMENT_PERCENT = "25";
 export const DEFAULT_POSSESSION_PERCENT = "15";
 export const DEFAULT_BALLOON_PERCENT = "10";
+export const DEFAULT_POST_POSSESSION_PERCENT = "10";
+
+export const balloonTypes = ["PERCENT", "REMAINING_PERCENT", "AMOUNT"] as const;
+export type BalloonType = (typeof balloonTypes)[number];
+
+export const optionalMilestoneModes = ["NONE", "BALLOON", "POST_POSSESSION"] as const;
+export type OptionalMilestoneMode = (typeof optionalMilestoneModes)[number];
 
 const HUNDRED_RUPEES_PAISA = 10_000n; // Rs 100 in paisa
 
@@ -106,9 +113,14 @@ export interface PaymentSchedule {
   payableDownPaymentNowPkr: string;
   possessionAmountPkr: string;
   possessionPercent: number;
+  possessionDueDate: Date;
+  postPossessionAmountPkr: string;
+  postPossessionPercent: number;
+  postPossessionDueDate: Date | null;
   balloonAmountPerYearPkr: string;
   balloonPercentPerYear: number;
   balloonPercent: number;
+  balloonRemainingPercent: number;
   balloonCount: number;
   balloonTotalAmountPkr: string;
   totalInstallmentsPkr: string;
@@ -142,13 +154,15 @@ export function planIntervalMonths(plan: PaymentPlan): number {
 
 /**
  * Generates an installment payment schedule with:
- * - Down Payment (% or fixed PKR) with optional Token adjustment
- * - Annual Balloon Payments (% of remaining balance after down payment & possession, divided across full 12-month years)
- * - Possession Payment (% or fixed PKR, added as final possession milestone)
+ * - Down Payment (% of net price or fixed PKR) with optional Token adjustment
+ * - Possession Payment (% of net price or fixed PKR, added as possession milestone)
+ * - Optional 3rd milestone (mutually exclusive in UI):
+ *   - Annual Balloon Payments (% of net price [default], % of remaining balance after down payment & possession, or fixed PKR total — divided across full 12-month years)
+ *   - Post-Possession Payment (% of net price or fixed PKR, scheduled as a single milestone on a custom due date after possession)
  * - Regular Installments (rounded to nearest Rs 100 with exact paisa remainder on last regular installment)
  *
  * Guarantees exact paisa invariant:
- *   downPayment + sum(REGULAR) + sum(BALLOON) + POSSESSION === netPrice
+ *   downPayment + sum(REGULAR) + sum(BALLOON) + POSSESSION + POST_POSSESSION === netPrice
  */
 export function generateSchedule(params: {
   listPricePkr: string;
@@ -160,7 +174,10 @@ export function generateSchedule(params: {
   possessionType?: DiscountType | null;
   possessionValue?: string | null;
   possessionAmountPkr?: string | null;
-  balloonType?: DiscountType | null;
+  postPossessionType?: DiscountType | null;
+  postPossessionValue?: string | null;
+  postPossessionDueDate?: Date | string | null;
+  balloonType?: BalloonType | null;
   balloonValue?: string | null;
   tokenAdjustedPkr?: string | null;
   plan: PaymentPlan;
@@ -198,22 +215,68 @@ export function generateSchedule(params: {
   const count = Math.max(1, params.installmentCount);
   const intervalMonths = planIntervalMonths(params.plan);
   const totalPlanMonths = count * intervalMonths;
+  const possessionDueDate = addMonths(params.startDate, totalPlanMonths);
+
+  // Post-possession payment (% of net price or fixed PKR, scheduled on custom due date)
+  const postPossessionResolved =
+    params.postPossessionType && params.postPossessionValue !== undefined
+      ? resolveChargeAmount(
+          netPricePkr,
+          params.postPossessionType,
+          params.postPossessionValue,
+        )
+      : { amountPkr: "0.00", effectivePercent: 0 };
+  const postPossessionPaisa = parseDecimal(postPossessionResolved.amountPkr);
+
+  let resolvedPostPossessionDueDate: Date | null = null;
+  if (postPossessionPaisa > 0n) {
+    if (
+      params.postPossessionDueDate instanceof Date &&
+      !isNaN(params.postPossessionDueDate.getTime())
+    ) {
+      resolvedPostPossessionDueDate = params.postPossessionDueDate;
+    } else if (
+      typeof params.postPossessionDueDate === "string" &&
+      params.postPossessionDueDate.trim() !== ""
+    ) {
+      const parsedDate = new Date(params.postPossessionDueDate);
+      resolvedPostPossessionDueDate = !isNaN(parsedDate.getTime())
+        ? parsedDate
+        : addMonths(possessionDueDate, 1);
+    } else {
+      resolvedPostPossessionDueDate = addMonths(possessionDueDate, 1);
+    }
+  }
 
   // Balance remaining after down payment and possession payment
   const initialDeductionsPaisa = downPaisa + possessionPaisa;
   const financedBalancePaisa =
     netPaisa > initialDeductionsPaisa ? netPaisa - initialDeductionsPaisa : 0n;
 
-  // Total balloon allocation: calculated on remaining financed balance after down payment and possession,
-  // then divided equally across full 12-month years in plan
-  const balloonResolved =
-    params.balloonType && params.balloonValue !== undefined
-      ? resolveChargeAmount(
-          formatDecimal(financedBalancePaisa),
-          params.balloonType,
-          params.balloonValue,
-        )
-      : { amountPkr: "0.00", effectivePercent: 0 };
+  // Total balloon allocation:
+  // - PERCENT (default): percentage of total net price (consistent with down payment & possession)
+  // - REMAINING_PERCENT: percentage of remaining balance after down payment & possession
+  // - AMOUNT: fixed total PKR amount
+  // Divided equally across full 12-month years in the plan.
+  let balloonResolved: { amountPkr: string; effectivePercent: number } = {
+    amountPkr: "0.00",
+    effectivePercent: 0,
+  };
+  if (params.balloonType && params.balloonValue !== undefined) {
+    if (params.balloonType === "REMAINING_PERCENT") {
+      balloonResolved = resolveChargeAmount(
+        formatDecimal(financedBalancePaisa),
+        "PERCENT",
+        params.balloonValue,
+      );
+    } else {
+      balloonResolved = resolveChargeAmount(
+        netPricePkr,
+        params.balloonType,
+        params.balloonValue,
+      );
+    }
+  }
   const rawBalloonTotalPaisa = parseDecimal(balloonResolved.amountPkr);
   const rawBalloonCount = Math.floor(totalPlanMonths / 12);
   const balloonCount = rawBalloonTotalPaisa > 0n ? rawBalloonCount : 0;
@@ -221,14 +284,35 @@ export function generateSchedule(params: {
   const balloonPerYearPaisa =
     balloonCount > 0 ? balloonTotalPaisa / BigInt(balloonCount) : 0n;
 
-  const fixedComponentsPaisa = downPaisa + possessionPaisa + balloonTotalPaisa;
+  const computeEffectivePercent = (partPaisa: bigint, basePaisa: bigint): number => {
+    if (partPaisa <= 0n || basePaisa <= 0n) return 0;
+    const basisPoints = (partPaisa * 10_000n + basePaisa / 2n) / basePaisa;
+    return Math.round(Number(basisPoints)) / 100;
+  };
+
+  const balloonPercent =
+    balloonCount === 0
+      ? 0
+      : params.balloonType === "REMAINING_PERCENT"
+        ? computeEffectivePercent(balloonTotalPaisa, netPaisa)
+        : balloonResolved.effectivePercent;
+
+  const balloonRemainingPercent =
+    balloonCount === 0
+      ? 0
+      : params.balloonType === "REMAINING_PERCENT"
+        ? balloonResolved.effectivePercent
+        : computeEffectivePercent(balloonTotalPaisa, financedBalancePaisa);
+
+  const fixedComponentsPaisa =
+    downPaisa + possessionPaisa + balloonTotalPaisa + postPossessionPaisa;
   let isValid = true;
   let validationError: string | null = null;
 
   if (fixedComponentsPaisa > netPaisa) {
     isValid = false;
     validationError =
-      "Down payment, annual balloon payments, and possession amount exceed the net price.";
+      "Down payment, possession, and optional milestone amounts exceed the net price.";
   }
 
   const regularBalancePaisa = netPaisa - fixedComponentsPaisa;
@@ -272,7 +356,7 @@ export function generateSchedule(params: {
         sortOrder: 0,
       });
     }
-  } else if (balloonCount === 0 && possessionPaisa === 0n) {
+  } else if (balloonCount === 0 && possessionPaisa === 0n && postPossessionPaisa === 0n) {
     // Fully paid by down payment — preserve single 0.00 entry for backwards compatibility
     rawEntries.push({
       type: "REGULAR",
@@ -303,7 +387,6 @@ export function generateSchedule(params: {
 
   // Possession milestone row (if > 0 and caller is using full schedule mode)
   if (possessionPaisa > 0n && params.possessionType !== undefined) {
-    const possessionDueDate = addMonths(params.startDate, totalPlanMonths);
     rawEntries.push({
       type: "POSSESSION",
       label: "Possession Payment",
@@ -313,10 +396,26 @@ export function generateSchedule(params: {
     });
   }
 
-  // Chronological sort (regular before balloon on same date, possession last)
+  // Post-possession milestone row (single lump-sum milestone after possession)
+  if (postPossessionPaisa > 0n && resolvedPostPossessionDueDate) {
+    rawEntries.push({
+      type: "POST_POSSESSION",
+      label: "Post-Possession Payment",
+      dueDate: resolvedPostPossessionDueDate,
+      amountPaisa: postPossessionPaisa,
+      sortOrder: 3,
+    });
+  }
+
+  // Chronological sort (regular before balloon on same date, possession after, post-possession last)
+  const milestoneGroup = (type: InstallmentType) => {
+    if (type === "POST_POSSESSION") return 2;
+    if (type === "POSSESSION") return 1;
+    return 0;
+  };
   rawEntries.sort((a, b) => {
-    if (a.type === "POSSESSION" && b.type !== "POSSESSION") return 1;
-    if (b.type === "POSSESSION" && a.type !== "POSSESSION") return -1;
+    const groupDiff = milestoneGroup(a.type) - milestoneGroup(b.type);
+    if (groupDiff !== 0) return groupDiff;
     const dt = a.dueDate.getTime() - b.dueDate.getTime();
     if (dt !== 0) return dt;
     return a.sortOrder - b.sortOrder;
@@ -347,12 +446,16 @@ export function generateSchedule(params: {
     payableDownPaymentNowPkr: formatDecimal(payableDownPaymentNowPaisa),
     possessionAmountPkr: formatDecimal(possessionPaisa),
     possessionPercent: possessionResolved.effectivePercent,
+    possessionDueDate,
+    postPossessionAmountPkr: formatDecimal(postPossessionPaisa),
+    postPossessionPercent:
+      postPossessionPaisa > 0n ? postPossessionResolved.effectivePercent : 0,
+    postPossessionDueDate: resolvedPostPossessionDueDate,
     balloonAmountPerYearPkr: formatDecimal(balloonPerYearPaisa),
     balloonPercentPerYear:
-      balloonCount > 0
-        ? Math.round((balloonResolved.effectivePercent / balloonCount) * 100) / 100
-        : 0,
-    balloonPercent: balloonResolved.effectivePercent,
+      balloonCount > 0 ? Math.round((balloonPercent / balloonCount) * 100) / 100 : 0,
+    balloonPercent,
+    balloonRemainingPercent,
     balloonCount,
     balloonTotalAmountPkr: formatDecimal(balloonTotalPaisa),
     totalInstallmentsPkr: formatDecimal(
