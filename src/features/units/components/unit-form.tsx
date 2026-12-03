@@ -496,7 +496,7 @@ export function UnitForm({
                         : "—"}
                     </span>
                     {gross && net && gross.trim() !== "" && (
-                      <p className="text-[11px] text-subtle">
+                      <p className="text-[11px] text-ink-faint">
                         Gross {gross} · Net {net}
                       </p>
                     )}
@@ -524,7 +524,7 @@ export function UnitForm({
                   <div>
                     <span className="text-muted">Adjustment</span>
                     {adjReason && adjReason.trim() !== "" && (
-                      <p className="max-w-[130px] truncate text-[11px] text-subtle">
+                      <p className="max-w-[130px] truncate text-[11px] text-ink-faint">
                         {adjReason}
                       </p>
                     )}

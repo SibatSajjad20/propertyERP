@@ -136,7 +136,7 @@ export function BookingsScreen({ initialData }: BookingsScreenProps) {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search serial, form no, unit, client…"
-              className="h-9 w-full rounded-[6px] border border-border bg-surface pr-3 pl-8 text-[12.5px] text-ink transition-colors outline-none placeholder:text-subtle focus:border-primary"
+              className="h-9 w-full rounded-[6px] border border-border bg-surface pr-3 pl-8 text-[12.5px] text-ink transition-colors outline-none placeholder:text-ink-faint focus:border-primary"
             />
           </div>
 

@@ -436,7 +436,7 @@ export function StructureScreen({
                             <span className="text-good font-medium">
                               {f.freeCount} free
                             </span>
-                            <span className="text-subtle"> / </span>
+                            <span className="text-ink-faint"> / </span>
                             <span className="text-muted">{f.unitCount}</span>
                           </td>
                           {canManage && (

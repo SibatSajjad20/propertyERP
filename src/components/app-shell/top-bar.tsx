@@ -175,7 +175,7 @@ export function TopBar({
           <button
             type="button"
             onClick={onToggleSidebar}
-            className="mr-2 hidden size-7 cursor-pointer items-center justify-center rounded-[6px] border border-border bg-surface text-subtle transition-colors hover:border-line-strong hover:text-ink lg:flex"
+            className="mr-2 hidden size-7 cursor-pointer items-center justify-center rounded-[6px] border border-border bg-surface text-ink-faint transition-colors hover:border-line-strong hover:text-ink lg:flex"
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           >
             <SidebarSimple weight="regular" className="size-3.5" />
@@ -209,13 +209,16 @@ export function TopBar({
             setCommandOpen(true);
           }}
           className={cn(
-            "flex h-[34px] w-10 cursor-pointer items-center justify-center rounded-[8px] border border-border bg-sidebar-bg px-2.5 text-[13px] text-subtle transition-colors duration-[var(--duration-hover)] ease-[var(--ease-ledger)] hover:border-line-strong focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)] sm:w-[280px] sm:justify-between md:w-[340px]",
+            "flex h-[34px] w-10 cursor-pointer items-center justify-center rounded-[8px] border border-border bg-sidebar-bg px-2.5 text-[13px] text-ink-faint transition-colors duration-[var(--duration-hover)] ease-[var(--ease-ledger)] hover:border-line-strong focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)] sm:w-[280px] sm:justify-between md:w-[340px]",
           )}
           aria-label="Search units, clients, bookings"
         >
           <div className="flex min-w-0 items-center gap-2">
-            <MagnifyingGlass weight="regular" className="size-3.5 shrink-0 text-subtle" />
-            <span className="hidden truncate text-subtle sm:inline">
+            <MagnifyingGlass
+              weight="regular"
+              className="size-3.5 shrink-0 text-ink-faint"
+            />
+            <span className="hidden truncate text-ink-faint sm:inline">
               Search units, clients, bookings…
             </span>
           </div>

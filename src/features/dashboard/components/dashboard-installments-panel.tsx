@@ -102,7 +102,7 @@ export function DashboardInstallmentsPanel({
                         <span className="font-sans font-medium text-primary">
                           {item.unitCode}
                         </span>
-                        <span className="text-subtle"> · </span>
+                        <span className="text-ink-faint"> · </span>
                         <span>#{item.seq}</span>
                       </p>
                     </div>

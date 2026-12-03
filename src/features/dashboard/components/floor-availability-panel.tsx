@@ -104,7 +104,7 @@ export function FloorAvailabilityPanel({
 
               <span className="w-16 shrink-0 text-right text-[12px] text-muted tabular-nums">
                 <span className="font-medium text-ink">{floor.available}</span>
-                <span className="text-subtle"> / </span>
+                <span className="text-ink-faint"> / </span>
                 <span>{floor.total}</span>
               </span>
             </div>

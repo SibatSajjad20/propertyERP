@@ -265,7 +265,7 @@ export function Sidebar({
                     </div>
                     <CaretUpDown
                       weight="regular"
-                      className="size-3.5 shrink-0 text-subtle"
+                      className="size-3.5 shrink-0 text-ink-faint"
                     />
                   </>
                 )}
@@ -321,7 +321,7 @@ export function Sidebar({
                   <div className="my-1.5 h-[1px] w-8 bg-line" aria-hidden="true" />
                 ) : null
               ) : (
-                <p className="px-2.5 pb-1.5 text-[11px] font-medium tracking-[0.01em] text-subtle">
+                <p className="px-2.5 pb-1.5 text-[11px] font-medium tracking-[0.01em] text-ink-faint">
                   {group.label}
                 </p>
               )}
@@ -365,7 +365,7 @@ export function Sidebar({
                             sideOffset={12}
                             className="w-48 py-1"
                           >
-                            <DropdownMenuLabel className="px-2.5 py-1 text-[11px] font-semibold tracking-wider text-subtle uppercase">
+                            <DropdownMenuLabel className="px-2.5 py-1 text-[11px] font-semibold tracking-wider text-ink-faint uppercase">
                               Reports
                             </DropdownMenuLabel>
                             <DropdownMenuSeparator />
@@ -571,7 +571,7 @@ export function Sidebar({
               {!collapsed && (
                 <>
                   <span>Collapse</span>
-                  <kbd className="ml-auto rounded border border-border bg-white px-1.5 font-sans text-[11px] text-subtle">
+                  <kbd className="ml-auto rounded border border-border bg-white px-1.5 font-sans text-[11px] text-ink-faint">
                     [
                   </kbd>
                 </>
@@ -605,7 +605,7 @@ export function Sidebar({
                     </div>
                     <DotsThreeVertical
                       weight="bold"
-                      className="ml-auto size-4 shrink-0 text-subtle"
+                      className="ml-auto size-4 shrink-0 text-ink-faint"
                     />
                   </>
                 )}

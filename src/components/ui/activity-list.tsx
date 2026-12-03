@@ -52,7 +52,7 @@ export function ActivityList({
                   <div className="mt-0.5 text-[12px] text-muted">{item.subLine}</div>
                 )}
               </div>
-              <span className="shrink-0 text-[12px] whitespace-nowrap text-subtle">
+              <span className="shrink-0 text-[12px] whitespace-nowrap text-ink-faint">
                 {item.time}
               </span>
             </div>

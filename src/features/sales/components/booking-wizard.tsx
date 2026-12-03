@@ -38,6 +38,7 @@ import { createBooking } from "../actions";
 import { CNIC_REGEX, formatCnic, type ClientInput, type NextOfKinInput } from "../schema";
 import { ClientForm } from "./client-form";
 import { PaymentPlanPanel } from "./payment-plan-panel";
+import { SchedulePreviewCards } from "./schedule-preview-cards";
 import { UnitSelector, type SelectableUnit } from "./unit-selector";
 import {
   DEFAULT_DOWN_PAYMENT_PERCENT,
@@ -1168,114 +1169,11 @@ export function BookingWizard({
           )}
         </div>
 
-        {/* Right Column (5 cols): Sticky Schedule Preview (Step 2 only) */}
+        {/* Right Column (5 cols): Sticky Schedule Preview + Expandable Full Schedule (Step 2 only) */}
         {isStep2 && liveSchedule ? (
           <div className="space-y-5 lg:col-span-5">
             <div className="sticky top-20">
-              <Panel
-                title="Schedule Preview"
-                hint={`${liveSchedule.installmentCount} installments`}
-              >
-                <table className="w-full border-collapse text-[12.5px]">
-                  <tbody className="divide-y divide-line/60">
-                    <tr>
-                      <td className="py-2 text-ink-muted">On Booking (Down Payment)</td>
-                      <td className="py-2 text-right font-semibold text-primary tabular-nums">
-                        {formatPkr(liveSchedule.downPaymentPkr)}
-                      </td>
-                    </tr>
-                    {inst1 && (
-                      <tr>
-                        <td className="py-2 text-ink-muted">
-                          Inst #01 (
-                          {inst1.dueDate.toLocaleDateString("en-GB", {
-                            day: "2-digit",
-                            month: "short",
-                          })}
-                          )
-                        </td>
-                        <td className="py-2 text-right font-medium text-ink tabular-nums">
-                          {formatPkr(inst1.amountPkr)}
-                        </td>
-                      </tr>
-                    )}
-                    {inst2 && (
-                      <tr>
-                        <td className="py-2 text-ink-muted">
-                          Inst #02 (
-                          {inst2.dueDate.toLocaleDateString("en-GB", {
-                            day: "2-digit",
-                            month: "short",
-                          })}
-                          )
-                        </td>
-                        <td className="py-2 text-right font-medium text-ink tabular-nums">
-                          {formatPkr(inst2.amountPkr)}
-                        </td>
-                      </tr>
-                    )}
-                    {remainingRegular.length > 0 && (
-                      <tr>
-                        <td className="py-2 text-ink-muted">
-                          Inst #03–{liveSchedule.installmentCount} (
-                          {remainingRegular.length} payments)
-                        </td>
-                        <td className="py-2 text-right font-medium text-ink tabular-nums">
-                          {formatPkr(
-                            remainingRegularTotal.toString().slice(0, -2) +
-                              "." +
-                              remainingRegularTotal.toString().slice(-2),
-                          )}
-                        </td>
-                      </tr>
-                    )}
-                    {liveSchedule.balloonCount > 0 && (
-                      <tr>
-                        <td className="py-2 text-ink-muted">
-                          Annual Balloons ({liveSchedule.balloonCount} payments)
-                        </td>
-                        <td className="py-2 text-right font-medium text-ink tabular-nums">
-                          {formatPkr(liveSchedule.balloonTotalAmountPkr)}
-                        </td>
-                      </tr>
-                    )}
-                    {parseDecimal(liveSchedule.possessionAmountPkr) > 0n && (
-                      <tr>
-                        <td className="py-2 text-ink-muted">On Possession</td>
-                        <td className="py-2 text-right font-medium text-ink tabular-nums">
-                          {formatPkr(liveSchedule.possessionAmountPkr)}
-                        </td>
-                      </tr>
-                    )}
-                    {parseDecimal(liveSchedule.postPossessionAmountPkr) > 0n && (
-                      <tr>
-                        <td className="py-2 text-ink-muted">
-                          Post-Possession
-                          {liveSchedule.postPossessionDueDate
-                            ? ` (${liveSchedule.postPossessionDueDate.toLocaleDateString(
-                                "en-GB",
-                                {
-                                  day: "2-digit",
-                                  month: "short",
-                                  year: "numeric",
-                                },
-                              )})`
-                            : ""}
-                        </td>
-                        <td className="py-2 text-right font-medium text-ink tabular-nums">
-                          {formatPkr(liveSchedule.postPossessionAmountPkr)}
-                        </td>
-                      </tr>
-                    )}
-                    <tr className="border-t border-line font-semibold">
-                      <td className="py-2.5 text-ink">Total Net Price</td>
-                      <td className="py-2.5 text-right font-bold text-ink tabular-nums">
-                        {formatPkr(liveSchedule.netPricePkr)}
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
-              </Panel>
+              <SchedulePreviewCards schedule={liveSchedule} plan={paymentState.plan} />
             </div>
           </div>
         ) : null}

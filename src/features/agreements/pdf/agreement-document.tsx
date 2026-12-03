@@ -6,22 +6,23 @@ import { formatDecimal, formatPkr, parseDecimal } from "@/lib/money";
 import { AGREEMENT_CLAUSES, AGREEMENT_DEFINITIONS } from "../template";
 import { ASSH_LETTERHEAD_DATA_URL } from "./letterhead-base64";
 
-// A4 dimensions in PDF points (210mm x 297mm)
-const A4_WIDTH_PT = 595.28;
-const A4_HEIGHT_PT = 841.89;
+// US Legal dimensions in PDF points (8.5in x 14in = 215.9mm x 355.6mm)
+export const AGREEMENT_PAGE_SIZE = "LEGAL" as const;
+export const LEGAL_WIDTH_PT = 612;
+export const LEGAL_HEIGHT_PT = 1008;
 
-// Precision layout metrics measured from the official ASSH Developers (Pvt) Ltd. A4 letterhead
-// (1650x2350 print trim box with crop marks removed):
-// - Header (logo, bar, NTN/SECP line) ends at 145.8pt (51.4mm) from top -> 166pt (58.6mm) reserves ~7.1mm clear margin
-// - Footer (QR code, address, email, phone, bottom bar) starts at 68.4pt (24.1mm) from bottom (y = 773.5pt) ->
-//   running footer sits at top 746pt (~4.9mm above QR/phones) and body content stops at 104pt from bottom (~3.5mm above footer)
+// Precision layout metrics measured from the official ASSH Developers (Pvt) Ltd. Legal letterhead
+// (1650x2718 canvas at exact Legal aspect ratio, QR code removed):
+// - Header (logo, bar, NTN/SECP line) ends at 150.9pt (53.2mm) from top -> 170pt (60.0mm) reserves ~6.7mm clear margin
+// - Footer (address, email, phone, bottom bar) starts at 60.1pt (21.2mm) from bottom (y = 947.9pt) ->
+//   running footer sits at top 918pt (~10.5mm above footer contacts) and body content stops at 102pt from bottom (y = 906pt)
 // - Letterhead left/right visual rails sit at ~27pt -> 40pt horizontal padding centers body cleanly inside.
-// Pages 1–2 and Schedules A & B omit the letterhead graphic while keeping identical margins for pre-printed heavy-GSM paper.
-export const LETTERHEAD_START_PAGE = 3;
-export const LETTERHEAD_PADDING_TOP_PT = 166;
-export const LETTERHEAD_PADDING_BOTTOM_PT = 104;
+// Every page (including pages 1–2 and Schedules A & B) renders the digital letterhead.
+export const LETTERHEAD_START_PAGE = 1;
+export const LETTERHEAD_PADDING_TOP_PT = 170;
+export const LETTERHEAD_PADDING_BOTTOM_PT = 102;
 export const LETTERHEAD_PADDING_HORIZONTAL_PT = 40;
-export const LETTERHEAD_FOOTER_TOP_PT = 746;
+export const LETTERHEAD_FOOTER_TOP_PT = 918;
 
 export interface AgreementPdfScheduleRow {
   seq: number;
@@ -101,12 +102,12 @@ const styles = StyleSheet.create({
     position: "absolute",
     top: 0,
     left: 0,
-    width: A4_WIDTH_PT,
-    height: A4_HEIGHT_PT,
+    width: LEGAL_WIDTH_PT,
+    height: LEGAL_HEIGHT_PT,
   },
   letterheadImage: {
-    width: A4_WIDTH_PT,
-    height: A4_HEIGHT_PT,
+    width: LEGAL_WIDTH_PT,
+    height: LEGAL_HEIGHT_PT,
     objectFit: "fill",
   },
   title: {
@@ -393,15 +394,9 @@ function SignatureBlock({
 
 function AgreementLetterhead() {
   return (
-    <View
-      style={styles.letterheadLayer}
-      fixed
-      render={({ pageNumber }) =>
-        pageNumber >= LETTERHEAD_START_PAGE ? (
-          <Image src={ASSH_LETTERHEAD_DATA_URL} style={styles.letterheadImage} />
-        ) : null
-      }
-    />
+    <View style={styles.letterheadLayer} fixed>
+      <Image src={ASSH_LETTERHEAD_DATA_URL} style={styles.letterheadImage} />
+    </View>
   );
 }
 
@@ -548,12 +543,10 @@ export function SalePurchaseAgreementPdf(props: AgreementPdfProps) {
       author="M/s ASSH Developers (Private) Limited"
     >
       {/* Pages 1+: Main Agreement Body & Clauses */}
-      <Page size="A4" style={styles.page} wrap>
+      <Page size={AGREEMENT_PAGE_SIZE} style={styles.page} wrap>
         <AgreementLetterhead />
-        <Text style={styles.title}>SALE AND PURCHASE AGREEMENT</Text>
-        <Text style={styles.subtitle}>
-          Agreement No. {props.agreementNo} • SARDAR'S MALL • 54-C Iran Road, Block C,
-          near Chandni Chowk, Rawalpindi
+        <Text style={[styles.title, { marginBottom: 12 }]}>
+          SALE AND PURCHASE AGREEMENT
         </Text>
 
         <Text style={styles.paragraph}>
@@ -624,7 +617,7 @@ export function SalePurchaseAgreementPdf(props: AgreementPdfProps) {
       </Page>
 
       {/* Definitions & Interpretation */}
-      <Page size="A4" style={styles.page}>
+      <Page size={AGREEMENT_PAGE_SIZE} style={styles.page}>
         <AgreementLetterhead />
         <Text style={styles.sectionHeading}>DEFINITIONS AND INTERPRETATION</Text>
         <Text style={styles.paragraph}>
@@ -657,7 +650,7 @@ export function SalePurchaseAgreementPdf(props: AgreementPdfProps) {
       </Page>
 
       {/* All 22 Clauses */}
-      <Page size="A4" style={styles.page}>
+      <Page size={AGREEMENT_PAGE_SIZE} style={styles.page}>
         <AgreementLetterhead />
         {AGREEMENT_CLAUSES.map((clause) => (
           <View key={clause.number}>
@@ -686,8 +679,9 @@ export function SalePurchaseAgreementPdf(props: AgreementPdfProps) {
         <AgreementFooter agreementNo={props.agreementNo} unitDisplay={unitDisplay} />
       </Page>
 
-      {/* Schedule-A: Owner Details (printed on pre-printed heavy-GSM letterhead; space reserved via styles.page) */}
-      <Page size="A4" style={styles.page} wrap>
+      {/* Schedule-A: Owner Details */}
+      <Page size={AGREEMENT_PAGE_SIZE} style={styles.page} wrap>
+        <AgreementLetterhead />
         <Text style={styles.title}>SCHEDULE-A</Text>
         <Text style={styles.subtitle}>OWNER &amp; UNIT DETAILS</Text>
 
@@ -888,8 +882,9 @@ export function SalePurchaseAgreementPdf(props: AgreementPdfProps) {
         <AgreementFooter agreementNo={props.agreementNo} unitDisplay={unitDisplay} />
       </Page>
 
-      {/* Schedule-B: Payment Plan Schedule (printed on pre-printed heavy-GSM letterhead; space reserved via styles.page) */}
-      <Page size="A4" style={styles.page} wrap>
+      {/* Schedule-B: Payment Plan Schedule */}
+      <Page size={AGREEMENT_PAGE_SIZE} style={styles.page} wrap>
+        <AgreementLetterhead />
         <Text style={styles.title}>SCHEDULE-B</Text>
         <Text style={styles.subtitle}>
           PAYMENT PLAN SCHEDULE • {unitDisplay} • {buyerDisplayName}

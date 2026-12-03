@@ -2,12 +2,16 @@ import React from "react";
 import { describe, expect, it } from "vitest";
 import { renderToBuffer } from "@react-pdf/renderer";
 import {
+  AGREEMENT_PAGE_SIZE,
+  LEGAL_HEIGHT_PT,
+  LEGAL_WIDTH_PT,
   LETTERHEAD_FOOTER_TOP_PT,
   LETTERHEAD_PADDING_BOTTOM_PT,
   LETTERHEAD_PADDING_TOP_PT,
   LETTERHEAD_START_PAGE,
   SalePurchaseAgreementPdf,
 } from "@/features/agreements/pdf/agreement-document";
+import { ASSH_LETTERHEAD_DATA_URL } from "@/features/agreements/pdf/letterhead-base64";
 import { AGREEMENT_CLAUSES, AGREEMENT_DEFINITIONS } from "@/features/agreements/template";
 
 function collectText(node: React.ReactNode): string {
@@ -56,7 +60,7 @@ function findScheduleBTableRows(tree: React.ReactNode): string[][] {
   return tables[0] ?? [];
 }
 
-function inspectPdfPageImages(buf: Buffer) {
+function inspectPdfPages(buf: Buffer) {
   const raw = buf.toString("latin1");
   const objs = new Map<string, string>();
   const objRegex = /(\d+)\s+0\s+obj\s*([\s\S]*?)endobj/g;
@@ -68,17 +72,51 @@ function inspectPdfPageImages(buf: Buffer) {
   const kids = pagesRoot
     ? [...pagesRoot.matchAll(/(\d+)\s+0\s+R/g)].map((m) => m[1]!)
     : [];
+  const rootMediaBox = pagesRoot?.match(
+    /\/MediaBox\s*\[\s*([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)\s*\]/,
+  );
   const pages = kids.map((id, idx) => {
     const body = objs.get(id) ?? "";
     const resMatch = body.match(/\/Resources\s+(\d+)\s+0\s+R/);
     const resBody = resMatch ? (objs.get(resMatch[1]!) ?? "") : body;
+    const pageMediaBox =
+      body.match(/\/MediaBox\s*\[\s*([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)\s*\]/) ??
+      rootMediaBox;
+    const mediaBox = pageMediaBox
+      ? [
+          Number(pageMediaBox[1]),
+          Number(pageMediaBox[2]),
+          Number(pageMediaBox[3]),
+          Number(pageMediaBox[4]),
+        ]
+      : null;
     return {
       pageNumber: idx + 1,
       hasImage: /\/XObject\s*<<[\s\S]*?\/I\d+/.test(resBody),
+      mediaBox,
     };
   });
   const totalEmbeddedImages = (raw.match(/\/Subtype\s*\/Image\b/g) || []).length;
   return { pages, totalEmbeddedImages };
+}
+
+function parseJpegDimensions(dataUrl: string): { width: number; height: number } {
+  const b64 = dataUrl.replace(/^data:image\/jpeg;base64,/, "");
+  const buf = Buffer.from(b64, "base64");
+  let offset = 2; // skip SOI (0xFFD8)
+  while (offset + 8 < buf.length) {
+    if (buf[offset] !== 0xff) break;
+    const marker = buf[offset + 1]!;
+    const segLen = buf.readUInt16BE(offset + 2);
+    if (marker === 0xc0 || marker === 0xc2) {
+      return {
+        height: buf.readUInt16BE(offset + 5),
+        width: buf.readUInt16BE(offset + 7),
+      };
+    }
+    offset += 2 + segLen;
+  }
+  throw new Error("Could not parse JPEG SOF dimensions");
 }
 
 describe("Sale & Purchase Agreement Template & PDF", () => {
@@ -316,11 +354,18 @@ describe("Sale & Purchase Agreement Template & PDF", () => {
     expect(buf.subarray(0, 4).toString()).toBe("%PDF");
   });
 
-  it("omits letterhead on pages 1-2 and Schedules A & B while attaching deduplicated letterhead on middle pages", async () => {
-    expect(LETTERHEAD_START_PAGE).toBe(3);
-    expect(LETTERHEAD_PADDING_TOP_PT).toBeGreaterThanOrEqual(162);
+  it("renders every page at US Legal size with deduplicated Legal letterhead across all pages including pages 1-2 and Schedules A & B", async () => {
+    expect(AGREEMENT_PAGE_SIZE).toBe("LEGAL");
+    expect(LEGAL_WIDTH_PT).toBe(612);
+    expect(LEGAL_HEIGHT_PT).toBe(1008);
+    expect(LETTERHEAD_START_PAGE).toBe(1);
+    expect(LETTERHEAD_PADDING_TOP_PT).toBeGreaterThanOrEqual(165);
     expect(LETTERHEAD_PADDING_BOTTOM_PT).toBeGreaterThanOrEqual(100);
-    expect(LETTERHEAD_FOOTER_TOP_PT).toBeLessThanOrEqual(755);
+    expect(LETTERHEAD_FOOTER_TOP_PT).toBeGreaterThanOrEqual(900);
+    expect(LETTERHEAD_FOOTER_TOP_PT).toBeLessThanOrEqual(925);
+
+    const letterheadDims = parseJpegDimensions(ASSH_LETTERHEAD_DATA_URL);
+    expect(letterheadDims).toEqual({ width: 1650, height: 2718 });
 
     const buf = await renderToBuffer(
       SalePurchaseAgreementPdf({
@@ -360,27 +405,17 @@ describe("Sale & Purchase Agreement Template & PDF", () => {
       }),
     );
 
-    const { pages, totalEmbeddedImages } = inspectPdfPageImages(buf);
+    const { pages, totalEmbeddedImages } = inspectPdfPages(buf);
     expect(pages.length).toBeGreaterThanOrEqual(10);
     expect(totalEmbeddedImages).toBe(1);
-    // Pages 1–2 omit letterhead (space reserved for pre-printed heavy-GSM paper)
-    expect(pages[0]?.hasImage).toBe(false);
-    expect(pages[1]?.hasImage).toBe(false);
-    // Page 3 starts digital letterhead through the end of clauses
-    expect(pages[2]?.hasImage).toBe(true);
-    const firstTrailingBlankIdx = pages.findIndex((p, idx) => idx >= 2 && !p.hasImage);
-    expect(firstTrailingBlankIdx).toBeGreaterThanOrEqual(5);
-    // All middle pages from Page 3 up to Schedule-A must have the letterhead
-    for (const p of pages.slice(2, firstTrailingBlankIdx)) {
+    for (const p of pages) {
+      expect(p.mediaBox, `Page ${p.pageNumber} should be US Legal (612x1008pt)`).toEqual([
+        0,
+        0,
+        LEGAL_WIDTH_PT,
+        LEGAL_HEIGHT_PT,
+      ]);
       expect(p.hasImage, `Page ${p.pageNumber} should include the letterhead`).toBe(true);
-    }
-    // Schedule-A and Schedule-B (trailing pages) must omit the letterhead
-    const schedulePages = pages.slice(firstTrailingBlankIdx);
-    expect(schedulePages.length).toBeGreaterThanOrEqual(2);
-    for (const p of schedulePages) {
-      expect(p.hasImage, `Schedule page ${p.pageNumber} should omit the letterhead`).toBe(
-        false,
-      );
     }
   }, 15000);
 
@@ -456,6 +491,9 @@ describe("Sale & Purchase Agreement Template & PDF", () => {
     });
 
     const rows = findScheduleBTableRows(element);
+    const fullText = collectText(element);
+    expect(fullText).toContain("SALE AND PURCHASE AGREEMENT");
+    expect(fullText).not.toContain("Agreement No. SM-AGR-2026-0005");
     expect(rows.length).toBe(7); // header + down payment + 4 installments + total
     expect(rows[0]).toEqual([
       "Sr #",
