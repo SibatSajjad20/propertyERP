@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
 import type { Route } from "next";
@@ -458,46 +458,46 @@ export function AuditScreen({ initialResult }: AuditScreenProps) {
 
         {/* Audit Log Table */}
         <div className="overflow-hidden rounded-[8px] border border-line bg-surface">
-          <table className="w-full border-collapse text-[13px]">
-            <thead>
-              <tr className="h-[38px] border-b border-line bg-[#FAFBFC] text-left text-[11px] font-semibold tracking-wider text-ink-muted uppercase">
-                <th className="w-28 px-4">Time</th>
-                <th className="w-36 px-4">User</th>
-                <th className="w-36 px-4">Action</th>
-                <th className="px-4">Summary</th>
-                <th className="w-20 px-4 text-right">Details</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line">
-              {filteredRows.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="h-32 text-center text-[13px] text-ink-muted">
-                    No audit log entries match these filters.
-                  </td>
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-[13px]">
+              <thead>
+                <tr className="h-[38px] border-b border-line bg-[#FAFBFC] text-left text-[11px] font-semibold tracking-wider text-ink-muted uppercase">
+                  <th className="w-px min-w-28 px-4 whitespace-nowrap">Time</th>
+                  <th className="w-px min-w-36 px-4 whitespace-nowrap">User</th>
+                  <th className="w-px min-w-40 px-4 whitespace-nowrap">Action</th>
+                  <th className="min-w-[260px] px-4">Summary</th>
+                  <th className="w-px px-4 text-right whitespace-nowrap">Details</th>
                 </tr>
-              ) : (
-                filteredRows.map((row) => {
-                  const expanded = expandedRows.has(row.id);
-                  const changes = diffFields(row.before, row.after);
-                  const hasDetails =
-                    changes.length > 0 || Boolean(row.before) || Boolean(row.after);
-                  const tone = getActionTone(row.action, row);
-
-                  return (
-                    <tr
-                      key={row.id}
-                      className="group transition-colors hover:bg-[#F8FAFC]"
+              </thead>
+              <tbody className="divide-y divide-line">
+                {filteredRows.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={5}
+                      className="h-32 text-center text-[13px] text-ink-muted"
                     >
-                      <td colSpan={5} className="p-0">
-                        <div className="flex h-[44px] items-center px-4">
+                      No audit log entries match these filters.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredRows.map((row) => {
+                    const expanded = expandedRows.has(row.id);
+                    const changes = diffFields(row.before, row.after);
+                    const hasDetails =
+                      changes.length > 0 || Boolean(row.before) || Boolean(row.after);
+                    const tone = getActionTone(row.action, row);
+
+                    return (
+                      <Fragment key={row.id}>
+                        <tr className="group h-[44px] transition-colors hover:bg-[#F8FAFC]">
                           {/* Time */}
-                          <div className="w-28 shrink-0">
+                          <td className="w-px min-w-28 px-4 py-2.5 align-middle whitespace-nowrap">
                             <Tooltip>
                               <TooltipTrigger asChild>
                                 <span className="inline-flex items-center gap-1 font-sans text-[12px] text-ink-muted tabular-nums">
                                   <Clock
                                     weight="regular"
-                                    className="size-3.5 text-ink-muted"
+                                    className="size-3.5 shrink-0 text-ink-muted"
                                   />
                                   {formatRelativeTime(new Date(row.createdAt), nowMs)}
                                 </span>
@@ -506,32 +506,30 @@ export function AuditScreen({ initialResult }: AuditScreenProps) {
                                 {formatKarachiDateTime(new Date(row.createdAt))}
                               </TooltipContent>
                             </Tooltip>
-                          </div>
+                          </td>
 
                           {/* User */}
-                          <div className="w-36 shrink-0 truncate pr-3 font-medium text-ink">
-                            {row.actorName}
-                          </div>
+                          <td className="w-px min-w-36 px-4 py-2.5 align-middle font-medium whitespace-nowrap text-ink">
+                            <div className="max-w-[180px] truncate">{row.actorName}</div>
+                          </td>
 
                           {/* Action Pill */}
-                          <div className="w-36 shrink-0 pr-3">
-                            <Pill tone={tone} className="truncate">
-                              {row.action.replaceAll("_", " ")}
-                            </Pill>
-                          </div>
+                          <td className="w-px min-w-40 px-4 py-2.5 align-middle whitespace-nowrap">
+                            <Pill tone={tone}>{row.action.replaceAll("_", " ")}</Pill>
+                          </td>
 
                           {/* Summary */}
-                          <div className="min-w-0 flex-1 truncate pr-4 text-[13px] text-ink">
+                          <td className="min-w-[260px] px-4 py-2.5 align-middle text-[13px] text-ink">
                             {renderHumanAction(row)}
-                          </div>
+                          </td>
 
                           {/* Diff Button */}
-                          <div className="w-20 shrink-0 text-right">
+                          <td className="w-px px-4 py-2.5 text-right align-middle whitespace-nowrap">
                             {hasDetails ? (
                               <button
                                 type="button"
                                 onClick={() => toggleRow(row.id)}
-                                className="inline-flex cursor-pointer items-center gap-1 rounded-[4px] px-2 py-1 text-[11.5px] font-medium text-ink-muted transition-colors hover:bg-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)]"
+                                className="-mr-2 inline-flex cursor-pointer items-center gap-1 rounded-[4px] px-2 py-1 text-[11.5px] font-medium text-ink-muted transition-colors hover:bg-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)]"
                               >
                                 {expanded ? (
                                   <>
@@ -546,93 +544,95 @@ export function AuditScreen({ initialResult }: AuditScreenProps) {
                                 )}
                               </button>
                             ) : null}
-                          </div>
-                        </div>
+                          </td>
+                        </tr>
 
                         {/* Expanded Diff Section */}
                         {expanded && hasDetails && (
-                          <div className="border-t border-line bg-[#FAFBFC] p-4">
-                            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                              {/* Before Box */}
-                              <div className="rounded-[6px] border border-line bg-surface p-3.5 shadow-xs">
-                                <div className="mb-2 flex items-center justify-between border-b border-line pb-1.5">
-                                  <span className="text-[11px] font-semibold tracking-wider text-ink-muted uppercase">
-                                    Before change
-                                  </span>
-                                  {changes.length > 0 && (
-                                    <span className="text-[11px] text-bad">
-                                      {changes.length} field
-                                      {changes.length === 1 ? "" : "s"} modified
+                          <tr>
+                            <td colSpan={5} className="bg-[#FAFBFC] p-4">
+                              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                                {/* Before Box */}
+                                <div className="rounded-[6px] border border-line bg-surface p-3.5 shadow-xs">
+                                  <div className="mb-2 flex items-center justify-between border-b border-line pb-1.5">
+                                    <span className="text-[11px] font-semibold tracking-wider text-ink-muted uppercase">
+                                      Before change
                                     </span>
+                                    {changes.length > 0 && (
+                                      <span className="text-[11px] text-bad">
+                                        {changes.length} field
+                                        {changes.length === 1 ? "" : "s"} modified
+                                      </span>
+                                    )}
+                                  </div>
+                                  {changes.length > 0 ? (
+                                    <div className="space-y-1.5 text-[12px]">
+                                      {changes.map((c) => (
+                                        <div
+                                          key={c.key}
+                                          className="flex items-center justify-between rounded bg-bad-soft/40 px-2 py-1"
+                                        >
+                                          <span className="font-medium text-ink">
+                                            {fieldLabel(c.key)}
+                                          </span>
+                                          <span className="font-sans text-bad tabular-nums">
+                                            {formatValue(c.from)}
+                                          </span>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  ) : (
+                                    <pre className="overflow-x-auto text-[11px] text-ink-muted">
+                                      {JSON.stringify(row.before, null, 2) || "—"}
+                                    </pre>
                                   )}
                                 </div>
-                                {changes.length > 0 ? (
-                                  <div className="space-y-1.5 text-[12px]">
-                                    {changes.map((c) => (
-                                      <div
-                                        key={c.key}
-                                        className="flex items-center justify-between rounded bg-bad-soft/40 px-2 py-1"
-                                      >
-                                        <span className="font-medium text-ink">
-                                          {fieldLabel(c.key)}
-                                        </span>
-                                        <span className="font-sans text-bad tabular-nums">
-                                          {formatValue(c.from)}
-                                        </span>
-                                      </div>
-                                    ))}
-                                  </div>
-                                ) : (
-                                  <pre className="overflow-x-auto text-[11px] text-ink-muted">
-                                    {JSON.stringify(row.before, null, 2) || "—"}
-                                  </pre>
-                                )}
-                              </div>
 
-                              {/* After Box */}
-                              <div className="rounded-[6px] border border-line bg-surface p-3.5 shadow-xs">
-                                <div className="mb-2 flex items-center justify-between border-b border-line pb-1.5">
-                                  <span className="text-[11px] font-semibold tracking-wider text-ink-muted uppercase">
-                                    After change
-                                  </span>
-                                  {changes.length > 0 && (
-                                    <span className="text-[11px] text-ok">
-                                      Updated value
+                                {/* After Box */}
+                                <div className="rounded-[6px] border border-line bg-surface p-3.5 shadow-xs">
+                                  <div className="mb-2 flex items-center justify-between border-b border-line pb-1.5">
+                                    <span className="text-[11px] font-semibold tracking-wider text-ink-muted uppercase">
+                                      After change
                                     </span>
+                                    {changes.length > 0 && (
+                                      <span className="text-[11px] text-ok">
+                                        Updated value
+                                      </span>
+                                    )}
+                                  </div>
+                                  {changes.length > 0 ? (
+                                    <div className="space-y-1.5 text-[12px]">
+                                      {changes.map((c) => (
+                                        <div
+                                          key={c.key}
+                                          className="flex items-center justify-between rounded bg-ok-soft/40 px-2 py-1"
+                                        >
+                                          <span className="font-medium text-ink">
+                                            {fieldLabel(c.key)}
+                                          </span>
+                                          <span className="font-sans font-medium text-ok tabular-nums">
+                                            {formatValue(c.to)}
+                                          </span>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  ) : (
+                                    <pre className="overflow-x-auto text-[11px] text-ink-muted">
+                                      {JSON.stringify(row.after, null, 2) || "—"}
+                                    </pre>
                                   )}
                                 </div>
-                                {changes.length > 0 ? (
-                                  <div className="space-y-1.5 text-[12px]">
-                                    {changes.map((c) => (
-                                      <div
-                                        key={c.key}
-                                        className="flex items-center justify-between rounded bg-ok-soft/40 px-2 py-1"
-                                      >
-                                        <span className="font-medium text-ink">
-                                          {fieldLabel(c.key)}
-                                        </span>
-                                        <span className="font-sans font-medium text-ok tabular-nums">
-                                          {formatValue(c.to)}
-                                        </span>
-                                      </div>
-                                    ))}
-                                  </div>
-                                ) : (
-                                  <pre className="overflow-x-auto text-[11px] text-ink-muted">
-                                    {JSON.stringify(row.after, null, 2) || "—"}
-                                  </pre>
-                                )}
                               </div>
-                            </div>
-                          </div>
+                            </td>
+                          </tr>
                         )}
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
+                      </Fragment>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
 
           {/* Pagination Footer */}
           <div className="flex items-center justify-between border-t border-line bg-surface px-4 py-3 text-[12.5px] text-ink-muted">
