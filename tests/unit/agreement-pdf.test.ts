@@ -548,4 +548,107 @@ describe("Sale & Purchase Agreement Template & PDF", () => {
     expect(rows[6]?.[8]).toBe("—");
     expect(rows[6]?.[9]).toBe("—");
   });
+
+  it("justifies agreement body text and packs a 36-month agreement tightly without trailing sparse pages", async () => {
+    const scheduleRows = [
+      ...Array.from({ length: 36 }, (_, i) => ({
+        seq: i + 1,
+        label: `Installment #${i + 1}`,
+        type: "REGULAR",
+        dueDate: new Date(2026, 11 + i, 18),
+        amountPkr: "93000.00",
+        status: "PENDING",
+      })),
+      {
+        seq: 37,
+        label: "Possession Payment",
+        type: "POSSESSION",
+        dueDate: new Date(2029, 11, 18),
+        amountPkr: "837000.00",
+        status: "PENDING",
+      },
+    ];
+
+    const element = SalePurchaseAgreementPdf({
+      agreementNo: "SM-AGR-2026-0006",
+      agreementDate: new Date("2026-11-19T00:00:00Z"),
+      sellerName: "Mr. Afnan Khan",
+      anticipatedCompletionDate: "Feb-2029",
+      buyer: {
+        title: "Mr",
+        fullName: "Rahim Baz Khan",
+        relationPrefix: "S/O",
+        relationName: "Tila Baz Khan",
+        cnic: "11101-7634417-1",
+        nationality: "Pakistani",
+        address: "PO Wana, Dabkot, Tehsil Wana, South Waziristan, Pakistan",
+        phone: "03345393490",
+        email: "rahimbazkhan413@gmail.com",
+      },
+      nominee: {
+        name: "Faizan Khan",
+        cnic: "11101-6325337-5",
+        nationality: "Pakistani",
+        address: "Pak Ismail Khel Surrani Bannu",
+      },
+      unit: {
+        unitCode: "4F-O8",
+        categoryName: "Office",
+        floorName: "4th",
+        grossAreaSqft: "180.00",
+      },
+      financials: {
+        totalPricePkr: "5580000.00",
+        bookingAmountPkr: "1395000.00",
+        possessionAmountPkr: "837000.00",
+      },
+      witness1Name: "Asim Ullah Khan",
+      witness2Name: "Syed Asad Jamil",
+      scheduleRows,
+    });
+
+    const justifiedTexts: string[] = [];
+    function findJustified(node: React.ReactNode) {
+      if (!node || typeof node !== "object") return;
+      if (Array.isArray(node)) {
+        node.forEach(findJustified);
+        return;
+      }
+      if (!React.isValidElement<{ style?: unknown; children?: React.ReactNode }>(node)) {
+        return;
+      }
+      const styleList = Array.isArray(node.props.style)
+        ? node.props.style
+        : node.props.style
+          ? [node.props.style]
+          : [];
+      const isJustified = styleList.some(
+        (s) =>
+          s &&
+          typeof s === "object" &&
+          "textAlign" in s &&
+          (s as { textAlign?: string }).textAlign === "justify",
+      );
+      if (isJustified) {
+        justifiedTexts.push(collectText(node.props.children));
+      }
+      findJustified(node.props.children);
+    }
+    findJustified(element);
+
+    expect(justifiedTexts.some((t) => t.includes("1.1. The Buyer/Vendee"))).toBe(true);
+    expect(
+      justifiedTexts.some((t) => t.includes("means this Agreement of Sale and Purchase")),
+    ).toBe(true);
+    expect(
+      justifiedTexts.some((t) =>
+        t.includes("have read and understood the terms contained herein"),
+      ),
+    ).toBe(true);
+
+    const buf = await renderToBuffer(element);
+    const { pages } = inspectPdfPages(buf);
+    expect(pages.length).toBeLessThanOrEqual(12);
+    expect(pages.length).toBeGreaterThanOrEqual(10);
+  }, 15000);
 });

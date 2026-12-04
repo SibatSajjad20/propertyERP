@@ -1,4 +1,5 @@
 /* eslint-disable jsx-a11y/alt-text, react/no-unescaped-entities */
+import { Fragment } from "react";
 import { Document, Image, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
 import { formatUnitDisplayCode } from "@/lib/area";
 import { isDueDatePassed } from "@/lib/datetime";
@@ -19,8 +20,8 @@ export const LEGAL_HEIGHT_PT = 1008;
 // - Letterhead left/right visual rails sit at ~27pt -> 40pt horizontal padding centers body cleanly inside.
 // Every page (including pages 1–2 and Schedules A & B) renders the digital letterhead.
 export const LETTERHEAD_START_PAGE = 1;
-export const LETTERHEAD_PADDING_TOP_PT = 170;
-export const LETTERHEAD_PADDING_BOTTOM_PT = 102;
+export const LETTERHEAD_PADDING_TOP_PT = 166;
+export const LETTERHEAD_PADDING_BOTTOM_PT = 100;
 export const LETTERHEAD_PADDING_HORIZONTAL_PT = 40;
 export const LETTERHEAD_FOOTER_TOP_PT = 918;
 
@@ -94,7 +95,7 @@ const styles = StyleSheet.create({
     paddingBottom: LETTERHEAD_PADDING_BOTTOM_PT,
     paddingHorizontal: LETTERHEAD_PADDING_HORIZONTAL_PT,
     fontSize: 9.2,
-    lineHeight: 1.48,
+    lineHeight: 1.24,
     color: "#111827",
     fontFamily: "Helvetica",
   },
@@ -115,33 +116,36 @@ const styles = StyleSheet.create({
     fontFamily: "Helvetica-Bold",
     textAlign: "center",
     letterSpacing: 0.8,
-    marginBottom: 6,
+    marginBottom: 4,
     color: "#0F172A",
   },
   subtitle: {
     fontSize: 9,
     textAlign: "center",
     color: "#475569",
-    marginBottom: 10,
+    marginBottom: 6,
   },
   sectionHeading: {
-    fontSize: 10.5,
+    fontSize: 10,
     fontFamily: "Helvetica-Bold",
-    marginTop: 12,
-    marginBottom: 5,
+    marginTop: 6,
+    marginBottom: 2,
     color: "#0F172A",
-    paddingBottom: 2,
   },
   paragraph: {
-    marginBottom: 5,
-    textAlign: "left",
+    marginBottom: 2,
+    textAlign: "justify",
+  },
+  subLine: {
+    marginBottom: 1.2,
+    textAlign: "justify",
   },
   bold: {
     fontFamily: "Helvetica-Bold",
   },
   table: {
-    marginTop: 6,
-    marginBottom: 8,
+    marginTop: 4,
+    marginBottom: 5,
     borderWidth: 0.5,
     borderColor: "#CBD5E1",
   },
@@ -158,55 +162,65 @@ const styles = StyleSheet.create({
   },
   defTermCell: {
     width: "26%",
-    padding: 5,
+    paddingVertical: 3,
+    paddingHorizontal: 5,
     borderRightWidth: 0.5,
     borderRightColor: "#CBD5E1",
     fontFamily: "Helvetica-Bold",
-    fontSize: 8.5,
+    fontSize: 8.3,
+    lineHeight: 1.22,
   },
   defBodyCell: {
     width: "74%",
-    padding: 5,
-    fontSize: 8.5,
+    paddingVertical: 3,
+    paddingHorizontal: 5,
+    fontSize: 8.3,
+    lineHeight: 1.22,
+    textAlign: "justify",
   },
   schedLabelCell: {
     width: "32%",
-    padding: 5,
+    paddingVertical: 3.5,
+    paddingHorizontal: 5,
     borderRightWidth: 0.5,
     borderRightColor: "#CBD5E1",
     fontFamily: "Helvetica-Bold",
     backgroundColor: "#F8FAFC",
-    fontSize: 8.8,
+    fontSize: 8.6,
+    lineHeight: 1.25,
   },
   schedValCell: {
     width: "68%",
-    padding: 5,
-    fontSize: 8.8,
+    paddingVertical: 3.5,
+    paddingHorizontal: 5,
+    fontSize: 8.6,
+    lineHeight: 1.25,
   },
   schedGroupHeader: {
     backgroundColor: "#0F172A",
     color: "#FFFFFF",
-    padding: 5,
+    paddingVertical: 3.5,
+    paddingHorizontal: 5,
     fontFamily: "Helvetica-Bold",
-    fontSize: 9,
+    fontSize: 8.8,
   },
   sigGrid: {
     flexDirection: "row",
     justifyContent: "space-between",
-    marginTop: 22,
-    marginBottom: 14,
+    marginTop: 10,
+    marginBottom: 6,
   },
   sigCol: {
     width: "46%",
   },
   sigLineBox: {
-    marginTop: 22,
-    paddingTop: 4,
+    marginTop: 16,
+    paddingTop: 2,
   },
   sigRule: {
     height: 0.8,
     backgroundColor: "#334155",
-    marginBottom: 4,
+    marginBottom: 3,
   },
   sigLineText: {
     fontSize: 9,
@@ -230,28 +244,32 @@ const styles = StyleSheet.create({
   },
   payColSeq: {
     width: "3.5%",
-    padding: 2.5,
+    paddingVertical: 1.4,
+    paddingHorizontal: 2,
     textAlign: "center",
     borderRightWidth: 0.5,
     borderRightColor: "#CBD5E1",
   },
   payColItem: {
     width: "17.5%",
-    padding: 2.5,
+    paddingVertical: 1.4,
+    paddingHorizontal: 2,
     paddingLeft: 4,
     borderRightWidth: 0.5,
     borderRightColor: "#CBD5E1",
   },
   payColDueDate: {
     width: "8.5%",
-    padding: 2.5,
+    paddingVertical: 1.4,
+    paddingHorizontal: 2,
     textAlign: "center",
     borderRightWidth: 0.5,
     borderRightColor: "#CBD5E1",
   },
   payColDueAmt: {
     width: "10.5%",
-    padding: 2.5,
+    paddingVertical: 1.4,
+    paddingHorizontal: 2,
     paddingRight: 4,
     textAlign: "right",
     borderRightWidth: 0.5,
@@ -259,14 +277,16 @@ const styles = StyleSheet.create({
   },
   payColPaidDate: {
     width: "8.5%",
-    padding: 2.5,
+    paddingVertical: 1.4,
+    paddingHorizontal: 2,
     textAlign: "center",
     borderRightWidth: 0.5,
     borderRightColor: "#CBD5E1",
   },
   payColPaidAmt: {
     width: "10.5%",
-    padding: 2.5,
+    paddingVertical: 1.4,
+    paddingHorizontal: 2,
     paddingRight: 4,
     textAlign: "right",
     borderRightWidth: 0.5,
@@ -274,7 +294,8 @@ const styles = StyleSheet.create({
   },
   payColSurcharge: {
     width: "8%",
-    padding: 2.5,
+    paddingVertical: 1.4,
+    paddingHorizontal: 2,
     paddingRight: 4,
     textAlign: "right",
     borderRightWidth: 0.5,
@@ -282,7 +303,8 @@ const styles = StyleSheet.create({
   },
   payColBalanceDue: {
     width: "10.5%",
-    padding: 2.5,
+    paddingVertical: 1.4,
+    paddingHorizontal: 2,
     paddingRight: 4,
     textAlign: "right",
     borderRightWidth: 0.5,
@@ -290,15 +312,24 @@ const styles = StyleSheet.create({
   },
   payColReceipt: {
     width: "13%",
-    padding: 2,
+    paddingVertical: 1.4,
+    paddingHorizontal: 2,
     textAlign: "center",
     borderRightWidth: 0.5,
     borderRightColor: "#CBD5E1",
   },
   payColStatus: {
     width: "9.5%",
-    padding: 2.5,
+    paddingVertical: 1.4,
+    paddingHorizontal: 2,
     textAlign: "center",
+  },
+  payTableRow: {
+    flexDirection: "row",
+    borderBottomWidth: 0.5,
+    borderBottomColor: "#CBD5E1",
+    fontSize: 6.5,
+    lineHeight: 1.15,
   },
   payHeaderCell: {
     textAlign: "center",
@@ -437,6 +468,27 @@ function renderFormattedParagraph(text: string) {
   });
 }
 
+function renderClauseParagraph(text: string, keyPrefix: string) {
+  const lines = text.split("\n");
+  if (lines.length === 1) {
+    return (
+      <Text key={keyPrefix} style={styles.paragraph} orphans={1} widows={1}>
+        {renderFormattedParagraph(text)}
+      </Text>
+    );
+  }
+  return lines.map((line, idx) => (
+    <Text
+      key={`${keyPrefix}-${idx}`}
+      style={idx === lines.length - 1 ? styles.paragraph : styles.subLine}
+      orphans={1}
+      widows={1}
+    >
+      {renderFormattedParagraph(line)}
+    </Text>
+  ));
+}
+
 function safeParseDecimal(value: string | null | undefined): bigint {
   if (!value) return 0n;
   try {
@@ -557,7 +609,7 @@ export function SalePurchaseAgreementPdf(props: AgreementPdfProps) {
           </Text>
         </Text>
 
-        <Text style={[styles.bold, { marginTop: 4, marginBottom: 4 }]}>BETWEEN:</Text>
+        <Text style={[styles.bold, { marginTop: 4, marginBottom: 2.5 }]}>BETWEEN:</Text>
         <Text style={styles.paragraph}>
           <Text style={styles.bold}>{props.sellerName}</Text> (hereinafter referred to as
           the "Seller/ Vendor" which expression shall, where the context so admits, means
@@ -565,7 +617,7 @@ export function SalePurchaseAgreementPdf(props: AgreementPdfProps) {
           assignees) The party of the First Part
         </Text>
 
-        <Text style={[styles.bold, { marginBottom: 4 }]}>AND</Text>
+        <Text style={[styles.bold, { marginTop: 4, marginBottom: 2.5 }]}>AND</Text>
         <Text style={styles.paragraph}>
           <Text style={styles.bold}>{buyerDisplayName}</Text>{" "}
           {relationLong(props.buyer.relationPrefix)}{" "}
@@ -578,7 +630,7 @@ export function SalePurchaseAgreementPdf(props: AgreementPdfProps) {
           party of the Second Part
         </Text>
 
-        <Text style={[styles.bold, { marginTop: 6, marginBottom: 4 }]}>WHEREAS</Text>
+        <Text style={[styles.bold, { marginTop: 4, marginBottom: 2.5 }]}>WHEREAS</Text>
         <Text style={styles.paragraph}>
           (i) The Seller/Vendor being the absolute owner is developing/constructing a
           multistory commercial, residential apartment / office building/complex known as
@@ -616,11 +668,13 @@ export function SalePurchaseAgreementPdf(props: AgreementPdfProps) {
         <AgreementFooter agreementNo={props.agreementNo} unitDisplay={unitDisplay} />
       </Page>
 
-      {/* Definitions & Interpretation */}
-      <Page size={AGREEMENT_PAGE_SIZE} style={styles.page}>
+      {/* Definitions & Interpretation + All 22 Clauses */}
+      <Page size={AGREEMENT_PAGE_SIZE} style={styles.page} wrap>
         <AgreementLetterhead />
-        <Text style={styles.sectionHeading}>DEFINITIONS AND INTERPRETATION</Text>
-        <Text style={styles.paragraph}>
+        <Text style={[styles.sectionHeading, { marginTop: 0 }]} minPresenceAhead={40}>
+          DEFINITIONS AND INTERPRETATION
+        </Text>
+        <Text style={styles.paragraph} orphans={1} widows={1}>
           Unless the context otherwise requires, capitalized terms used in this Agreement
           of Sale and Purchase shall have the meanings set out below:
         </Text>
@@ -640,41 +694,35 @@ export function SalePurchaseAgreementPdf(props: AgreementPdfProps) {
                 <Text>{row.term}</Text>
               </View>
               <View style={styles.defBodyCell}>
-                <Text>{row.definition}</Text>
+                <Text style={{ textAlign: "justify" }}>{row.definition}</Text>
               </View>
             </View>
           ))}
         </View>
 
-        <AgreementFooter agreementNo={props.agreementNo} unitDisplay={unitDisplay} />
-      </Page>
-
-      {/* All 22 Clauses */}
-      <Page size={AGREEMENT_PAGE_SIZE} style={styles.page}>
-        <AgreementLetterhead />
         {AGREEMENT_CLAUSES.map((clause) => (
-          <View key={clause.number}>
-            <Text style={styles.sectionHeading}>
+          <Fragment key={clause.number}>
+            <Text style={styles.sectionHeading} minPresenceAhead={36}>
               {clause.number}. {clause.title}
             </Text>
-            {clause.paragraphs.map((p, idx) => (
-              <Text key={`${clause.number}-${idx}`} style={styles.paragraph}>
-                {renderFormattedParagraph(p)}
-              </Text>
-            ))}
-          </View>
+            {clause.paragraphs.map((p, idx) =>
+              renderClauseParagraph(p, `${clause.number}-${idx}`),
+            )}
+          </Fragment>
         ))}
 
-        <Text style={[styles.paragraph, { marginTop: 10 }]}>
-          IN WITNESSES THEREOF the Parties above mentioned have signed this agreement in
-          token of acceptance of terms thereto in presence of the witnesses.
-        </Text>
-        <SignatureBlock
-          sellerName={props.sellerName}
-          buyerName={props.buyer.fullName}
-          witness1Name={props.witness1Name}
-          witness2Name={props.witness2Name}
-        />
+        <View wrap={false}>
+          <Text style={[styles.paragraph, { marginTop: 5 }]}>
+            IN WITNESSES THEREOF the Parties above mentioned have signed this agreement in
+            token of acceptance of terms thereto in presence of the witnesses.
+          </Text>
+          <SignatureBlock
+            sellerName={props.sellerName}
+            buyerName={props.buyer.fullName}
+            witness1Name={props.witness1Name}
+            witness2Name={props.witness2Name}
+          />
+        </View>
 
         <AgreementFooter agreementNo={props.agreementNo} unitDisplay={unitDisplay} />
       </Page>
@@ -860,7 +908,7 @@ export function SalePurchaseAgreementPdf(props: AgreementPdfProps) {
           ) : null}
         </View>
 
-        <Text style={[styles.paragraph, { marginTop: 10 }]}>
+        <Text style={[styles.paragraph, { marginTop: 7 }]}>
           That I{" "}
           <Text style={styles.bold}>
             {buyerDisplayName}, {props.buyer.relationPrefix} {props.buyer.relationName}
@@ -891,10 +939,7 @@ export function SalePurchaseAgreementPdf(props: AgreementPdfProps) {
         </Text>
 
         <View style={styles.table}>
-          <View
-            style={[styles.tableRow, styles.tableHeader, { fontSize: 6.5 }]}
-            wrap={false}
-          >
+          <View style={[styles.payTableRow, styles.tableHeader]} wrap={false}>
             <View style={[styles.payColSeq, styles.payHeaderCell]}>
               <Text>Sr #</Text>
             </View>
@@ -928,7 +973,7 @@ export function SalePurchaseAgreementPdf(props: AgreementPdfProps) {
           </View>
 
           {/* Booking / Down Payment Row */}
-          <View style={[styles.tableRow, { fontSize: 6.5 }]} wrap={false}>
+          <View style={styles.payTableRow} wrap={false}>
             <View style={styles.payColSeq}>
               <Text>0</Text>
             </View>
@@ -1010,11 +1055,7 @@ export function SalePurchaseAgreementPdf(props: AgreementPdfProps) {
             const surchargeStr = hasSurcharge ? formatPkr(row.surchargePkr!) : "—";
 
             return (
-              <View
-                key={row.seq}
-                style={[styles.tableRow, { fontSize: 6.5 }]}
-                wrap={false}
-              >
+              <View key={row.seq} style={styles.payTableRow} wrap={false}>
                 <View style={styles.payColSeq}>
                   <Text>{row.seq}</Text>
                 </View>
@@ -1093,10 +1134,7 @@ export function SalePurchaseAgreementPdf(props: AgreementPdfProps) {
             );
           })}
 
-          <View
-            style={[styles.tableRow, styles.tableHeader, { fontSize: 6.5 }]}
-            wrap={false}
-          >
+          <View style={[styles.payTableRow, styles.tableHeader]} wrap={false}>
             <View style={styles.payColSeq}>
               <Text>—</Text>
             </View>
