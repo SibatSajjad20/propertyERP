@@ -45,6 +45,7 @@ import {
   DEFAULT_POSSESSION_PERCENT,
   generateSchedule,
   type BalloonType,
+  type InstallmentRoundingMode,
   type OptionalMilestoneMode,
 } from "../calculator";
 
@@ -112,6 +113,7 @@ export function BookingWizard({
     adjustTokenAmount: true,
     plan: "MONTHLY" as PaymentPlan,
     installmentCount: 36,
+    installmentRounding: "NEAREST_100" as InstallmentRoundingMode,
     startDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
     paymentMethod: "CASH" as PaymentMethod,
     chequeNo: "",
@@ -186,6 +188,7 @@ export function BookingWizard({
       tokenAdjustedPkr: paymentState.adjustTokenAmount ? reservationTokenAmount : "0",
       plan: paymentState.plan,
       installmentCount: paymentState.installmentCount,
+      installmentRounding: paymentState.installmentRounding,
       startDate: paymentState.startDate ? new Date(paymentState.startDate) : new Date(),
     });
   }, [selectedUnit, paymentState, reservationTokenAmount]);
@@ -431,6 +434,7 @@ export function BookingWizard({
         adjustTokenAmount: paymentState.adjustTokenAmount,
         plan: paymentState.plan,
         installmentCount: paymentState.installmentCount,
+        installmentRounding: paymentState.installmentRounding,
         startDate: paymentState.startDate,
         paymentMethod: paymentState.paymentMethod,
         chequeNo: paymentState.chequeNo || undefined,
@@ -687,6 +691,7 @@ export function BookingWizard({
               adjustTokenAmount={paymentState.adjustTokenAmount}
               plan={paymentState.plan}
               installmentCount={paymentState.installmentCount}
+              installmentRounding={paymentState.installmentRounding}
               startDate={paymentState.startDate}
               paymentMethod={paymentState.paymentMethod}
               chequeNo={paymentState.chequeNo}
@@ -959,6 +964,11 @@ export function BookingWizard({
                       </span>
                       <p className="text-[13px] font-semibold text-ink">
                         {paymentState.installmentCount} {paymentState.plan.toLowerCase()}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-ink-muted">
+                        {paymentState.installmentRounding === "EXACT"
+                          ? "No rounding (exact rupee)"
+                          : "Rounded to Rs 100"}
                       </p>
                     </div>
                   </div>

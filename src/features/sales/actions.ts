@@ -534,6 +534,7 @@ export async function createBooking(input: unknown) {
         tokenAdjustedPkr: formatDecimal(availableTokenPaisa),
         plan: parsed.plan,
         installmentCount: parsed.installmentCount,
+        installmentRounding: parsed.installmentRounding,
         startDate: new Date(parsed.startDate),
       });
 

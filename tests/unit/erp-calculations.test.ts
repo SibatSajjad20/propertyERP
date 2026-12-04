@@ -460,6 +460,135 @@ describe("Booking Payment Schedule — Down Payment, Possession, Annual Balloon 
     expect(schedule.isValid).toBe(false);
     expect(schedule.validationError).toBeTruthy();
   });
+
+  it("supports toggling installment rounding between NEAREST_100 (default) and EXACT whole rupee (6F-RA24 case: Rs 1,83,300 vs Rs 1,83,333)", () => {
+    const baseParams = {
+      listPricePkr: "15024000.00",
+      discountType: "AMOUNT" as const,
+      discountValue: "1824000.00",
+      downPaymentType: "PERCENT" as const,
+      downPaymentValue: "25",
+      possessionType: "PERCENT" as const,
+      possessionValue: "15",
+      postPossessionType: "PERCENT" as const,
+      postPossessionValue: "10",
+      postPossessionDueDate: "2030-02-02",
+      plan: "MONTHLY" as const,
+      installmentCount: 36,
+      startDate: new Date("2027-01-02T00:00:00Z"),
+    };
+
+    const rounded = generateSchedule({
+      ...baseParams,
+      installmentRounding: "NEAREST_100",
+    });
+    const roundedReg = rounded.installments.filter((i) => i.type === "REGULAR");
+    expect(rounded.installmentRounding).toBe("NEAREST_100");
+    expect(roundedReg).toHaveLength(36);
+    expect(roundedReg[0]?.amountPkr).toBe("183300.00");
+    expect(roundedReg[34]?.amountPkr).toBe("183300.00");
+    expect(roundedReg[35]?.amountPkr).toBe("184500.00");
+    expect(
+      rounded.installments.reduce((acc, i) => acc + parseDecimal(i.amountPkr), 0n) +
+        parseDecimal(rounded.downPaymentPkr),
+    ).toBe(parseDecimal("13200000.00"));
+
+    const exact = generateSchedule({
+      ...baseParams,
+      installmentRounding: "EXACT",
+    });
+    const exactReg = exact.installments.filter((i) => i.type === "REGULAR");
+    expect(exact.installmentRounding).toBe("EXACT");
+    expect(exactReg).toHaveLength(36);
+    expect(exactReg[0]?.amountPkr).toBe("183333.00");
+    expect(exactReg[34]?.amountPkr).toBe("183333.00");
+    expect(exactReg[35]?.amountPkr).toBe("183345.00");
+    expect(
+      exact.installments.reduce((acc, i) => acc + parseDecimal(i.amountPkr), 0n) +
+        parseDecimal(exact.downPaymentPkr),
+    ).toBe(parseDecimal("13200000.00"));
+  });
+
+  it("preserves exact paisa invariant under EXACT rounding for round-up and fractional paisa pools", () => {
+    // 10,000,000 / 36 = 277,777.777... -> rounds to 277,778 for Months 1-35, 277,770 for Month 36
+    const roundUp = generateSchedule({
+      listPricePkr: "10000000.00",
+      downPaymentPkr: "0.00",
+      possessionAmountPkr: "0.00",
+      plan: "MONTHLY",
+      installmentCount: 36,
+      installmentRounding: "EXACT",
+      startDate: new Date("2027-01-01T00:00:00Z"),
+    });
+    const roundUpReg = roundUp.installments.filter((i) => i.type === "REGULAR");
+    expect(roundUpReg[0]?.amountPkr).toBe("277778.00");
+    expect(roundUpReg[34]?.amountPkr).toBe("277778.00");
+    expect(roundUpReg[35]?.amountPkr).toBe("277770.00");
+    expect(roundUpReg.reduce((acc, i) => acc + parseDecimal(i.amountPkr), 0n)).toBe(
+      parseDecimal("10000000.00"),
+    );
+
+    // Fractional paisa balance
+    const frac = generateSchedule({
+      listPricePkr: "10000007.50",
+      downPaymentPkr: "1000000.00",
+      possessionAmountPkr: "0.00",
+      plan: "MONTHLY",
+      installmentCount: 7,
+      installmentRounding: "EXACT",
+      startDate: new Date("2027-01-01T00:00:00Z"),
+    });
+    expect(
+      frac.installments.reduce((acc, i) => acc + parseDecimal(i.amountPkr), 0n) +
+        parseDecimal(frac.downPaymentPkr),
+    ).toBe(parseDecimal("10000007.50"));
+  });
+
+  it("validates installmentRounding in createBookingSchema with default NEAREST_100", () => {
+    const validBase = {
+      unitId: "03d919df-f595-44e4-b41f-955e32204fd5",
+      client: {
+        title: "Mr" as const,
+        fullName: "Test Client",
+        relationPrefix: "S/O" as const,
+        relationName: "Test Father",
+        cnic: "35201-1234567-1",
+        phone: "03001234567",
+        homeAddress: "123 Main Street, Lahore",
+        postalAddress: "123 Main Street, Lahore",
+      },
+      nextOfKin: {
+        name: "Test Kin",
+        relationPrefix: "S/O" as const,
+        relationName: "Test Client",
+        relation: "Son",
+        cnic: "35201-7654321-1",
+        phone: "03007654321",
+      },
+      downPaymentType: "PERCENT" as const,
+      downPaymentValue: "25",
+      possessionType: "PERCENT" as const,
+      possessionValue: "15",
+      plan: "MONTHLY" as const,
+      installmentCount: 36,
+      startDate: "2027-01-02",
+    };
+
+    const parsedDefault = createBookingSchema.parse(validBase);
+    expect(parsedDefault.installmentRounding).toBe("NEAREST_100");
+
+    const parsedExact = createBookingSchema.parse({
+      ...validBase,
+      installmentRounding: "EXACT",
+    });
+    expect(parsedExact.installmentRounding).toBe("EXACT");
+
+    const parsedInvalid = createBookingSchema.safeParse({
+      ...validBase,
+      installmentRounding: "INVALID",
+    });
+    expect(parsedInvalid.success).toBe(false);
+  });
 });
 
 describe("Surcharge Policy (30-day grace, 0.05%/day beyond day 30, Waive/Remove)", () => {

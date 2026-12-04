@@ -37,6 +37,7 @@ import {
   generateSchedule,
   MAX_SALES_DISCOUNT_PERCENT,
   type BalloonType,
+  type InstallmentRoundingMode,
   type OptionalMilestoneMode,
   type PaymentSchedule,
 } from "../calculator";
@@ -58,6 +59,7 @@ export interface PaymentPlanStateFields {
   adjustTokenAmount: boolean;
   plan: PaymentPlan;
   installmentCount: number;
+  installmentRounding: InstallmentRoundingMode;
   startDate: string;
   paymentMethod: PaymentMethod;
   chequeNo: string;
@@ -86,6 +88,7 @@ interface PaymentPlanPanelProps {
   adjustTokenAmount?: boolean;
   plan: PaymentPlan;
   installmentCount: number;
+  installmentRounding?: InstallmentRoundingMode;
   startDate: string;
   paymentMethod: PaymentMethod;
   chequeNo?: string;
@@ -121,6 +124,7 @@ export function PaymentPlanPanel({
   adjustTokenAmount = true,
   plan,
   installmentCount,
+  installmentRounding = "NEAREST_100",
   startDate,
   paymentMethod,
   chequeNo = "",
@@ -160,6 +164,7 @@ export function PaymentPlanPanel({
         hasReservationToken && adjustTokenAmount ? reservationTokenAmount : "0",
       plan,
       installmentCount: installmentCount || 1,
+      installmentRounding,
       startDate: startDate ? new Date(startDate) : new Date(),
     });
   }, [
@@ -181,6 +186,7 @@ export function PaymentPlanPanel({
     reservationTokenAmount,
     plan,
     installmentCount,
+    installmentRounding,
     startDate,
   ]);
 
@@ -229,6 +235,7 @@ export function PaymentPlanPanel({
             hasReservationToken && adjustTokenAmount ? reservationTokenAmount : "0",
           plan: p.id,
           installmentCount: plan === p.id ? installmentCount : p.defaultCount,
+          installmentRounding,
           startDate: startDate ? new Date(startDate) : new Date(),
         });
         const reg = preview.installments.find((i) => i.type === "REGULAR");
@@ -242,6 +249,98 @@ export function PaymentPlanPanel({
           ...p,
           count: p.defaultCount,
           amountStr: "—",
+        };
+      }
+    });
+  }, [
+    listPricePkr,
+    discountType,
+    discountValue,
+    downPaymentType,
+    downPaymentValue,
+    possessionType,
+    possessionValue,
+    optionalMilestoneMode,
+    balloonType,
+    balloonValue,
+    postPossessionType,
+    postPossessionValue,
+    postPossessionDueDate,
+    hasReservationToken,
+    adjustTokenAmount,
+    reservationTokenAmount,
+    plan,
+    installmentCount,
+    installmentRounding,
+    startDate,
+  ]);
+
+  const roundingOptions = React.useMemo(() => {
+    const intervalLabel =
+      plan === "QUARTERLY" ? "quarter" : plan === "SEMI_ANNUAL" ? "6 mo" : "month";
+    const modes: Array<{
+      id: InstallmentRoundingMode;
+      label: string;
+      desc: string;
+    }> = [
+      {
+        id: "NEAREST_100",
+        label: "Round to Nearest Rs 100",
+        desc: "Clean Rs 100 multiples, remainder on last installment",
+      },
+      {
+        id: "EXACT",
+        label: "No Rounding (Exact Rupee)",
+        desc: "Exact whole-rupee split, remainder on last installment",
+      },
+    ];
+
+    return modes.map((mode) => {
+      try {
+        const preview = generateSchedule({
+          listPricePkr,
+          discountType: discountType || null,
+          discountValue: discountValue || null,
+          downPaymentType,
+          downPaymentValue: downPaymentValue || "0",
+          possessionType,
+          possessionValue: possessionValue || "0",
+          balloonType: optionalMilestoneMode === "BALLOON" ? balloonType : null,
+          balloonValue: optionalMilestoneMode === "BALLOON" ? balloonValue || "0" : "0",
+          postPossessionType:
+            optionalMilestoneMode === "POST_POSSESSION" ? postPossessionType : null,
+          postPossessionValue:
+            optionalMilestoneMode === "POST_POSSESSION"
+              ? postPossessionValue || "0"
+              : "0",
+          postPossessionDueDate:
+            optionalMilestoneMode === "POST_POSSESSION"
+              ? postPossessionDueDate || null
+              : null,
+          tokenAdjustedPkr:
+            hasReservationToken && adjustTokenAmount ? reservationTokenAmount : "0",
+          plan,
+          installmentCount: installmentCount || 1,
+          installmentRounding: mode.id,
+          startDate: startDate ? new Date(startDate) : new Date(),
+        });
+        const regulars = preview.installments.filter((i) => i.type === "REGULAR");
+        const first = regulars[0];
+        const last = regulars[regulars.length - 1];
+        const hasDistinctLast =
+          Boolean(first && last) && first!.amountPkr !== last!.amountPkr;
+        return {
+          ...mode,
+          previewText: first
+            ? `${formatPkr(first.amountPkr)} / ${intervalLabel}${
+                hasDistinctLast ? ` · Final ${formatPkr(last!.amountPkr)}` : ""
+              }`
+            : null,
+        };
+      } catch {
+        return {
+          ...mode,
+          previewText: null,
         };
       }
     });
@@ -969,6 +1068,57 @@ export function PaymentPlanPanel({
                 onChange={(val) => onChange({ startDate: val })}
                 triggerClassName="h-10"
               />
+            </div>
+          </div>
+
+          {/* Installment Rounding Option */}
+          <div className="border-t border-line/60 pt-3">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <Label className="text-[12px] font-medium text-ink">
+                Installment Rounding
+              </Label>
+              <span className="text-[11px] text-ink-muted">
+                Choose whether regular installments round to Rs 100 or use exact rupees
+              </span>
+            </div>
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              {roundingOptions.map((opt) => {
+                const isSelected = installmentRounding === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() => onChange({ installmentRounding: opt.id })}
+                    className={cn(
+                      "flex flex-col items-start gap-1 rounded-[8px] border px-3.5 py-2.5 text-left transition-all",
+                      isSelected
+                        ? "border-primary bg-primary-soft/30 shadow-[0_0_0_1px_var(--color-primary)]"
+                        : "border-line bg-subtle/30 hover:border-line-strong hover:bg-subtle/60",
+                    )}
+                  >
+                    <div className="flex w-full items-center justify-between gap-2">
+                      <span className="text-[12.5px] font-semibold text-ink">
+                        {opt.label}
+                      </span>
+                      <span
+                        className={cn(
+                          "size-3.5 shrink-0 rounded-full border transition-colors",
+                          isSelected
+                            ? "border-[4px] border-primary bg-surface"
+                            : "border-line-strong bg-surface",
+                        )}
+                      />
+                    </div>
+                    {opt.previewText && (
+                      <span className="text-[12px] font-semibold text-primary tabular-nums">
+                        {opt.previewText}
+                      </span>
+                    )}
+                    <span className="text-[11px] text-ink-muted">{opt.desc}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
         </div>

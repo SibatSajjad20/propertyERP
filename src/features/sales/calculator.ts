@@ -13,7 +13,11 @@ export type BalloonType = (typeof balloonTypes)[number];
 export const optionalMilestoneModes = ["NONE", "BALLOON", "POST_POSSESSION"] as const;
 export type OptionalMilestoneMode = (typeof optionalMilestoneModes)[number];
 
+export const installmentRoundingModes = ["NEAREST_100", "EXACT"] as const;
+export type InstallmentRoundingMode = (typeof installmentRoundingModes)[number];
+
 const HUNDRED_RUPEES_PAISA = 10_000n; // Rs 100 in paisa
+const ONE_RUPEE_PAISA = 100n; // Rs 1 in paisa
 
 export interface CalculatedDiscount {
   discountAmountPkr: string;
@@ -125,6 +129,7 @@ export interface PaymentSchedule {
   balloonTotalAmountPkr: string;
   totalInstallmentsPkr: string;
   installmentCount: number;
+  installmentRounding: InstallmentRoundingMode;
   paidPercent: number;
   remainingBalancePkr: string;
   isValid: boolean;
@@ -159,7 +164,7 @@ export function planIntervalMonths(plan: PaymentPlan): number {
  * - Optional 3rd milestone (mutually exclusive in UI):
  *   - Annual Balloon Payments (% of net price [default], % of remaining balance after down payment & possession, or fixed PKR total — divided across full 12-month years)
  *   - Post-Possession Payment (% of net price or fixed PKR, scheduled as a single milestone on a custom due date after possession)
- * - Regular Installments (rounded to nearest Rs 100 with exact paisa remainder on last regular installment)
+ * - Regular Installments (rounded to nearest Rs 100 by default, or exact whole rupee when `installmentRounding: "EXACT"`, with exact paisa remainder on last regular installment)
  *
  * Guarantees exact paisa invariant:
  *   downPayment + sum(REGULAR) + sum(BALLOON) + POSSESSION + POST_POSSESSION === netPrice
@@ -182,6 +187,7 @@ export function generateSchedule(params: {
   tokenAdjustedPkr?: string | null;
   plan: PaymentPlan;
   installmentCount: number;
+  installmentRounding?: InstallmentRoundingMode;
   startDate: Date;
 }): PaymentSchedule {
   const { netPricePkr, discountAmountPkr } = calculateDiscount(
@@ -324,14 +330,19 @@ export function generateSchedule(params: {
     sortOrder: number;
   }> = [];
 
+  const installmentRounding: InstallmentRoundingMode =
+    params.installmentRounding === "EXACT" ? "EXACT" : "NEAREST_100";
+  const roundingStepPaisa =
+    installmentRounding === "EXACT" ? ONE_RUPEE_PAISA : HUNDRED_RUPEES_PAISA;
+  const roundingHalfStepPaisa = roundingStepPaisa / 2n;
+
   if (regularBalancePaisa > 0n) {
     const rawInst = regularBalancePaisa / BigInt(count);
-    let roundedInst = ((rawInst + 5000n) / HUNDRED_RUPEES_PAISA) * HUNDRED_RUPEES_PAISA;
+    let roundedInst =
+      ((rawInst + roundingHalfStepPaisa) / roundingStepPaisa) * roundingStepPaisa;
     if (roundedInst === 0n && regularBalancePaisa > 0n) {
       roundedInst =
-        regularBalancePaisa < HUNDRED_RUPEES_PAISA
-          ? regularBalancePaisa
-          : HUNDRED_RUPEES_PAISA;
+        regularBalancePaisa < roundingStepPaisa ? regularBalancePaisa : roundingStepPaisa;
     }
 
     let allocatedTotal = 0n;
@@ -462,6 +473,7 @@ export function generateSchedule(params: {
       regularBalancePaisa > 0n ? regularBalancePaisa : 0n,
     ),
     installmentCount: count,
+    installmentRounding,
     paidPercent,
     remainingBalancePkr: formatDecimal(
       remainingBalancePaisa > 0n ? remainingBalancePaisa : 0n,
