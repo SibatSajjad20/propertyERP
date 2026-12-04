@@ -119,14 +119,14 @@ export const AGREEMENT_DEFINITIONS: readonly AgreementDefinitionRow[] = [
       "means such rules, as amended from time to time, as may be framed by the Seller/Vendor being the Developer and/or the Property Manager setting out the Buyer's rights and obligations in relation to the use, occupancy, layout, maintenance, design and display of the Purchased Unit.",
   },
   {
-    term: "Service Charges",
-    definition:
-      "means the amount payable by the Buyer/Vendee to the Property Manager on monthly basis in advance as the proportionate contribution towards the management, administration, maintenance and control of the Common Areas, Common Facilities and Parking Area, which amount shall be determined and prescribed from time to time by the Property Manager provided that Service Charges shall always be reasonable, based on market standards and as per fair market rates.",
-  },
-  {
     term: "Taxes",
     definition:
       "means any federal, provincial or local taxes or levies payable on any component used for the construction of the Purchased Unit or, where the context permits, applicable on the sale or lease thereof, as may be prescribed or levied from time to time by any Government Authority.",
+  },
+  {
+    term: "Service Charges",
+    definition:
+      "means the amount payable by the Buyer/Vendee to the Property Manager on monthly basis in advance as the proportionate contribution towards the management, administration, maintenance and control of the Common Areas, Common Facilities and Parking Area, which amount shall be determined and prescribed from time to time by the Property Manager provided that Service Charges shall always be reasonable, based on market standards and as per fair market rates.",
   },
 ];
 

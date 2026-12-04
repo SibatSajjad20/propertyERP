@@ -149,6 +149,24 @@ const styles = StyleSheet.create({
     borderWidth: 0.5,
     borderColor: "#CBD5E1",
   },
+  defTable: {
+    marginTop: 4,
+    marginBottom: 5,
+  },
+  defTableRow: {
+    flexDirection: "row",
+    borderWidth: 0.5,
+    borderColor: "#CBD5E1",
+    marginTop: -0.5,
+  },
+  defTableHeaderRow: {
+    flexDirection: "row",
+    backgroundColor: "#F1F5F9",
+    fontFamily: "Helvetica-Bold",
+    borderWidth: 0.5,
+    borderBottomWidth: 1,
+    borderColor: "#CBD5E1",
+  },
   tableRow: {
     flexDirection: "row",
     borderBottomWidth: 0.5,
@@ -162,7 +180,7 @@ const styles = StyleSheet.create({
   },
   defTermCell: {
     width: "26%",
-    paddingVertical: 3,
+    paddingVertical: 2.6,
     paddingHorizontal: 5,
     borderRightWidth: 0.5,
     borderRightColor: "#CBD5E1",
@@ -172,7 +190,7 @@ const styles = StyleSheet.create({
   },
   defBodyCell: {
     width: "74%",
-    paddingVertical: 3,
+    paddingVertical: 2.6,
     paddingHorizontal: 5,
     fontSize: 8.3,
     lineHeight: 1.22,
@@ -679,8 +697,8 @@ export function SalePurchaseAgreementPdf(props: AgreementPdfProps) {
           of Sale and Purchase shall have the meanings set out below:
         </Text>
 
-        <View style={styles.table}>
-          <View style={[styles.tableRow, styles.tableHeader]} wrap={false}>
+        <View style={styles.defTable}>
+          <View style={styles.defTableHeaderRow} wrap={false}>
             <View style={styles.defTermCell}>
               <Text>Term</Text>
             </View>
@@ -689,7 +707,7 @@ export function SalePurchaseAgreementPdf(props: AgreementPdfProps) {
             </View>
           </View>
           {AGREEMENT_DEFINITIONS.map((row) => (
-            <View key={row.term} style={styles.tableRow} wrap={false}>
+            <View key={row.term} style={styles.defTableRow} wrap={false}>
               <View style={styles.defTermCell}>
                 <Text>{row.term}</Text>
               </View>
