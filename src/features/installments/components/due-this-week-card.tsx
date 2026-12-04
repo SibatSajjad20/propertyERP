@@ -9,7 +9,7 @@ import type { DueThisWeekSummary } from "../queries";
 
 export interface DueThisWeekCardProps {
   summary: DueThisWeekSummary;
-  onSelectBooking?: (bookingId: string) => void;
+  onSelectBooking?: (bookingId: string, clientId: string) => void;
 }
 
 export function DueThisWeekCard({ summary, onSelectBooking }: DueThisWeekCardProps) {
@@ -112,7 +112,7 @@ export function DueThisWeekCard({ summary, onSelectBooking }: DueThisWeekCardPro
                     <Button
                       variant="secondary"
                       size="sm"
-                      onClick={() => onSelectBooking?.(row.bookingId)}
+                      onClick={() => onSelectBooking?.(row.bookingId, row.clientId)}
                       className="h-7 gap-1 px-2 text-[11px]"
                     >
                       <span>Manage</span>

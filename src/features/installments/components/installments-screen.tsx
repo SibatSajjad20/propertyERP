@@ -41,6 +41,7 @@ import { RescheduleDialog } from "./reschedule-dialog";
 export interface InstallmentsScreenProps {
   initialSummary: DueThisWeekSummary;
   initialProfile: ClientProfileWithBookings | null;
+  initialBookingId?: string;
   initialQuery?: string;
   userRole: UserRole;
 }
@@ -56,6 +57,7 @@ function autoFormatCnic(val: string): string {
 export function InstallmentsScreen({
   initialSummary,
   initialProfile,
+  initialBookingId,
   initialQuery = "",
   userRole,
 }: InstallmentsScreenProps) {
@@ -67,7 +69,7 @@ export function InstallmentsScreen({
     initialProfile?.client.id || null,
   );
   const [selectedBookingId, setSelectedBookingId] = React.useState<string | null>(
-    initialProfile?.bookings[0]?.id || null,
+    initialBookingId || initialProfile?.bookings[0]?.id || null,
   );
 
   // Modal states
@@ -103,7 +105,11 @@ export function InstallmentsScreen({
   });
 
   // Fetch client details when selected
-  const { data: clientProfile, refetch: refetchProfile } = useQuery({
+  const {
+    data: clientProfile,
+    isLoading: isProfileLoading,
+    refetch: refetchProfile,
+  } = useQuery({
     queryKey: ["client-profile-bookings", selectedClientId],
     queryFn: () => (selectedClientId ? getClientProfileAction(selectedClientId) : null),
     enabled: !!selectedClientId,
@@ -176,14 +182,27 @@ export function InstallmentsScreen({
   }
 
   function handleSelectClient(id: string) {
+    setSearchVal("");
+    setDebouncedQ("");
     setSelectedClientId(id);
     setSelectedBookingId(null);
     router.push(`/installments?clientId=${id}` as never);
   }
 
-  function handleQuickDueBookingSelect(bookingId: string) {
-    setSearchVal(bookingId);
-    setDebouncedQ(bookingId);
+  function handleQuickDueBookingSelect(bookingId: string, clientId: string) {
+    setSearchVal("");
+    setDebouncedQ("");
+    setSelectedClientId(clientId);
+    setSelectedBookingId(bookingId);
+    router.push(`/installments?clientId=${clientId}&bookingId=${bookingId}` as never);
+  }
+
+  function handleClearSelection() {
+    setSelectedClientId(null);
+    setSelectedBookingId(null);
+    setSearchVal("");
+    setDebouncedQ("");
+    router.replace("/installments" as never);
   }
 
   function handlePaymentRecorded(receipt: PrintableReceiptData) {
@@ -226,10 +245,7 @@ export function InstallmentsScreen({
                 <span className="tabular-nums">({clientProfile.client.cnic})</span>
                 <button
                   type="button"
-                  onClick={() => {
-                    setSelectedClientId(null);
-                    setSearchVal("");
-                  }}
+                  onClick={handleClearSelection}
                   className="rounded-full p-0.5 hover:bg-primary/20"
                 >
                   <X weight="bold" className="size-3" />
@@ -342,6 +358,13 @@ export function InstallmentsScreen({
         </div>
       )}
 
+      {/* Loading state when switching to a client profile */}
+      {selectedClientId && !clientProfile && isProfileLoading && (
+        <Panel className="p-8 text-center text-[13px] text-ink-muted">
+          Loading client installment schedule…
+        </Panel>
+      )}
+
       {/* When Client IS selected: full-width layout */}
       {selectedClientId && clientProfile && (
         <div className="space-y-6">
@@ -382,10 +405,7 @@ export function InstallmentsScreen({
                 <Button
                   variant="ghost"
                   size="sm"
-                  onClick={() => {
-                    setSelectedClientId(null);
-                    setSearchVal("");
-                  }}
+                  onClick={handleClearSelection}
                   className="gap-1.5 text-[12px] text-ink-muted hover:text-ink"
                 >
                   <ArrowLeft weight="bold" className="size-3.5" />

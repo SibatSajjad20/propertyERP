@@ -22,6 +22,7 @@ export default async function InstallmentsPage({
 
   const raw = await searchParams;
   const clientId = typeof raw.clientId === "string" ? raw.clientId : undefined;
+  const bookingId = typeof raw.bookingId === "string" ? raw.bookingId : undefined;
   const q = typeof raw.q === "string" ? raw.q : undefined;
 
   const [initialSummary, initialProfile] = await Promise.all([
@@ -33,6 +34,7 @@ export default async function InstallmentsPage({
     <InstallmentsScreen
       initialSummary={initialSummary}
       initialProfile={initialProfile}
+      initialBookingId={bookingId}
       initialQuery={q}
       userRole={session.user.role}
     />

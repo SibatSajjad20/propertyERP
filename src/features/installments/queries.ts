@@ -12,6 +12,7 @@ export interface DueThisWeekRow {
   installmentId: string;
   bookingId: string;
   bookingNo: string;
+  clientId: string;
   seq: number;
   dueDate: Date;
   amount: string;
@@ -53,6 +54,7 @@ export async function getDueThisWeekInstallments(): Promise<DueThisWeekSummary> 
         installmentId: installments.id,
         bookingId: bookings.id,
         bookingNo: bookings.bookingNo,
+        clientId: clients.id,
         seq: installments.seq,
         dueDate: installments.dueDate,
         amount: installments.amount,
