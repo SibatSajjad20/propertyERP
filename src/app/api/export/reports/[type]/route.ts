@@ -19,7 +19,8 @@ import {
 } from "@/features/reports/queries";
 import { reportFiltersSchema, type ReportFilters } from "@/features/reports/schema";
 import { requireSession } from "@/lib/auth";
-import { errorMessage } from "@/lib/errors";
+import { errorMessage, errorStatus } from "@/lib/errors";
+import { sanitizeDownloadFilename } from "@/lib/http-filename";
 import { assertCan } from "@/lib/permissions";
 
 export async function GET(
@@ -91,24 +92,27 @@ export async function GET(
           return NextResponse.json({ error: "Client not found" }, { status: 404 });
         }
         buffer = await generateClientLedgerExcel(data, filterDesc);
-        filename = `sardars-mall-ledger-${data.client.cnic}-${stamp}.xlsx`;
+        filename = sanitizeDownloadFilename(
+          `sardars-mall-ledger-${data.client.cnic}-${stamp}.xlsx`,
+        );
         break;
       }
       default:
-        return NextResponse.json(
-          { error: `Unknown report type: ${type}` },
-          { status: 404 },
-        );
+        return NextResponse.json({ error: "Unknown report type" }, { status: 404 });
     }
 
+    const safeFilename = sanitizeDownloadFilename(filename);
     return new NextResponse(new Uint8Array(buffer), {
       headers: {
         "Content-Type":
           "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        "Content-Disposition": `attachment; filename="${filename}"`,
+        "Content-Disposition": `attachment; filename="${safeFilename}"`,
       },
     });
   } catch (error) {
-    return NextResponse.json({ error: errorMessage(error) }, { status: 400 });
+    return NextResponse.json(
+      { error: errorMessage(error) },
+      { status: errorStatus(error) },
+    );
   }
 }

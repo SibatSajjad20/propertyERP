@@ -463,4 +463,61 @@ describe("changeUnitStatus", () => {
     expect(store.history).toHaveLength(1);
     expect(store.audit).toHaveLength(1);
   });
+
+  it("rejects caller-supplied soldPricePkr on public changeUnitStatus (prevents discount bypass)", async () => {
+    mockSession("SALES");
+    const store: Store = {
+      unit: currentUnit(),
+      history: [],
+      audit: [],
+      failAudit: false,
+    };
+    installStore(store);
+
+    await expect(
+      changeUnitStatus({
+        ...sellInput,
+        soldPricePkr: "1.00",
+      }),
+    ).rejects.toBeInstanceOf(ForbiddenError);
+    expect(store.unit.status).toBe("AVAILABLE");
+    expect(store.history).toHaveLength(0);
+    expect(store.audit).toHaveLength(0);
+  });
+
+  it("rejects direct RESERVED and BOOKED transitions via public changeUnitStatus", async () => {
+    mockSession("SALES");
+    const store: Store = {
+      unit: currentUnit(),
+      history: [],
+      audit: [],
+      failAudit: false,
+    };
+    installStore(store);
+
+    await expect(
+      changeUnitStatus({
+        unitId: UNIT_ID,
+        expectedVersion: 1,
+        toStatus: "RESERVED",
+      }),
+    ).rejects.toBeInstanceOf(ValidationError);
+
+    await expect(
+      changeUnitStatus({
+        unitId: UNIT_ID,
+        expectedVersion: 1,
+        toStatus: "BOOKED",
+        bookingRef: "BK-FAKE",
+      }),
+    ).rejects.toBeInstanceOf(ValidationError);
+
+    expect(store.unit.status).toBe("AVAILABLE");
+    expect(store.history).toHaveLength(0);
+  });
+
+  it("does not export changeUnitStatusInTx from the public server actions module", async () => {
+    const unitActionsModule = await import("@/features/units/actions");
+    expect("changeUnitStatusInTx" in unitActionsModule).toBe(false);
+  });
 });

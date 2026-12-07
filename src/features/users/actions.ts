@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq, ne, sql } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { hashPassword } from "better-auth/crypto";
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
@@ -21,14 +21,17 @@ function asAuditJson(row: object): Record<string, unknown> {
   return JSON.parse(JSON.stringify(row)) as Record<string, unknown>;
 }
 
+type UsersTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
 async function writeAudit(
+  tx: UsersTx,
   actorId: string,
   entityId: string,
   action: "CREATE" | "UPDATE",
   before: object | null,
   after: object | null,
 ) {
-  await db.insert(auditLog).values({
+  await tx.insert(auditLog).values({
     actorId,
     entity: "user",
     entityId,
@@ -38,16 +41,13 @@ async function writeAudit(
   });
 }
 
-async function countActiveAdmins(excludingId?: string) {
-  const [row] = await db
-    .select({ count: sql<number>`count(*)::int` })
+async function lockActiveAdmins(tx: UsersTx) {
+  return tx
+    .select({ id: user.id })
     .from(user)
-    .where(
-      excludingId
-        ? and(eq(user.role, "ADMIN"), eq(user.disabled, false), ne(user.id, excludingId))
-        : and(eq(user.role, "ADMIN"), eq(user.disabled, false)),
-    );
-  return Number(row?.count ?? 0);
+    .where(and(eq(user.role, "ADMIN"), eq(user.disabled, false)))
+    .orderBy(asc(user.id))
+    .for("update");
 }
 
 function publicUser(row: typeof user.$inferSelect) {
@@ -67,42 +67,47 @@ export async function createUser(input: unknown) {
   assertCan(session.user.role, "users.manage");
 
   const email = parsed.email.toLowerCase();
-  const [existing] = await db
-    .select({ id: user.id })
-    .from(user)
-    .where(eq(user.email, email))
-    .limit(1);
-  if (existing) {
-    throw new ValidationError("A user with that email already exists.");
-  }
-
   const userId = randomUUID();
   const passwordHash = await hashPassword(parsed.temporaryPassword);
-  const [created] = await db
-    .insert(user)
-    .values({
-      id: userId,
-      name: parsed.name,
-      email,
-      emailVerified: true,
-      role: parsed.role,
-      mustChangePassword: true,
-    })
-    .returning();
-  if (!created) {
-    throw new ValidationError("Could not create user.");
-  }
-  await db.insert(account).values({
-    id: randomUUID(),
-    accountId: userId,
-    providerId: "credential",
-    userId,
-    password: passwordHash,
+
+  const created = await db.transaction(async (tx) => {
+    const [existing] = await tx
+      .select({ id: user.id })
+      .from(user)
+      .where(eq(user.email, email))
+      .limit(1);
+    if (existing) {
+      throw new ValidationError("A user with that email already exists.");
+    }
+
+    const [inserted] = await tx
+      .insert(user)
+      .values({
+        id: userId,
+        name: parsed.name,
+        email,
+        emailVerified: true,
+        role: parsed.role,
+        mustChangePassword: true,
+      })
+      .returning();
+    if (!inserted) {
+      throw new ValidationError("Could not create user.");
+    }
+    await tx.insert(account).values({
+      id: randomUUID(),
+      accountId: userId,
+      providerId: "credential",
+      userId,
+      password: passwordHash,
+    });
+    await writeAudit(tx, session.user.id, inserted.id, "CREATE", null, {
+      ...publicUser(inserted),
+      change: "created",
+    });
+    return inserted;
   });
-  await writeAudit(session.user.id, created.id, "CREATE", null, {
-    ...publicUser(created),
-    change: "created",
-  });
+
   revalidatePath("/settings/users");
   revalidatePath("/users");
   revalidatePath("/audit");
@@ -116,28 +121,38 @@ export async function updateUserRole(input: unknown) {
   if (parsed.id === session.user.id) {
     throw new ValidationError("You cannot change your own role.");
   }
-  const [current] = await db.select().from(user).where(eq(user.id, parsed.id)).limit(1);
-  if (!current) {
-    throw new ValidationError("User not found.");
-  }
-  if (current.role === "ADMIN" && parsed.role !== "ADMIN" && !current.disabled) {
-    const remaining = await countActiveAdmins(current.id);
-    if (remaining < 1) {
-      throw new ValidationError("Keep at least one active administrator.");
+
+  const updated = await db.transaction(async (tx) => {
+    const activeAdmins = await lockActiveAdmins(tx);
+    const [current] = await tx
+      .select()
+      .from(user)
+      .where(eq(user.id, parsed.id))
+      .for("update");
+    if (!current) {
+      throw new ValidationError("User not found.");
     }
-  }
-  const [updated] = await db
-    .update(user)
-    .set({ role: parsed.role, updatedAt: new Date() })
-    .where(eq(user.id, parsed.id))
-    .returning();
-  if (!updated) {
-    throw new ValidationError("Could not update role.");
-  }
-  await writeAudit(session.user.id, updated.id, "UPDATE", publicUser(current), {
-    ...publicUser(updated),
-    change: "role",
+    if (current.role === "ADMIN" && parsed.role !== "ADMIN" && !current.disabled) {
+      const remaining = activeAdmins.filter((a) => a.id !== current.id).length;
+      if (remaining < 1) {
+        throw new ValidationError("Keep at least one active administrator.");
+      }
+    }
+    const [row] = await tx
+      .update(user)
+      .set({ role: parsed.role, updatedAt: new Date() })
+      .where(eq(user.id, parsed.id))
+      .returning();
+    if (!row) {
+      throw new ValidationError("Could not update role.");
+    }
+    await writeAudit(tx, session.user.id, row.id, "UPDATE", publicUser(current), {
+      ...publicUser(row),
+      change: "role",
+    });
+    return row;
   });
+
   clearUserFlagsCache(parsed.id);
   revalidatePath("/settings/users");
   revalidatePath("/audit");
@@ -151,31 +166,41 @@ export async function setUserDisabled(input: unknown) {
   if (parsed.id === session.user.id) {
     throw new ValidationError("You cannot disable your own account.");
   }
-  const [current] = await db.select().from(user).where(eq(user.id, parsed.id)).limit(1);
-  if (!current) {
-    throw new ValidationError("User not found.");
-  }
-  if (parsed.disabled && current.role === "ADMIN" && !current.disabled) {
-    const remaining = await countActiveAdmins(current.id);
-    if (remaining < 1) {
-      throw new ValidationError("Keep at least one active administrator.");
+
+  const updated = await db.transaction(async (tx) => {
+    const activeAdmins = await lockActiveAdmins(tx);
+    const [current] = await tx
+      .select()
+      .from(user)
+      .where(eq(user.id, parsed.id))
+      .for("update");
+    if (!current) {
+      throw new ValidationError("User not found.");
     }
-  }
-  const [updated] = await db
-    .update(user)
-    .set({ disabled: parsed.disabled, updatedAt: new Date() })
-    .where(eq(user.id, parsed.id))
-    .returning();
-  if (!updated) {
-    throw new ValidationError("Could not update user.");
-  }
-  if (parsed.disabled) {
-    await db.delete(sessionTable).where(eq(sessionTable.userId, parsed.id));
-  }
-  await writeAudit(session.user.id, updated.id, "UPDATE", publicUser(current), {
-    ...publicUser(updated),
-    change: parsed.disabled ? "disabled" : "enabled",
+    if (parsed.disabled && current.role === "ADMIN" && !current.disabled) {
+      const remaining = activeAdmins.filter((a) => a.id !== current.id).length;
+      if (remaining < 1) {
+        throw new ValidationError("Keep at least one active administrator.");
+      }
+    }
+    const [row] = await tx
+      .update(user)
+      .set({ disabled: parsed.disabled, updatedAt: new Date() })
+      .where(eq(user.id, parsed.id))
+      .returning();
+    if (!row) {
+      throw new ValidationError("Could not update user.");
+    }
+    if (parsed.disabled) {
+      await tx.delete(sessionTable).where(eq(sessionTable.userId, parsed.id));
+    }
+    await writeAudit(tx, session.user.id, row.id, "UPDATE", publicUser(current), {
+      ...publicUser(row),
+      change: parsed.disabled ? "disabled" : "enabled",
+    });
+    return row;
   });
+
   clearUserFlagsCache(parsed.id);
   revalidatePath("/settings/users");
   revalidatePath("/audit");
@@ -186,46 +211,55 @@ export async function resetUserPassword(input: unknown) {
   const parsed = resetUserPasswordSchema.parse(input);
   const session = await requireSession();
   assertCan(session.user.role, "users.manage");
-  const [current] = await db.select().from(user).where(eq(user.id, parsed.id)).limit(1);
-  if (!current) {
-    throw new ValidationError("User not found.");
-  }
   const passwordHash = await hashPassword(parsed.temporaryPassword);
-  const [accountRow] = await db
-    .select({ id: account.id })
-    .from(account)
-    .where(eq(account.userId, parsed.id))
-    .limit(1);
-  if (accountRow) {
-    await db
-      .update(account)
-      .set({ password: passwordHash, updatedAt: new Date() })
-      .where(eq(account.id, accountRow.id));
-  } else {
-    await db.insert(account).values({
-      id: randomUUID(),
-      accountId: parsed.id,
-      providerId: "credential",
-      userId: parsed.id,
-      password: passwordHash,
-    });
-  }
-  const [updated] = await db
-    .update(user)
-    .set({ mustChangePassword: true, updatedAt: new Date() })
-    .where(eq(user.id, parsed.id))
-    .returning();
-  await db.delete(sessionTable).where(eq(sessionTable.userId, parsed.id));
-  if (updated) {
-    await writeAudit(session.user.id, updated.id, "UPDATE", publicUser(current), {
-      ...publicUser(updated),
-      change: "password_reset",
-    });
-  }
+
+  const result = await db.transaction(async (tx) => {
+    const [current] = await tx
+      .select()
+      .from(user)
+      .where(eq(user.id, parsed.id))
+      .for("update");
+    if (!current) {
+      throw new ValidationError("User not found.");
+    }
+    const [accountRow] = await tx
+      .select({ id: account.id })
+      .from(account)
+      .where(eq(account.userId, parsed.id))
+      .limit(1);
+    if (accountRow) {
+      await tx
+        .update(account)
+        .set({ password: passwordHash, updatedAt: new Date() })
+        .where(eq(account.id, accountRow.id));
+    } else {
+      await tx.insert(account).values({
+        id: randomUUID(),
+        accountId: parsed.id,
+        providerId: "credential",
+        userId: parsed.id,
+        password: passwordHash,
+      });
+    }
+    const [updated] = await tx
+      .update(user)
+      .set({ mustChangePassword: true, updatedAt: new Date() })
+      .where(eq(user.id, parsed.id))
+      .returning();
+    await tx.delete(sessionTable).where(eq(sessionTable.userId, parsed.id));
+    if (updated) {
+      await writeAudit(tx, session.user.id, updated.id, "UPDATE", publicUser(current), {
+        ...publicUser(updated),
+        change: "password_reset",
+      });
+    }
+    return updated ?? current;
+  });
+
   clearUserFlagsCache(parsed.id);
   revalidatePath("/settings/users");
   revalidatePath("/audit");
-  return updated ? publicUser(updated) : publicUser(current);
+  return publicUser(result);
 }
 
 export async function inviteUser(input: unknown) {

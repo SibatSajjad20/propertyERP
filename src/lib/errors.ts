@@ -34,8 +34,6 @@ export function isTransientDbError(err: unknown): boolean {
   return false;
 }
 
-const LEAKY_PATTERN =
-  /password|secret|DATABASE_URL|ECONN|postgres:\/\/|failed query|drizzlequeryerror|syntax error/i;
 const FORBIDDEN_PATTERN = /forbidden|not allowed|permission/i;
 const UNAUTHORIZED_PATTERN = /unauthorized|sign in required|unauthenticated/i;
 
@@ -125,9 +123,6 @@ export function errorMessage(error: unknown): string {
     }
     if (UNAUTHORIZED_PATTERN.test(message)) {
       return "Sign in required";
-    }
-    if (message && !LEAKY_PATTERN.test(message)) {
-      return message;
     }
   }
   return "Something went wrong. Try again, or ask an administrator.";

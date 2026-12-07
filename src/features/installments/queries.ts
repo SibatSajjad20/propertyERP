@@ -77,7 +77,8 @@ export async function getDueThisWeekInstallments(): Promise<DueThisWeekSummary> 
           lte(installments.dueDate, endOfWeek),
         ),
       )
-      .orderBy(asc(installments.dueDate), asc(installments.seq));
+      .orderBy(asc(installments.dueDate), asc(installments.seq))
+      .limit(500);
 
     let dueThisWeekPaisa = 0n;
     let dueThisWeekCount = 0;
@@ -316,103 +317,128 @@ export async function getClientProfileWithBookings(
       .orderBy(desc(bookings.createdAt));
 
     const now = new Date();
-    const detailedBookings: BookingScheduleDetail[] = await Promise.all(
-      bookingRows.map(async (b) => {
-        // Fetch installments and payments concurrently in parallel
-        const [instRows, paymentRows] = await Promise.all([
-          db
-            .select()
-            .from(installments)
-            .where(eq(installments.bookingId, b.id))
-            .orderBy(asc(installments.seq)),
-          db
-            .select({
-              id: payments.id,
-              receiptNo: payments.receiptNo,
-              category: payments.category,
-              amount: payments.amount,
-              method: payments.method,
-              chequeNo: payments.chequeNo,
-              bank: payments.bank,
-              paidAt: payments.paidAt,
-              notes: payments.notes,
-              isVoided: payments.isVoided,
-              voidedAt: payments.voidedAt,
-              voidedReason: payments.voidedReason,
-              receiverName: user.name,
-            })
-            .from(payments)
-            .leftJoin(user, eq(payments.receivedBy, user.id))
-            .where(eq(payments.bookingId, b.id))
-            .orderBy(asc(payments.paidAt), asc(payments.createdAt)),
-        ]);
+    const bookingIds = bookingRows.map((b) => b.id);
 
-        let nextDueDate: Date | null = null;
-        let overduePaisa = 0n;
+    // Batch-load all installments and payments in 2 queries instead of 2*N per-booking queries
+    const [allInstRows, allPaymentRows] =
+      bookingIds.length > 0
+        ? await Promise.all([
+            db
+              .select()
+              .from(installments)
+              .where(inArray(installments.bookingId, bookingIds))
+              .orderBy(asc(installments.seq)),
+            db
+              .select({
+                id: payments.id,
+                bookingId: payments.bookingId,
+                receiptNo: payments.receiptNo,
+                category: payments.category,
+                amount: payments.amount,
+                method: payments.method,
+                chequeNo: payments.chequeNo,
+                bank: payments.bank,
+                paidAt: payments.paidAt,
+                notes: payments.notes,
+                isVoided: payments.isVoided,
+                voidedAt: payments.voidedAt,
+                voidedReason: payments.voidedReason,
+                receiverName: user.name,
+              })
+              .from(payments)
+              .leftJoin(user, eq(payments.receivedBy, user.id))
+              .where(inArray(payments.bookingId, bookingIds))
+              .orderBy(asc(payments.paidAt), asc(payments.createdAt)),
+          ])
+        : [[], []];
 
-        const schedule = instRows.map((inst) => {
-          const amtPaisa = parseDecimal(inst.amount);
-          const paidPaisa = parseDecimal(inst.paidAmount);
-          const balPaisa = amtPaisa - paidPaisa;
+    const instByBooking = new Map<string, typeof allInstRows>();
+    for (const inst of allInstRows) {
+      const list = instByBooking.get(inst.bookingId);
+      if (list) list.push(inst);
+      else instByBooking.set(inst.bookingId, [inst]);
+    }
 
-          if (balPaisa > 0n) {
-            if (!nextDueDate) {
-              nextDueDate = inst.dueDate;
-            }
-            if (inst.dueDate < now) {
-              overduePaisa += balPaisa;
-            }
+    const paymentsByBooking = new Map<
+      string,
+      Array<Omit<(typeof allPaymentRows)[number], "bookingId">>
+    >();
+    for (const p of allPaymentRows) {
+      const { bookingId, ...rest } = p;
+      const list = paymentsByBooking.get(bookingId);
+      if (list) list.push(rest);
+      else paymentsByBooking.set(bookingId, [rest]);
+    }
+
+    const detailedBookings: BookingScheduleDetail[] = bookingRows.map((b) => {
+      const instRows = instByBooking.get(b.id) ?? [];
+      const paymentRows = paymentsByBooking.get(b.id) ?? [];
+
+      let nextDueDate: Date | null = null;
+      let overduePaisa = 0n;
+
+      const schedule = instRows.map((inst) => {
+        const amtPaisa = parseDecimal(inst.amount);
+        const paidPaisa = parseDecimal(inst.paidAmount);
+        const balPaisa = amtPaisa - paidPaisa;
+
+        if (balPaisa > 0n) {
+          if (!nextDueDate) {
+            nextDueDate = inst.dueDate;
           }
-
-          return {
-            id: inst.id,
-            seq: inst.seq,
-            label: inst.label,
-            type: inst.type,
-            dueDate: inst.dueDate,
-            amount: inst.amount,
-            paidAmount: inst.paidAmount,
-            balance: formatDecimal(balPaisa),
-            status: inst.status,
-            paidAt: inst.paidAt,
-            receiptNos: inst.receiptNos,
-          };
-        });
-
-        const netPaisa = parseDecimal(b.netPrice);
-        const paidPaisa = parseDecimal(b.paidTotal);
-        const balPaisa = netPaisa > paidPaisa ? netPaisa - paidPaisa : 0n;
-        const paidPercent =
-          netPaisa > 0n
-            ? Math.min(100, Math.round(Number((paidPaisa * 10_000n) / netPaisa) / 100))
-            : 0;
+          if (inst.dueDate < now) {
+            overduePaisa += balPaisa;
+          }
+        }
 
         return {
-          id: b.id,
-          bookingNo: b.bookingNo,
-          status: b.status,
-          plan: b.plan,
-          netPrice: b.netPrice,
-          downPayment: b.downPayment,
-          paidTotal: b.paidTotal,
+          id: inst.id,
+          seq: inst.seq,
+          label: inst.label,
+          type: inst.type,
+          dueDate: inst.dueDate,
+          amount: inst.amount,
+          paidAmount: inst.paidAmount,
           balance: formatDecimal(balPaisa),
-          paidPercent,
-          startDate: b.startDate,
-          nextDueDate,
-          overdueAmount: formatDecimal(overduePaisa),
-          unit: {
-            id: b.unitId,
-            unitCode: b.unitCode,
-            floorName: b.floorName,
-            blockName: b.blockName,
-            status: b.unitStatus,
-            version: b.unitVersion,
-          },
-          schedule,
-          payments: paymentRows,
+          status: inst.status,
+          paidAt: inst.paidAt,
+          receiptNos: inst.receiptNos,
         };
-      }),
-    );
+      });
+
+      const netPaisa = parseDecimal(b.netPrice);
+      const paidPaisa = parseDecimal(b.paidTotal);
+      const balPaisa = netPaisa > paidPaisa ? netPaisa - paidPaisa : 0n;
+      const paidPercent =
+        netPaisa > 0n
+          ? Math.min(100, Math.round(Number((paidPaisa * 10_000n) / netPaisa) / 100))
+          : 0;
+
+      return {
+        id: b.id,
+        bookingNo: b.bookingNo,
+        status: b.status,
+        plan: b.plan,
+        netPrice: b.netPrice,
+        downPayment: b.downPayment,
+        paidTotal: b.paidTotal,
+        balance: formatDecimal(balPaisa),
+        paidPercent,
+        startDate: b.startDate,
+        nextDueDate,
+        overdueAmount: formatDecimal(overduePaisa),
+        unit: {
+          id: b.unitId,
+          unitCode: b.unitCode,
+          floorName: b.floorName,
+          blockName: b.blockName,
+          status: b.unitStatus,
+          version: b.unitVersion,
+        },
+        schedule,
+        payments: paymentRows,
+      };
+    });
 
     return {
       client: {

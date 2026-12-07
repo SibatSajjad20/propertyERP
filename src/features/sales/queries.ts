@@ -573,8 +573,49 @@ export const getReservationDetail = cache(async function getReservationDetail(
   });
 });
 
-export async function listSoldUnits(filters?: { q?: string }) {
+export async function listSoldUnits(filters?: {
+  q?: string;
+  limit?: number;
+  offset?: number;
+}) {
   return withTransientDbRetry(async () => {
+    const trimmed = filters?.q?.trim();
+    const pattern = trimmed ? `%${trimmed}%` : null;
+    const limit = Math.min(Math.max(filters?.limit ?? 500, 1), 2000);
+    const offset = Math.max(filters?.offset ?? 0, 0);
+
+    const directWhere = pattern
+      ? or(
+          ilike(units.unitCode, pattern),
+          ilike(clients.fullName, pattern),
+          ilike(clients.cnic, pattern),
+          ilike(clients.phone, pattern),
+          ilike(bookings.bookingNo, pattern),
+          ilike(sales.applicationFormNo, pattern),
+          ilike(sales.registrationNo, pattern),
+          sql`${sales.serialNo}::text ILIKE ${pattern}`,
+        )
+      : undefined;
+
+    const completedConditions = [
+      eq(bookings.status, "COMPLETED"),
+      sql`not exists (select 1 from "sales" where "sales"."booking_id" = "bookings"."id")`,
+    ];
+    if (pattern) {
+      completedConditions.push(
+        or(
+          ilike(units.unitCode, pattern),
+          ilike(clients.fullName, pattern),
+          ilike(clients.cnic, pattern),
+          ilike(clients.phone, pattern),
+          ilike(bookings.bookingNo, pattern),
+          ilike(bookings.applicationFormNo, pattern),
+          ilike(bookings.registrationNo, pattern),
+          sql`${bookings.serialNo}::text ILIKE ${pattern}`,
+        )!,
+      );
+    }
+
     // Query sales records (both direct sales and completed bookings with sales records)
     const directSalesQuery = db
       .select({
@@ -608,7 +649,10 @@ export async function listSoldUnits(filters?: { q?: string }) {
       .innerJoin(blocks, eq(floors.blockId, blocks.id))
       .innerJoin(categories, eq(units.categoryId, categories.id))
       .innerJoin(clients, eq(sales.clientId, clients.id))
-      .leftJoin(bookings, eq(sales.bookingId, bookings.id));
+      .leftJoin(bookings, eq(sales.bookingId, bookings.id))
+      .where(directWhere)
+      .orderBy(desc(sales.soldAt))
+      .limit(limit + offset);
 
     // Query completed bookings that do NOT already have a sales record
     const completedBookingsQuery = db
@@ -640,40 +684,23 @@ export async function listSoldUnits(filters?: { q?: string }) {
       .innerJoin(blocks, eq(floors.blockId, blocks.id))
       .innerJoin(categories, eq(units.categoryId, categories.id))
       .innerJoin(clients, eq(bookings.clientId, clients.id))
-      .where(
-        and(
-          eq(bookings.status, "COMPLETED"),
-          sql`not exists (select 1 from "sales" where "sales"."booking_id" = "bookings"."id")`,
-        ),
-      );
+      .where(and(...completedConditions))
+      .orderBy(desc(bookings.updatedAt))
+      .limit(limit + offset);
 
     const [directRows, completedRows] = await Promise.all([
       directSalesQuery,
       completedBookingsQuery,
     ]);
 
-    let allSold = [...directRows, ...completedRows].sort(
+    const sortedSold = [...directRows, ...completedRows].sort(
       (a, b) => b.soldAt.getTime() - a.soldAt.getTime(),
     );
-
-    if (filters?.q && filters.q.trim()) {
-      const term = filters.q.trim().toLowerCase();
-      allSold = allSold.filter(
-        (r) =>
-          r.unitCode.toLowerCase().includes(term) ||
-          r.clientName.toLowerCase().includes(term) ||
-          r.clientCnic.toLowerCase().includes(term) ||
-          r.clientPhone.toLowerCase().includes(term) ||
-          (r.bookingNo && r.bookingNo.toLowerCase().includes(term)) ||
-          String(r.serialNo).includes(term) ||
-          r.applicationFormNo.toLowerCase().includes(term) ||
-          r.registrationNo.toLowerCase().includes(term),
-      );
-    }
+    const allSold = sortedSold.slice(offset, offset + limit);
 
     let totalVolumePaisa = 0n;
     let activeSoldCount = 0;
-    for (const s of allSold) {
+    for (const s of sortedSold) {
       if (s.status === "ACTIVE") {
         activeSoldCount++;
         totalVolumePaisa += parseDecimal(s.pricePkr);

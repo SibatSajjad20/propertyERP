@@ -49,11 +49,17 @@ export async function readCachedPdf(path: string): Promise<Buffer | null> {
           const buf = Buffer.from(await data.arrayBuffer());
           rememberPdf(path, buf);
           return buf;
-        });
+        })
+        .catch(() => null);
+      let timer: ReturnType<typeof setTimeout> | undefined;
       const timeout = new Promise<null>((resolve) => {
-        setTimeout(() => resolve(null), REMOTE_CACHE_TIMEOUT_MS);
+        timer = setTimeout(() => resolve(null), REMOTE_CACHE_TIMEOUT_MS);
       });
-      return await Promise.race([download, timeout]);
+      try {
+        return await Promise.race([download, timeout]);
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
     } catch {
       return null;
     }

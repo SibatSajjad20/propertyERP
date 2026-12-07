@@ -16,7 +16,8 @@ import {
 import { reportFiltersSchema, type ReportFilters } from "@/features/reports/schema";
 import { requireSession } from "@/lib/auth";
 import { assertCan } from "@/lib/permissions";
-import { errorMessage } from "@/lib/errors";
+import { errorMessage, errorStatus } from "@/lib/errors";
+import { sanitizeDownloadFilename } from "@/lib/http-filename";
 import { formatPkr } from "@/lib/money";
 
 export const maxDuration = 60;
@@ -300,8 +301,7 @@ export async function GET(
         break;
       }
 
-      case "summary":
-      default: {
+      case "summary": {
         title = "EXECUTIVE SUMMARY REPORT";
         subtitle = "Portfolio health, sales velocity, net collections, and receivables";
         const data = await getSummaryReport(parsedFilters);
@@ -338,6 +338,9 @@ export async function GET(
         }));
         break;
       }
+
+      default:
+        return new NextResponse("Unknown report type", { status: 404 });
     }
 
     const pdfBuffer = await renderToBuffer(
@@ -353,7 +356,7 @@ export async function GET(
       }),
     );
 
-    const filename = `sardars-mall-${type}-report-${stamp}.pdf`;
+    const filename = sanitizeDownloadFilename(`sardars-mall-${type}-report-${stamp}.pdf`);
 
     return new NextResponse(new Uint8Array(pdfBuffer), {
       status: 200,
@@ -364,6 +367,6 @@ export async function GET(
     });
   } catch (error) {
     console.error("Report PDF export error:", error);
-    return new NextResponse(errorMessage(error), { status: 500 });
+    return new NextResponse(errorMessage(error), { status: errorStatus(error) });
   }
 }

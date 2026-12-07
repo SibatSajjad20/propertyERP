@@ -1,12 +1,19 @@
-import { sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { bookings, documentCounters, payments, reservations } from "@/db/schema/sales";
+import {
+  agreements,
+  bookings,
+  documentCounters,
+  payments,
+  reservations,
+} from "@/db/schema/sales";
 
 export const DOCUMENT_COUNTER_KEY = "FORM";
 export const RECEIPT_COUNTER_KEY = "receipt";
 export const PAYMENT_RECEIPT_COUNTER_KEY = "REC";
 export const BOOKING_COUNTER_KEY = "BOOKING";
 export const TOKEN_COUNTER_KEY = "TOKEN";
+export const AGREEMENT_COUNTER_KEY = "AGREEMENT";
 
 export type DocumentNumbers = {
   serialNo: number;
@@ -50,25 +57,30 @@ export function formatDocumentNumbers(
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
-export async function allocateDocumentNumbers(
+/**
+ * Atomically increments a `(key, year)` counter in O(1) via primary-key UPDATE.
+ * Only falls back to `computeSeed()` once on cold-start when the `(key, year)` row
+ * does not exist yet, eliminating per-transaction MAX() full-table scans.
+ */
+async function incrementCounter(
   tx: Tx,
-  unitCode: string,
-  date: Date,
-): Promise<DocumentNumbers> {
-  const year = date.getFullYear();
-  const [maxRow] = await tx
-    .select({
-      maxSerial: sql<number>`GREATEST(
-        COALESCE((SELECT MAX(serial_no) FROM bookings WHERE EXTRACT(YEAR FROM created_at) = ${year}), 0),
-        COALESCE((SELECT MAX(serial_no) FROM sales WHERE EXTRACT(YEAR FROM created_at) = ${year}), 0)
-      )::int`,
-    })
-    .from(sql`(SELECT 1) AS _t`);
-  const existingMax = Number(maxRow?.maxSerial ?? 0);
+  key: string,
+  year: number,
+  computeSeed?: () => Promise<number>,
+): Promise<number> {
+  const [updated] = await tx
+    .update(documentCounters)
+    .set({ lastValue: sql`${documentCounters.lastValue} + 1` })
+    .where(and(eq(documentCounters.key, key), eq(documentCounters.year, year)))
+    .returning({ lastValue: documentCounters.lastValue });
+  if (updated) {
+    return updated.lastValue;
+  }
 
+  const existingMax = computeSeed ? await computeSeed() : 0;
   const [row] = await tx
     .insert(documentCounters)
-    .values({ key: DOCUMENT_COUNTER_KEY, year, lastValue: existingMax + 1 })
+    .values({ key, year, lastValue: existingMax + 1 })
     .onConflictDoUpdate({
       target: [documentCounters.key, documentCounters.year],
       set: {
@@ -77,7 +89,26 @@ export async function allocateDocumentNumbers(
     })
     .returning({ lastValue: documentCounters.lastValue });
 
-  const next = row?.lastValue ?? existingMax + 1;
+  return row?.lastValue ?? existingMax + 1;
+}
+
+export async function allocateDocumentNumbers(
+  tx: Tx,
+  unitCode: string,
+  date: Date,
+): Promise<DocumentNumbers> {
+  const year = date.getFullYear();
+  const next = await incrementCounter(tx, DOCUMENT_COUNTER_KEY, year, async () => {
+    const [maxRow] = await tx
+      .select({
+        maxSerial: sql<number>`GREATEST(
+          COALESCE((SELECT MAX(serial_no) FROM bookings WHERE EXTRACT(YEAR FROM created_at) = ${year}), 0),
+          COALESCE((SELECT MAX(serial_no) FROM sales WHERE EXTRACT(YEAR FROM created_at) = ${year}), 0)
+        )::int`,
+      })
+      .from(sql`(SELECT 1) AS _t`);
+    return Number(maxRow?.maxSerial ?? 0);
+  });
   return formatDocumentNumbers(unitCode, date, next);
 }
 
@@ -92,96 +123,66 @@ export function formatReceiptNo(date: Date, serialNo: number): string {
 
 export async function allocateReceiptNumber(tx: Tx, date: Date): Promise<string> {
   const year = date.getFullYear();
-  const [row] = await tx
-    .insert(documentCounters)
-    .values({ key: RECEIPT_COUNTER_KEY, year, lastValue: 1 })
-    .onConflictDoUpdate({
-      target: [documentCounters.key, documentCounters.year],
-      set: { lastValue: sql`${documentCounters.lastValue} + 1` },
-    })
-    .returning({ lastValue: documentCounters.lastValue });
-
-  const next = row?.lastValue ?? 1;
+  const next = await incrementCounter(tx, RECEIPT_COUNTER_KEY, year);
   return formatReceiptNo(date, next);
 }
 
 export async function allocatePaymentReceiptNumber(tx: Tx, date: Date): Promise<string> {
   const year = date.getFullYear();
   const prefix = `SM-REC-${year}-`;
-  const [maxRow] = await tx
-    .select({
-      maxSeq: sql<number>`COALESCE(MAX(CASE WHEN SUBSTR(${payments.receiptNo}, ${prefix.length + 1}) ~ '^[0-9]+$' THEN SUBSTR(${payments.receiptNo}, ${prefix.length + 1})::int ELSE 0 END), 0)::int`,
-    })
-    .from(payments)
-    .where(sql`${payments.receiptNo} LIKE ${prefix + "%"}`);
-  const existingMax = Number(maxRow?.maxSeq ?? 0);
-
-  const [row] = await tx
-    .insert(documentCounters)
-    .values({ key: PAYMENT_RECEIPT_COUNTER_KEY, year, lastValue: existingMax + 1 })
-    .onConflictDoUpdate({
-      target: [documentCounters.key, documentCounters.year],
-      set: {
-        lastValue: sql`GREATEST(${documentCounters.lastValue}, ${existingMax}) + 1`,
-      },
-    })
-    .returning({ lastValue: documentCounters.lastValue });
-
-  const next = row?.lastValue ?? existingMax + 1;
-  const seq = String(next).padStart(4, "0");
-  return `${prefix}${seq}`;
+  const next = await incrementCounter(tx, PAYMENT_RECEIPT_COUNTER_KEY, year, async () => {
+    const [maxRow] = await tx
+      .select({
+        maxSeq: sql<number>`COALESCE(MAX(CASE WHEN SUBSTR(${payments.receiptNo}, ${prefix.length + 1}) ~ '^[0-9]+$' THEN SUBSTR(${payments.receiptNo}, ${prefix.length + 1})::int ELSE 0 END), 0)::int`,
+      })
+      .from(payments)
+      .where(sql`${payments.receiptNo} LIKE ${prefix + "%"}`);
+    return Number(maxRow?.maxSeq ?? 0);
+  });
+  return `${prefix}${String(next).padStart(4, "0")}`;
 }
 
 export async function allocateBookingNumber(tx: Tx, date: Date): Promise<string> {
   const year = date.getFullYear();
   const prefix = `SM-BK-${year}-`;
-  const [maxRow] = await tx
-    .select({
-      maxSeq: sql<number>`COALESCE(MAX(CASE WHEN SUBSTR(${bookings.bookingNo}, ${prefix.length + 1}) ~ '^[0-9]+$' THEN SUBSTR(${bookings.bookingNo}, ${prefix.length + 1})::int ELSE 0 END), 0)::int`,
-    })
-    .from(bookings)
-    .where(sql`${bookings.bookingNo} LIKE ${prefix + "%"}`);
-  const existingMax = Number(maxRow?.maxSeq ?? 0);
-
-  const [row] = await tx
-    .insert(documentCounters)
-    .values({ key: BOOKING_COUNTER_KEY, year, lastValue: existingMax + 1 })
-    .onConflictDoUpdate({
-      target: [documentCounters.key, documentCounters.year],
-      set: {
-        lastValue: sql`GREATEST(${documentCounters.lastValue}, ${existingMax}) + 1`,
-      },
-    })
-    .returning({ lastValue: documentCounters.lastValue });
-
-  const next = row?.lastValue ?? existingMax + 1;
-  const seq = String(next).padStart(4, "0");
-  return `${prefix}${seq}`;
+  const next = await incrementCounter(tx, BOOKING_COUNTER_KEY, year, async () => {
+    const [maxRow] = await tx
+      .select({
+        maxSeq: sql<number>`COALESCE(MAX(CASE WHEN SUBSTR(${bookings.bookingNo}, ${prefix.length + 1}) ~ '^[0-9]+$' THEN SUBSTR(${bookings.bookingNo}, ${prefix.length + 1})::int ELSE 0 END), 0)::int`,
+      })
+      .from(bookings)
+      .where(sql`${bookings.bookingNo} LIKE ${prefix + "%"}`);
+    return Number(maxRow?.maxSeq ?? 0);
+  });
+  return `${prefix}${String(next).padStart(4, "0")}`;
 }
 
 export async function allocateTokenReceiptNumber(tx: Tx, date: Date): Promise<string> {
   const year = date.getFullYear();
   const prefix = `SM-TOK-${year}-`;
-  const [maxRow] = await tx
-    .select({
-      maxSeq: sql<number>`COALESCE(MAX(CASE WHEN SUBSTR(${reservations.tokenReceiptNo}, ${prefix.length + 1}) ~ '^[0-9]+$' THEN SUBSTR(${reservations.tokenReceiptNo}, ${prefix.length + 1})::int ELSE 0 END), 0)::int`,
-    })
-    .from(reservations)
-    .where(sql`${reservations.tokenReceiptNo} LIKE ${prefix + "%"}`);
-  const existingMax = Number(maxRow?.maxSeq ?? 0);
+  const next = await incrementCounter(tx, TOKEN_COUNTER_KEY, year, async () => {
+    const [maxRow] = await tx
+      .select({
+        maxSeq: sql<number>`COALESCE(MAX(CASE WHEN SUBSTR(${reservations.tokenReceiptNo}, ${prefix.length + 1}) ~ '^[0-9]+$' THEN SUBSTR(${reservations.tokenReceiptNo}, ${prefix.length + 1})::int ELSE 0 END), 0)::int`,
+      })
+      .from(reservations)
+      .where(sql`${reservations.tokenReceiptNo} LIKE ${prefix + "%"}`);
+    return Number(maxRow?.maxSeq ?? 0);
+  });
+  return `${prefix}${String(next).padStart(4, "0")}`;
+}
 
-  const [row] = await tx
-    .insert(documentCounters)
-    .values({ key: TOKEN_COUNTER_KEY, year, lastValue: existingMax + 1 })
-    .onConflictDoUpdate({
-      target: [documentCounters.key, documentCounters.year],
-      set: {
-        lastValue: sql`GREATEST(${documentCounters.lastValue}, ${existingMax}) + 1`,
-      },
-    })
-    .returning({ lastValue: documentCounters.lastValue });
-
-  const next = row?.lastValue ?? existingMax + 1;
-  const seq = String(next).padStart(4, "0");
-  return `${prefix}${seq}`;
+export async function allocateAgreementNumber(tx: Tx, date: Date): Promise<string> {
+  const year = date.getFullYear();
+  const prefix = `SM-AGR-${year}-`;
+  const next = await incrementCounter(tx, AGREEMENT_COUNTER_KEY, year, async () => {
+    const [maxRow] = await tx
+      .select({
+        maxSeq: sql<number>`COALESCE(MAX(CASE WHEN SUBSTR(${agreements.agreementNo}, ${prefix.length + 1}) ~ '^[0-9]+$' THEN SUBSTR(${agreements.agreementNo}, ${prefix.length + 1})::int ELSE 0 END), 0)::int`,
+      })
+      .from(agreements)
+      .where(sql`${agreements.agreementNo} LIKE ${prefix + "%"}`);
+    return Number(maxRow?.maxSeq ?? 0);
+  });
+  return `${prefix}${String(next).padStart(4, "0")}`;
 }

@@ -67,6 +67,7 @@ export const units = pgTable(
     index("units_status_idx").on(table.status),
     index("units_archived_at_idx").on(table.archivedAt),
     index("units_updated_at_idx").on(table.updatedAt),
+    index("units_sold_at_idx").on(table.soldAt),
     index("units_merged_into_unit_id_idx").on(table.mergedIntoUnitId),
     index("units_floor_status_idx").on(table.floorId, table.status),
     index("units_floor_status_archived_idx").on(

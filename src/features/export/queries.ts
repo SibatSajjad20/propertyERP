@@ -1,6 +1,6 @@
 import "server-only";
 
-import { isNull } from "drizzle-orm";
+import { desc, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { auditLog } from "@/db/schema/audit";
 import { user } from "@/db/schema/auth";
@@ -41,26 +41,24 @@ export async function inventoryExportRows(query: InventoryQuery) {
   }));
 }
 
+const MAX_FULL_EXPORT_AUDIT_ROWS = 10_000;
+
 export async function fullExportSheets() {
-  const [
-    propertyRows,
-    blockRows,
-    floorRows,
-    categoryRows,
-    unitRows,
-    historyRows,
-    rateRows,
-    userRows,
-    auditRows,
-    importRows,
-  ] = await Promise.all([
+  // Run in bounded 2-query waves to avoid saturating serverless DB pools
+  const [propertyRows, blockRows] = await Promise.all([
     db.select().from(properties).where(isNull(properties.archivedAt)),
     db.select().from(blocks).where(isNull(blocks.archivedAt)),
+  ]);
+  const [floorRows, categoryRows] = await Promise.all([
     db.select().from(floors).where(isNull(floors.archivedAt)),
     db.select().from(categories),
+  ]);
+  const [unitRows, historyRows] = await Promise.all([
     db.select().from(units).where(isNull(units.archivedAt)),
-    db.select().from(unitStatusHistory),
-    db.select().from(rateHistory),
+    db.select().from(unitStatusHistory).orderBy(desc(unitStatusHistory.createdAt)),
+  ]);
+  const [rateRows, userRows] = await Promise.all([
+    db.select().from(rateHistory).orderBy(desc(rateHistory.createdAt)),
     db
       .select({
         id: user.id,
@@ -70,7 +68,20 @@ export async function fullExportSheets() {
         createdAt: user.createdAt,
       })
       .from(user),
-    db.select().from(auditLog),
+  ]);
+  const [auditRows, importRows] = await Promise.all([
+    db
+      .select({
+        id: auditLog.id,
+        actorId: auditLog.actorId,
+        entity: auditLog.entity,
+        entityId: auditLog.entityId,
+        action: auditLog.action,
+        createdAt: auditLog.createdAt,
+      })
+      .from(auditLog)
+      .orderBy(desc(auditLog.createdAt))
+      .limit(MAX_FULL_EXPORT_AUDIT_ROWS),
     db
       .select({
         id: importBatches.id,
@@ -83,7 +94,9 @@ export async function fullExportSheets() {
         errorCount: importBatches.errorCount,
         createdAt: importBatches.createdAt,
       })
-      .from(importBatches),
+      .from(importBatches)
+      .orderBy(desc(importBatches.createdAt))
+      .limit(500),
   ]);
 
   return [

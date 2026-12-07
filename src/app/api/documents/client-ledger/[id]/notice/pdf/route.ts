@@ -6,9 +6,14 @@ import {
   type OverdueNoticePdfData,
 } from "@/features/reports/pdf/overdue-notice-document";
 import { reportFiltersSchema } from "@/features/reports/schema";
+import { eq } from "drizzle-orm";
+import { db } from "@/db";
+import { auditLog } from "@/db/schema/audit";
+import { authorizedSignatories } from "@/db/schema/sales";
 import { requireSession } from "@/lib/auth";
 import { assertCan } from "@/lib/permissions";
-import { errorMessage } from "@/lib/errors";
+import { errorMessage, errorStatus } from "@/lib/errors";
+import { sanitizeDownloadFilename } from "@/lib/http-filename";
 
 export const maxDuration = 60;
 
@@ -83,9 +88,9 @@ export async function GET(
         scheduleRows[0];
     }
 
-    // Check if combined all overdue requested
+    // Compute overdue notice amount strictly from DB records (never accept arbitrary ?amount= or ?milestone=)
     const isAllOverdue = seqParam === "all";
-    let pendingAmountStr = request.nextUrl.searchParams.get("amount") || "";
+    let pendingAmountStr = "0";
     let label = targetRow?.label || "Installment Payment";
     const dueDate = targetRow?.dueDate || null;
     const surchargePkr = targetRow?.surchargePkr || null;
@@ -104,15 +109,11 @@ export async function GET(
       }, 0);
       pendingAmountStr = formatMoney(totalOverdue);
       label = `Overdue Installments (${overdueRows.map((r) => r.label).join(", ") || "Outstanding"})`;
-    } else if (!pendingAmountStr && targetRow) {
+    } else if (targetRow) {
       const dueAmt = Number(targetRow.amountPkr) || 0;
       const paidAmt = Number(targetRow.paidAmountPkr) || 0;
       const balance = Math.max(0, dueAmt - paidAmt);
       pendingAmountStr = formatMoney(balance > 0 ? balance : dueAmt);
-    }
-
-    if (!pendingAmountStr) {
-      pendingAmountStr = "0";
     }
 
     const companyInfo = {
@@ -122,17 +123,30 @@ export async function GET(
       email: "info@sardarsmall.com",
     };
 
-    // Read issuer from query param or fallback to current logged-in user
-    const issuerName =
-      request.nextUrl.searchParams.get("issuer")?.trim() ||
-      session.user.name ||
-      "Management";
-    const issuerDesignation =
-      request.nextUrl.searchParams.get("designation")?.trim() ||
-      "Recovery & Accounts Management";
+    // Derive issuer strictly from active authorized signatories or the authenticated session user
+    const requestedIssuer = request.nextUrl.searchParams
+      .get("issuer")
+      ?.trim()
+      .toLowerCase();
+    const activeSignatories = await db
+      .select({
+        name: authorizedSignatories.name,
+        designation: authorizedSignatories.designation,
+      })
+      .from(authorizedSignatories)
+      .where(eq(authorizedSignatories.isActive, true));
 
+    const matchedSignatory = requestedIssuer
+      ? activeSignatories.find((s) => s.name.trim().toLowerCase() === requestedIssuer)
+      : undefined;
+
+    const issuerName = matchedSignatory?.name || session.user.name || "Management";
+    const issuerDesignation =
+      matchedSignatory?.designation || "Recovery & Accounts Management";
+
+    const noticeNo = `SM/NOT-${selectedUnit.unitCode.replace(/[^a-zA-Z0-9]/g, "")}/${new Date().getFullYear()}`;
     const noticeData: OverdueNoticePdfData = {
-      noticeNo: `SM/NOT-${selectedUnit.unitCode.replace(/[^a-zA-Z0-9]/g, "")}/${new Date().getFullYear()}`,
+      noticeNo,
       issueDate: new Date(),
       client: {
         title: data.client.title || "Mr",
@@ -155,7 +169,7 @@ export async function GET(
       installment: {
         seq,
         label,
-        milestoneName: request.nextUrl.searchParams.get("milestone") || undefined,
+        milestoneName: targetRow?.label || undefined,
         dueDate,
         dueAmountPkr: pendingAmountStr,
         pendingAmountPkr: pendingAmountStr,
@@ -175,8 +189,25 @@ export async function GET(
 
     const pdfBuffer = await renderToBuffer(OverdueNoticePdf({ data: noticeData, mode }));
     const stamp = new Date().toISOString().slice(0, 10);
-    const sanitizedName = data.client.fullName.replace(/[^a-zA-Z0-9_-]/g, "_");
-    const filename = `sardars-mall-overdue-notice-${sanitizedName}-${selectedUnit.unitCode}-${stamp}.pdf`;
+    const filename = sanitizeDownloadFilename(
+      `sardars-mall-overdue-notice-${data.client.fullName}-${selectedUnit.unitCode}-${stamp}.pdf`,
+    );
+
+    await db.insert(auditLog).values({
+      actorId: session.user.id,
+      entity: "overdue_notice",
+      entityId: id,
+      action: "CREATE",
+      before: null,
+      after: {
+        noticeNo,
+        unitId: selectedUnit.unitId,
+        unitCode: selectedUnit.unitCode,
+        seq: isAllOverdue ? "all" : (seq ?? null),
+        pendingAmountPkr: pendingAmountStr,
+        issuedBy: issuerName,
+      },
+    });
 
     return new NextResponse(new Uint8Array(pdfBuffer), {
       status: 200,
@@ -189,6 +220,6 @@ export async function GET(
     });
   } catch (error) {
     console.error("Overdue notice PDF export error:", error);
-    return new NextResponse(errorMessage(error), { status: 500 });
+    return new NextResponse(errorMessage(error), { status: errorStatus(error) });
   }
 }

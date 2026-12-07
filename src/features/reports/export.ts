@@ -1,5 +1,6 @@
 import ExcelJS from "exceljs";
 import { parseDecimal } from "@/lib/money";
+import { sanitizeSpreadsheetText } from "@/lib/spreadsheet-sanitize";
 import type {
   BookedUnitsReportData,
   ClientLedgerReportData,
@@ -77,6 +78,9 @@ function applyTableHeaderStyles(row: ExcelJS.Row) {
 function applyDataRowStyles(row: ExcelJS.Row) {
   row.height = 20;
   row.eachCell((cell) => {
+    if (typeof cell.value === "string") {
+      cell.value = sanitizeSpreadsheetText(cell.value);
+    }
     cell.font = { name: "Segoe UI", size: 9 };
     cell.border = {
       bottom: { style: "thin", color: { argb: "FFE2E8F0" } },
@@ -401,10 +405,13 @@ export async function generateClientLedgerExcel(
     color: { argb: "FF0B558B" },
   };
 
-  ws.getCell("A2").value = `Client: ${data.client.fullName} (CNIC: ${data.client.cnic})`;
+  ws.getCell("A2").value = sanitizeSpreadsheetText(
+    `Client: ${data.client.fullName} (CNIC: ${data.client.cnic})`,
+  );
   ws.getCell("A2").font = { name: "Segoe UI", size: 10, bold: true };
-  ws.getCell("A3").value =
-    `Phone: ${data.client.phone} | Address: ${data.client.homeAddress}`;
+  ws.getCell("A3").value = sanitizeSpreadsheetText(
+    `Phone: ${data.client.phone} | Address: ${data.client.homeAddress}`,
+  );
   ws.getCell("A3").font = { name: "Segoe UI", size: 9, color: { argb: "FF64748B" } };
 
   ws.getCell("A4").value =

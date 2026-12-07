@@ -23,6 +23,7 @@ type SeedUser = {
   password: string;
   name: string;
   role: UserRole;
+  mustChangePassword?: boolean;
 };
 
 function envOr(name: string, fallback: string): string {
@@ -43,6 +44,7 @@ async function ensureUser(spec: SeedUser) {
       email,
       emailVerified: true,
       role: spec.role,
+      mustChangePassword: spec.mustChangePassword ?? false,
     });
     await db.insert(account).values({
       id: randomUUID(),
@@ -164,26 +166,35 @@ async function seed() {
     );
   }
 
+  const isProd = process.env.NODE_ENV === "production";
+
   await ensureUser({
     email: adminEmail,
     password: adminPassword,
     name: adminName,
     role: "ADMIN",
+    mustChangePassword: isProd,
   });
 
-  await ensureUser({
-    email: envOr("INVENTORY_EMAIL", "inventory@sardarsmall.local"),
-    password: envOr("INVENTORY_PASSWORD", "ChangeMe_Inventory_2026!"),
-    name: envOr("INVENTORY_NAME", "Inventory Manager"),
-    role: "INVENTORY_MANAGER",
-  });
+  if (!isProd || (process.env.INVENTORY_EMAIL && process.env.INVENTORY_PASSWORD)) {
+    await ensureUser({
+      email: envOr("INVENTORY_EMAIL", "inventory@sardarsmall.local"),
+      password: envOr("INVENTORY_PASSWORD", "ChangeMe_Inventory_2026!"),
+      name: envOr("INVENTORY_NAME", "Inventory Manager"),
+      role: "INVENTORY_MANAGER",
+      mustChangePassword: isProd,
+    });
+  }
 
-  await ensureUser({
-    email: envOr("SALES_EMAIL", "sales@sardarsmall.local"),
-    password: envOr("SALES_PASSWORD", "ChangeMe_Sales_2026!"),
-    name: envOr("SALES_NAME", "Sales"),
-    role: "SALES",
-  });
+  if (!isProd || (process.env.SALES_EMAIL && process.env.SALES_PASSWORD)) {
+    await ensureUser({
+      email: envOr("SALES_EMAIL", "sales@sardarsmall.local"),
+      password: envOr("SALES_PASSWORD", "ChangeMe_Sales_2026!"),
+      name: envOr("SALES_NAME", "Sales"),
+      role: "SALES",
+      mustChangePassword: isProd,
+    });
+  }
 
   const seededUnits = await seedDevUnits(propertyId, blockId);
 

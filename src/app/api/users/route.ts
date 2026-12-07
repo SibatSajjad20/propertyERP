@@ -18,6 +18,8 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
+    const session = await requireSession({ redirect: false });
+    assertCan(session.user.role, "users.manage");
     const body: unknown = await request.json();
     const created = await createUser(body);
     return NextResponse.json(created, { status: 201 });

@@ -176,7 +176,8 @@ export async function getDashboardStats(filter?: {
         .where(eq(payments.isVoided, false)),
       db
         .select({ total: sql<string>`coalesce(sum(${sales.salePrice}), 0)::text` })
-        .from(sales),
+        .from(sales)
+        .where(and(isNull(sales.bookingId), eq(sales.status, "ACTIVE"))),
       db
         .select({ total: sql<string>`coalesce(sum(${refunds.refundAmount}), 0)::text` })
         .from(refunds),
@@ -504,6 +505,7 @@ const dashboardBundleCache = new Map<
   }
 >();
 const DASHBOARD_BUNDLE_CACHE_TTL_MS = 300_000; // 5 minutes
+const MAX_DASHBOARD_CACHE_ENTRIES = 50;
 
 let cachedNavCounts: {
   expiresAt: number;
@@ -550,13 +552,15 @@ export async function getDashboardBundle(filter?: {
       db.execute(sql`
         with p as (
           select
-            coalesce(sum(${payments.amount}), 0)::text as payments_total,
+            coalesce(sum(${payments.amount}) filter (where ${payments.isVoided} = false), 0)::text as payments_total,
             coalesce(sum(${payments.amount}) filter (where ${payments.isVoided} = false and ${payments.paidAt} >= ${startOfMonth}::timestamptz), 0)::text as month_collected_pkr,
             coalesce(sum(${payments.amount}) filter (where ${payments.isVoided} = false and ${payments.paidAt} >= date_trunc('month', ${startOfMonth}::timestamptz - interval '1 month') and ${payments.paidAt} < ${startOfMonth}::timestamptz), 0)::text as last_month_collected_pkr
           from ${payments}
         ),
         s as (
-          select coalesce(sum(${sales.salePrice}), 0)::text as sales_total from ${sales}
+          select coalesce(sum(${sales.salePrice}), 0)::text as sales_total
+          from ${sales}
+          where ${sales.bookingId} is null and ${sales.status} = 'ACTIVE'
         ),
         r as (
           select
@@ -898,6 +902,10 @@ export async function getDashboardBundle(filter?: {
       dueNext7DaysInstallments,
     };
 
+    if (dashboardBundleCache.size >= MAX_DASHBOARD_CACHE_ENTRIES) {
+      const oldestKey = dashboardBundleCache.keys().next().value;
+      if (oldestKey !== undefined) dashboardBundleCache.delete(oldestKey);
+    }
     dashboardBundleCache.set(cacheKey, {
       expiresAt: Date.now() + DASHBOARD_BUNDLE_CACHE_TTL_MS,
       data: bundle,

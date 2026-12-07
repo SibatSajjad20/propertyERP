@@ -6,7 +6,10 @@ export function proxy(request: NextRequest) {
   const sessionCookie = getSessionCookie(request);
   const isAuthRoute = pathname.startsWith("/login");
   const isPublic =
-    isAuthRoute || pathname.startsWith("/api/auth") || pathname.startsWith("/api/health");
+    isAuthRoute ||
+    pathname.startsWith("/api/auth") ||
+    pathname.startsWith("/api/health") ||
+    pathname.startsWith("/api/cron/");
 
   if (!sessionCookie && !isPublic) {
     return NextResponse.redirect(new URL("/login", request.url));

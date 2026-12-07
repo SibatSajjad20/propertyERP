@@ -8,11 +8,11 @@ import { auditLog } from "@/db/schema/audit";
 import { bookings, installments, payments, sales } from "@/db/schema/sales";
 import { units } from "@/db/schema/units";
 import { requireSession } from "@/lib/auth";
-import { NotFoundError, ValidationError } from "@/lib/errors";
+import { ConflictError, NotFoundError, ValidationError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
 import { formatDecimal, parseDecimal } from "@/lib/money";
 import { assertCan } from "@/lib/permissions";
-import { changeUnitStatusInTx } from "@/features/units/actions";
+import { changeUnitStatusInTx } from "@/features/units/status-service";
 import { allocatePaymentReceiptNumber } from "@/features/sales/document-numbers";
 import {
   invalidateDashboardBundleCache,
@@ -73,6 +73,111 @@ function revalidateInstallmentPaths(unitId?: string, bookingId?: string) {
   if (bookingId) revalidatePath(`/bookings/${bookingId}`);
 }
 
+function resolveInstallmentPaidAt(
+  alloc: { id: string; status: string; receiptNos: string | null },
+  allPayments: Array<{ receiptNo: string; isVoided: boolean; paidAt: Date }>,
+  existingPaidAt: Date | null | undefined,
+  fallbackNow: Date,
+): Date | null {
+  if (alloc.status !== "PAID") {
+    return null;
+  }
+  if (alloc.receiptNos) {
+    const receipts = new Set(
+      alloc.receiptNos
+        .split(",")
+        .map((r) => r.trim())
+        .filter(Boolean),
+    );
+    let latest: Date | null = null;
+    for (const p of allPayments) {
+      if (p.isVoided || !receipts.has(p.receiptNo)) continue;
+      if (!latest || p.paidAt.getTime() > latest.getTime()) {
+        latest = p.paidAt;
+      }
+    }
+    if (latest) return latest;
+  }
+  return existingPaidAt ?? fallbackNow;
+}
+
+function recalculateSurchargePaidAmounts(
+  instRows: Array<{
+    id: string;
+    seq: number;
+    amount: string;
+    paidAmount: string;
+    dueDate: Date;
+    status: "PENDING" | "PARTIAL" | "PAID" | "OVERDUE" | "CANCELLED";
+    surchargeWaived: boolean;
+    surchargeWaivedAmount: string | null;
+  }>,
+  allPayments: Array<{
+    amount: string;
+    category: string;
+    surchargeAmount: string | null;
+    isVoided: boolean;
+    paidAt: Date;
+    createdAt: Date;
+  }>,
+  bookingSurchargeExempt: boolean,
+): Map<string, string> {
+  const paidMap = new Map<string, bigint>();
+  const sortedInst = [...instRows].sort((a, b) => a.seq - b.seq);
+  for (const inst of sortedInst) {
+    paidMap.set(inst.id, 0n);
+  }
+
+  const surchargePayments = allPayments
+    .filter((p) => !p.isVoided)
+    .sort(
+      (a, b) =>
+        a.paidAt.getTime() - b.paidAt.getTime() ||
+        a.createdAt.getTime() - b.createdAt.getTime(),
+    );
+
+  for (const p of surchargePayments) {
+    const totalPaisa = parseDecimal(p.amount);
+    const rawSurPaisa = parseDecimal(p.surchargeAmount || "0");
+    let remaining =
+      p.category === "SURCHARGE"
+        ? totalPaisa
+        : rawSurPaisa > totalPaisa
+          ? totalPaisa
+          : rawSurPaisa;
+    if (remaining <= 0n) continue;
+
+    for (const inst of sortedInst) {
+      if (remaining <= 0n) break;
+      const alreadyPaid = paidMap.get(inst.id) ?? 0n;
+      const sc = calculateInstallmentSurcharge(
+        {
+          amount: inst.amount,
+          paidAmount: inst.paidAmount,
+          dueDate: inst.dueDate,
+          status: inst.status,
+          surchargeWaived: inst.surchargeWaived,
+          surchargeWaivedAmount: inst.surchargeWaivedAmount,
+          surchargePaidAmount: formatDecimal(alreadyPaid),
+          bookingSurchargeExempt,
+        },
+        p.paidAt,
+      );
+      const duePaisa = parseDecimal(sc.netDuePkr);
+      if (duePaisa <= 0n) continue;
+      const apply = remaining < duePaisa ? remaining : duePaisa;
+      remaining -= apply;
+      paidMap.set(inst.id, alreadyPaid + apply);
+    }
+  }
+
+  const formatted = new Map<string, string>();
+  for (const [id, paisa] of paidMap.entries()) {
+    formatted.set(id, formatDecimal(paisa));
+  }
+  return formatted;
+}
+
 /**
  * Records an installment payment.
  * Allocates waterfall to unpaid installments.
@@ -94,6 +199,29 @@ export async function recordInstallmentPayment(input: unknown) {
       throw new NotFoundError("Booking not found");
     }
 
+    const idempotencyKey = parsed.idempotencyKey?.trim() || null;
+    if (idempotencyKey) {
+      const [existingByKey] = await tx
+        .select()
+        .from(payments)
+        .where(eq(payments.idempotencyKey, idempotencyKey))
+        .limit(1);
+      if (existingByKey) {
+        if (existingByKey.bookingId !== booking.id) {
+          throw new ConflictError(
+            "This idempotency key was already used for another booking.",
+          );
+        }
+        return {
+          payment: existingByKey,
+          receiptNo: existingByKey.receiptNo,
+          unitId: booking.unitId,
+          bookingId: booking.id,
+          isCompleted: booking.status === "COMPLETED",
+        };
+      }
+    }
+
     if (booking.status !== "ACTIVE") {
       throw new ValidationError(
         `Cannot record payments on ${booking.status.toLowerCase()} bookings.`,
@@ -111,13 +239,19 @@ export async function recordInstallmentPayment(input: unknown) {
     }
 
     const paidAt = parsed.paidAt ? new Date(parsed.paidAt) : new Date();
-    const receiptNo = await allocatePaymentReceiptNumber(tx, paidAt);
 
     const allInstRows = await tx
       .select()
       .from(installments)
       .where(eq(installments.bookingId, booking.id))
       .orderBy(asc(installments.seq))
+      .for("update");
+
+    const existingPayments = await tx
+      .select()
+      .from(payments)
+      .where(eq(payments.bookingId, booking.id))
+      .orderBy(asc(payments.id))
       .for("update");
 
     // Auto-detect category from first unpaid installment if caller didn't pick one explicitly
@@ -140,6 +274,10 @@ export async function recordInstallmentPayment(input: unknown) {
 
     const surchargePaisa = parseDecimal(parsed.surchargeAmountPkr || "0");
     const totalAmountPaisa = parseDecimal(parsed.amountPkr);
+    if (totalAmountPaisa <= 0n) {
+      throw new ValidationError("Payment amount must be greater than zero.");
+    }
+
     const effectiveSurchargePaisa =
       paymentCategory === "SURCHARGE"
         ? totalAmountPaisa
@@ -147,12 +285,28 @@ export async function recordInstallmentPayment(input: unknown) {
           ? totalAmountPaisa
           : surchargePaisa;
 
+    const principalPaisa =
+      paymentCategory === "SURCHARGE" ? 0n : totalAmountPaisa - effectiveSurchargePaisa;
+    const netPricePaisa = parseDecimal(booking.netPrice);
+    const currentPaidPaisa = parseDecimal(booking.paidTotal);
+    const remainingPrincipalPaisa =
+      netPricePaisa > currentPaidPaisa ? netPricePaisa - currentPaidPaisa : 0n;
+
+    if (principalPaisa > remainingPrincipalPaisa) {
+      throw new ValidationError(
+        `Payment principal (Rs ${formatDecimal(principalPaisa)}) exceeds remaining booking balance (Rs ${formatDecimal(remainingPrincipalPaisa)}).`,
+      );
+    }
+
+    const receiptNo = await allocatePaymentReceiptNumber(tx, paidAt);
+
     // Insert payment record
     const [newPayment] = await tx
       .insert(payments)
       .values({
         bookingId: booking.id,
         receiptNo,
+        idempotencyKey,
         category: paymentCategory,
         amount: parsed.amountPkr,
         surchargeAmount: formatDecimal(effectiveSurchargePaisa),
@@ -205,12 +359,8 @@ export async function recordInstallmentPayment(input: unknown) {
       }
     }
 
-    // Fetch all non-voided payments for booking to recalculate principal allocations
-    const allPayments = await tx
-      .select()
-      .from(payments)
-      .where(eq(payments.bookingId, booking.id))
-      .for("update");
+    const allPayments = [...existingPayments, newPayment];
+    const existingPaidAtById = new Map(allInstRows.map((i) => [i.id, i.paidAt]));
 
     const allocationResult = recalculateInstallmentAllocations({
       booking: {
@@ -232,7 +382,12 @@ export async function recordInstallmentPayment(input: unknown) {
           paidAmount: alloc.paidAmount,
           status: alloc.status,
           receiptNos: alloc.receiptNos,
-          paidAt: alloc.status === "PAID" ? paidAt : null,
+          paidAt: resolveInstallmentPaidAt(
+            alloc,
+            allPayments,
+            existingPaidAtById.get(alloc.id),
+            paidAt,
+          ),
           updatedAt: new Date(),
         })
         .where(eq(installments.id, alloc.id));
@@ -326,29 +481,72 @@ export async function voidPayment(input: unknown) {
   const session = await requireSession();
   assertCan(session.user.role, "payments.void");
 
+  // Resolve bookingId read-only first so locks inside the transaction always follow
+  // the canonical order: bookings -> units -> installments -> payments.
+  const [paymentRef] = await db
+    .select({ id: payments.id, bookingId: payments.bookingId })
+    .from(payments)
+    .where(eq(payments.id, parsed.paymentId))
+    .limit(1);
+
+  if (!paymentRef) {
+    throw new NotFoundError("Payment not found");
+  }
+
   const result = await db.transaction(async (tx) => {
-    const [payment] = await tx
+    const [booking] = await tx
       .select()
-      .from(payments)
-      .where(eq(payments.id, parsed.paymentId))
+      .from(bookings)
+      .where(eq(bookings.id, paymentRef.bookingId))
       .for("update");
 
+    if (!booking) {
+      throw new NotFoundError("Booking not found");
+    }
+
+    if (booking.status === "RETURNED" || booking.status === "CANCELLED") {
+      throw new ValidationError(
+        `Cannot void payments on ${booking.status.toLowerCase()} bookings.`,
+      );
+    }
+
+    if (booking.status === "COMPLETED") {
+      throw new ValidationError(
+        "Cannot void payments on a completed (sold) booking. Reverse the sale or process a buyback first.",
+      );
+    }
+
+    const [unit] = await tx
+      .select()
+      .from(units)
+      .where(eq(units.id, booking.unitId))
+      .for("update");
+
+    if (!unit) {
+      throw new NotFoundError("Unit not found");
+    }
+
+    const allInstRows = await tx
+      .select()
+      .from(installments)
+      .where(eq(installments.bookingId, booking.id))
+      .orderBy(asc(installments.seq))
+      .for("update");
+
+    const allPayments = await tx
+      .select()
+      .from(payments)
+      .where(eq(payments.bookingId, booking.id))
+      .orderBy(asc(payments.id))
+      .for("update");
+
+    const payment = allPayments.find((p) => p.id === parsed.paymentId);
     if (!payment) {
       throw new NotFoundError("Payment not found");
     }
 
     if (payment.isVoided) {
       throw new ValidationError("Payment is already voided");
-    }
-
-    const [booking] = await tx
-      .select()
-      .from(bookings)
-      .where(eq(bookings.id, payment.bookingId))
-      .for("update");
-
-    if (!booking) {
-      throw new NotFoundError("Booking not found");
     }
 
     const beforeState = {
@@ -373,18 +571,10 @@ export async function voidPayment(input: unknown) {
       })
       .where(eq(payments.id, payment.id));
 
-    // Fetch all payments and installments for recalculation
-    const allPayments = await tx
-      .select()
-      .from(payments)
-      .where(eq(payments.bookingId, booking.id))
-      .for("update");
-
-    const allInstRows = await tx
-      .select()
-      .from(installments)
-      .where(eq(installments.bookingId, booking.id))
-      .for("update");
+    const updatedPayments = allPayments.map((p) =>
+      p.id === payment.id ? { ...p, isVoided: true, voidedAt: now } : p,
+    );
+    const existingPaidAtById = new Map(allInstRows.map((i) => [i.id, i.paidAt]));
 
     const allocationResult = recalculateInstallmentAllocations({
       booking: {
@@ -394,9 +584,15 @@ export async function voidPayment(input: unknown) {
         tokenAdjustedAmount: booking.tokenAdjustedAmount,
       },
       installments: allInstRows,
-      payments: allPayments,
+      payments: updatedPayments,
       asOfDate: now,
     });
+
+    const surchargePaidById = recalculateSurchargePaidAmounts(
+      allInstRows,
+      updatedPayments,
+      booking.surchargeExempt,
+    );
 
     // Update installments
     for (const alloc of allocationResult.installments) {
@@ -406,13 +602,18 @@ export async function voidPayment(input: unknown) {
           paidAmount: alloc.paidAmount,
           status: alloc.status,
           receiptNos: alloc.receiptNos,
-          paidAt: alloc.status === "PAID" ? alloc.dueDate : null,
+          paidAt: resolveInstallmentPaidAt(
+            alloc,
+            updatedPayments,
+            existingPaidAtById.get(alloc.id),
+            now,
+          ),
+          surchargePaidAmount: surchargePaidById.get(alloc.id) ?? "0.00",
           updatedAt: now,
         })
         .where(eq(installments.id, alloc.id));
     }
 
-    // Update booking paidTotal and reset status if needed
     const newStatus = allocationResult.isCompleted ? "COMPLETED" : "ACTIVE";
     await tx
       .update(bookings)
@@ -465,13 +666,64 @@ export async function editPayment(input: unknown) {
   const session = await requireSession();
   assertCan(session.user.role, "payments.edit");
 
+  const [paymentRef] = await db
+    .select({ id: payments.id, bookingId: payments.bookingId })
+    .from(payments)
+    .where(eq(payments.id, parsed.paymentId))
+    .limit(1);
+
+  if (!paymentRef) {
+    throw new NotFoundError("Payment not found");
+  }
+
   const result = await db.transaction(async (tx) => {
-    const [payment] = await tx
+    const [booking] = await tx
       .select()
-      .from(payments)
-      .where(eq(payments.id, parsed.paymentId))
+      .from(bookings)
+      .where(eq(bookings.id, paymentRef.bookingId))
       .for("update");
 
+    if (!booking) {
+      throw new NotFoundError("Booking not found");
+    }
+
+    if (booking.status === "RETURNED" || booking.status === "CANCELLED") {
+      throw new ValidationError(
+        `Cannot edit payments on ${booking.status.toLowerCase()} bookings.`,
+      );
+    }
+
+    if (booking.status === "COMPLETED") {
+      throw new ValidationError(
+        "Cannot edit payments on a completed (sold) booking. Reverse the sale or process a buyback first.",
+      );
+    }
+
+    const [unit] = await tx
+      .select()
+      .from(units)
+      .where(eq(units.id, booking.unitId))
+      .for("update");
+
+    if (!unit) {
+      throw new NotFoundError("Unit not found");
+    }
+
+    const allInstRows = await tx
+      .select()
+      .from(installments)
+      .where(eq(installments.bookingId, booking.id))
+      .orderBy(asc(installments.seq))
+      .for("update");
+
+    const allPayments = await tx
+      .select()
+      .from(payments)
+      .where(eq(payments.bookingId, booking.id))
+      .orderBy(asc(payments.id))
+      .for("update");
+
+    const payment = allPayments.find((p) => p.id === parsed.paymentId);
     if (!payment) {
       throw new NotFoundError("Payment not found");
     }
@@ -480,14 +732,9 @@ export async function editPayment(input: unknown) {
       throw new ValidationError("Cannot edit a voided payment");
     }
 
-    const [booking] = await tx
-      .select()
-      .from(bookings)
-      .where(eq(bookings.id, payment.bookingId))
-      .for("update");
-
-    if (!booking) {
-      throw new NotFoundError("Booking not found");
+    const newAmountPaisa = parseDecimal(parsed.amountPkr);
+    if (newAmountPaisa <= 0n) {
+      throw new ValidationError("Payment amount must be greater than zero.");
     }
 
     const beforeState = {
@@ -503,6 +750,38 @@ export async function editPayment(input: unknown) {
     const now = new Date();
     const paidAt = parsed.paidAt ? new Date(parsed.paidAt) : payment.paidAt;
 
+    const updatedPayments = allPayments.map((p) =>
+      p.id === payment.id
+        ? {
+            ...p,
+            amount: parsed.amountPkr,
+            method: parsed.method,
+            chequeNo: parsed.chequeNo?.trim() || null,
+            bank: parsed.bank?.trim() || null,
+            paidAt,
+            notes: parsed.notes?.trim() || null,
+          }
+        : p,
+    );
+
+    const allocationResult = recalculateInstallmentAllocations({
+      booking: {
+        id: booking.id,
+        netPrice: booking.netPrice,
+        downPayment: booking.downPayment,
+        tokenAdjustedAmount: booking.tokenAdjustedAmount,
+      },
+      installments: allInstRows,
+      payments: updatedPayments,
+      asOfDate: now,
+    });
+
+    if (parseDecimal(allocationResult.paidTotalPkr) > parseDecimal(booking.netPrice)) {
+      throw new ValidationError(
+        `Edited payment total (Rs ${allocationResult.paidTotalPkr}) exceeds booking net price (Rs ${booking.netPrice}).`,
+      );
+    }
+
     await tx
       .update(payments)
       .set({
@@ -516,30 +795,12 @@ export async function editPayment(input: unknown) {
       })
       .where(eq(payments.id, payment.id));
 
-    // Fetch all payments for booking and recalculate allocations
-    const allPayments = await tx
-      .select()
-      .from(payments)
-      .where(eq(payments.bookingId, booking.id))
-      .for("update");
-
-    const allInstRows = await tx
-      .select()
-      .from(installments)
-      .where(eq(installments.bookingId, booking.id))
-      .for("update");
-
-    const allocationResult = recalculateInstallmentAllocations({
-      booking: {
-        id: booking.id,
-        netPrice: booking.netPrice,
-        downPayment: booking.downPayment,
-        tokenAdjustedAmount: booking.tokenAdjustedAmount,
-      },
-      installments: allInstRows,
-      payments: allPayments,
-      asOfDate: now,
-    });
+    const existingPaidAtById = new Map(allInstRows.map((i) => [i.id, i.paidAt]));
+    const surchargePaidById = recalculateSurchargePaidAmounts(
+      allInstRows,
+      updatedPayments,
+      booking.surchargeExempt,
+    );
 
     for (const alloc of allocationResult.installments) {
       await tx
@@ -548,6 +809,13 @@ export async function editPayment(input: unknown) {
           paidAmount: alloc.paidAmount,
           status: alloc.status,
           receiptNos: alloc.receiptNos,
+          paidAt: resolveInstallmentPaidAt(
+            alloc,
+            updatedPayments,
+            existingPaidAtById.get(alloc.id),
+            now,
+          ),
+          surchargePaidAmount: surchargePaidById.get(alloc.id) ?? "0.00",
           updatedAt: now,
         })
         .where(eq(installments.id, alloc.id));
@@ -577,6 +845,36 @@ export async function editPayment(input: unknown) {
         newBookingStatus: newStatus,
       },
     });
+
+    // If edited payment completes the booking, sync unit -> SOLD and create sales row
+    if (allocationResult.isCompleted && unit.status === "BOOKED") {
+      await changeUnitStatusInTx(
+        tx,
+        {
+          unitId: unit.id,
+          expectedVersion: unit.version,
+          toStatus: "SOLD",
+          bookingRef: booking.bookingNo,
+          soldPricePkr: booking.netPrice,
+          reason: `100% paid on booking ${booking.bookingNo} (payment edit)`,
+        },
+        session.user,
+      );
+
+      await tx.insert(sales).values({
+        unitId: unit.id,
+        clientId: booking.clientId,
+        bookingId: booking.id,
+        serialNo: booking.serialNo,
+        applicationFormNo: booking.applicationFormNo,
+        registrationNo: booking.registrationNo,
+        salePrice: booking.netPrice,
+        soldAt: paidAt,
+        notes: `Completed booking ${booking.bookingNo}`,
+        status: "ACTIVE",
+        createdBy: session.user.id,
+      });
+    }
 
     return {
       paymentId: payment.id,
@@ -628,9 +926,12 @@ export async function rescheduleInstallments(input: unknown) {
       .orderBy(asc(installments.seq))
       .for("update");
 
-    // Calculate remaining unpaid balance across all unpaid installments
+    // Calculate remaining unpaid balance across all unpaid installments.
+    // Never delete PARTIAL installments (doing so would erase paidAmount/receiptNos and
+    // break future waterfall recalculations); instead freeze them at their paidAmount.
     let unpaidBalancePaisa = 0n;
-    const unpaidInstIds: string[] = [];
+    const unpaidInstIdsToDelete: string[] = [];
+    const partialInstToFreeze: Array<{ id: string; paidAmount: string }> = [];
 
     for (const inst of existingInst) {
       const amtP = parseDecimal(inst.amount);
@@ -638,7 +939,11 @@ export async function rescheduleInstallments(input: unknown) {
       const rem = amtP - paidP;
       if (rem > 0n && inst.status !== "PAID" && inst.status !== "CANCELLED") {
         unpaidBalancePaisa += rem;
-        unpaidInstIds.push(inst.id);
+        if (paidP > 0n) {
+          partialInstToFreeze.push({ id: inst.id, paidAmount: inst.paidAmount });
+        } else {
+          unpaidInstIdsToDelete.push(inst.id);
+        }
       }
     }
 
@@ -664,17 +969,34 @@ export async function rescheduleInstallments(input: unknown) {
       status: inst.status,
     }));
 
-    // Delete existing unpaid installments that are being replaced
-    if (unpaidInstIds.length > 0) {
-      await tx.delete(installments).where(inArray(installments.id, unpaidInstIds));
+    const now = new Date();
+
+    // Freeze partially paid installments at their paid amount so historical receipts & totals stay intact
+    for (const partial of partialInstToFreeze) {
+      await tx
+        .update(installments)
+        .set({
+          amount: partial.paidAmount,
+          status: "PAID",
+          paidAt: now,
+          updatedAt: now,
+        })
+        .where(eq(installments.id, partial.id));
     }
 
-    // Determine starting sequence number for new installments
+    // Delete only completely unpaid installments that are being replaced
+    if (unpaidInstIdsToDelete.length > 0) {
+      await tx
+        .delete(installments)
+        .where(inArray(installments.id, unpaidInstIdsToDelete));
+    }
+
+    // Determine starting sequence number for new installments from all kept rows
+    const deletedSet = new Set(unpaidInstIdsToDelete);
     const paidSeqMax = existingInst
-      .filter((i) => !unpaidInstIds.includes(i.id))
+      .filter((i) => !deletedSet.has(i.id))
       .reduce((max, i) => Math.max(max, i.seq), 0);
 
-    const now = new Date();
     // Insert new rescheduled installments
     const inserted = await tx
       .insert(installments)
@@ -706,6 +1028,7 @@ export async function rescheduleInstallments(input: unknown) {
       after: {
         reason: parsed.reason.trim(),
         unpaidBalancePkr,
+        frozenPartialCount: partialInstToFreeze.length,
         newInstallmentCount: inserted.length,
         newInstallments: inserted.map((i) => ({
           seq: i.seq,

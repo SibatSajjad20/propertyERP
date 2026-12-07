@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import * as XLSX from "xlsx";
+import ExcelJS from "exceljs";
 import { parseSpreadsheetBuffer } from "@/features/import/excel";
 import { IMPORT_CHUNK_SIZE } from "@/features/import/types";
 import {
@@ -79,17 +79,22 @@ function buildInventoryRows(count: number): unknown[][] {
   return rows;
 }
 
-function workbookBuffer(sheets: Array<{ name: string; rows: unknown[][] }>): Buffer {
-  const wb = XLSX.utils.book_new();
+async function workbookBuffer(
+  sheets: Array<{ name: string; rows: unknown[][] }>,
+): Promise<Buffer> {
+  const wb = new ExcelJS.Workbook();
   for (const sheet of sheets) {
-    const ws = XLSX.utils.aoa_to_sheet(sheet.rows);
-    XLSX.utils.book_append_sheet(wb, ws, sheet.name);
+    const ws = wb.addWorksheet(sheet.name);
+    for (const row of sheet.rows) {
+      ws.addRow(row);
+    }
   }
-  return Buffer.from(XLSX.write(wb, { type: "buffer", bookType: "xlsx" }));
+  const out = await wb.xlsx.writeBuffer();
+  return Buffer.from(out);
 }
 
 describe("multi-sheet inventory import", () => {
-  it("picks Inventory List from a 3-sheet workbook, parses 368 rows, and counts sum to 368", () => {
+  it("picks Inventory List from a 3-sheet workbook, parses 368 rows, and counts sum to 368", async () => {
     const formSheet = [
       ["Sardar's Mall", "Unit form"],
       ["Printed on", "2026-01-01"],
@@ -99,13 +104,13 @@ describe("multi-sheet inventory import", () => {
       ["SUBTOTAL", "368"],
       ["Grand Total", "1"],
     ];
-    const buffer = workbookBuffer([
+    const buffer = await workbookBuffer([
       { name: "Cover", rows: formSheet },
       { name: "Inventory List", rows: inventory },
       { name: "Totals", rows: summary },
     ]);
 
-    const parsed = parseSpreadsheetBuffer(buffer, "sardars.xlsx");
+    const parsed = await parseSpreadsheetBuffer(buffer, "sardars.xlsx");
     expect(parsed.sheetName).toBe("Inventory List");
     expect(parsed.dataRows).toBe(368);
 
@@ -128,12 +133,12 @@ describe("multi-sheet inventory import", () => {
     expect(result.validCount + result.warningCount).toBeGreaterThanOrEqual(324);
   });
 
-  it("parses and validates a 5000-row sheet under 5s and chunks at 250", () => {
+  it("parses and validates a 5000-row sheet under 5s and chunks at 250", async () => {
     const started = performance.now();
-    const buffer = workbookBuffer([
+    const buffer = await workbookBuffer([
       { name: "Inventory List", rows: buildInventoryRows(5000) },
     ]);
-    const parsed = parseSpreadsheetBuffer(buffer, "large.xlsx");
+    const parsed = await parseSpreadsheetBuffer(buffer, "large.xlsx");
     const mapping = detectHeaderMapping(parsed.headers);
     const result = validateImportBatch(
       parsed.rawRows,

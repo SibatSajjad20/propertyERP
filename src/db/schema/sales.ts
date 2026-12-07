@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   boolean,
   index,
@@ -131,7 +132,11 @@ export const reservations = pgTable(
     index("reservations_client_id_idx").on(table.clientId),
     index("reservations_status_idx").on(table.status),
     index("reservations_expires_at_idx").on(table.expiresAt),
+    index("reservations_status_expires_at_idx").on(table.status, table.expiresAt),
     uniqueIndex("reservations_token_receipt_no_idx").on(table.tokenReceiptNo),
+    uniqueIndex("reservations_one_active_per_unit_idx")
+      .on(table.unitId)
+      .where(sql`${table.status} = 'ACTIVE'`),
   ],
 );
 
@@ -240,6 +245,9 @@ export const bookings = pgTable(
     index("bookings_status_idx").on(table.status),
     index("bookings_created_at_idx").on(table.createdAt),
     index("bookings_status_created_at_idx").on(table.status, table.createdAt),
+    uniqueIndex("bookings_one_active_per_unit_idx")
+      .on(table.unitId)
+      .where(sql`${table.status} = 'ACTIVE'`),
   ],
 );
 
@@ -286,6 +294,7 @@ export const installments = pgTable(
     index("installments_booking_id_idx").on(table.bookingId),
     index("installments_due_date_idx").on(table.dueDate),
     index("installments_status_idx").on(table.status),
+    index("installments_status_due_date_idx").on(table.status, table.dueDate),
     index("installments_paid_at_idx").on(table.paidAt),
     index("installments_booking_status_due_idx").on(
       table.bookingId,
@@ -303,6 +312,7 @@ export const payments = pgTable(
       .notNull()
       .references(() => bookings.id, { onDelete: "restrict" }),
     receiptNo: text("receipt_no").notNull(),
+    idempotencyKey: text("idempotency_key"),
     category: paymentCategoryEnum("category").default("INSTALLMENT").notNull(),
     amount: numeric("amount", { precision: 14, scale: 2 }).notNull(),
     surchargeAmount: numeric("surcharge_amount", { precision: 14, scale: 2 })
@@ -328,6 +338,9 @@ export const payments = pgTable(
   },
   (table) => [
     uniqueIndex("payments_receipt_no_idx").on(table.receiptNo),
+    uniqueIndex("payments_idempotency_key_idx")
+      .on(table.idempotencyKey)
+      .where(sql`${table.idempotencyKey} is not null`),
     index("payments_booking_id_idx").on(table.bookingId),
     index("payments_paid_at_idx").on(table.paidAt),
     index("payments_is_voided_idx").on(table.isVoided),
@@ -372,6 +385,9 @@ export const sales = pgTable(
     index("sales_status_idx").on(table.status),
     index("sales_sold_at_idx").on(table.soldAt),
     index("sales_booking_id_idx").on(table.bookingId),
+    uniqueIndex("sales_one_active_per_unit_idx")
+      .on(table.unitId)
+      .where(sql`${table.status} = 'ACTIVE'`),
   ],
 );
 

@@ -6,9 +6,13 @@ const connectSrc = isDev
   ? "connect-src 'self' https: wss: http://localhost:* http://127.0.0.1:*"
   : "connect-src 'self' https: wss:";
 
+const scriptSrc = isDev
+  ? "script-src 'self' 'unsafe-inline' 'unsafe-eval'"
+  : "script-src 'self' 'unsafe-inline'";
+
 const cspDirectives = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
+  scriptSrc,
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' blob: data: https:",
   "font-src 'self' data:",

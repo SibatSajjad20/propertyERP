@@ -1,20 +1,23 @@
 "use server";
 
 import { and, eq, isNull, ne } from "drizzle-orm";
-import type { UserRole } from "@/db/schema/enums";
-import type { ChangeUnitStatusInput } from "./schema";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { db } from "@/db";
 import { auditLog } from "@/db/schema/audit";
 import { blocks, categories, floors } from "@/db/schema/property";
-import { rateHistory, units, unitStatusHistory } from "@/db/schema/units";
+import { rateHistory, units } from "@/db/schema/units";
 import { requireSession } from "@/lib/auth";
-import { ConflictError, NotFoundError, ValidationError } from "@/lib/errors";
+import {
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+  ValidationError,
+} from "@/lib/errors";
 import { logger } from "@/lib/logger";
-import { effectivePricingArea } from "@/lib/area";
-import { computeTotalPrice, moneyEquals } from "@/lib/money";
+import { moneyEquals } from "@/lib/money";
 import { assertCan } from "@/lib/permissions";
 import { invalidateDashboardBundleCache } from "@/features/dashboard/queries";
+import { changeUnitStatusInTx } from "./status-service";
 import {
   getInventoryFilterOptions,
   getUnitById,
@@ -31,14 +34,6 @@ import {
   updateUnitSchema,
   type InventoryQuery,
 } from "./schema";
-import {
-  assertTransition,
-  BOOKING_REF_REQUIRED_MESSAGE,
-  NOT_SELLABLE_MESSAGE,
-  REVERSE_REASON_MESSAGE,
-  REVERSE_REASON_MIN,
-  CANCELLATION_REASON_MESSAGE,
-} from "./status";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -318,6 +313,11 @@ export async function archiveUnit(input: unknown) {
     if (current.version !== parsed.version) {
       staleUnit();
     }
+    if (current.status !== "AVAILABLE") {
+      throw new ValidationError(
+        `Only AVAILABLE units can be archived (current status: ${current.status}).`,
+      );
+    }
 
     const [row] = await tx
       .update(units)
@@ -347,167 +347,26 @@ export async function archiveUnit(input: unknown) {
   return archived;
 }
 
-export async function changeUnitStatusInTx(
-  tx: Tx,
-  parsed: ChangeUnitStatusInput,
-  sessionUser: { id: string; role: UserRole },
-) {
-  assertCan(sessionUser.role, "units.change_status");
-
-  if (parsed.toStatus === "SOLD") {
-    assertCan(sessionUser.role, "units.sell");
-  }
-
-  const [current] = await tx
-    .select()
-    .from(units)
-    .where(and(eq(units.id, parsed.unitId), isNull(units.archivedAt)))
-    .for("update");
-
-  if (!current || current.archivedAt) {
-    throw new NotFoundError("Unit not found");
-  }
-  if (current.version !== parsed.expectedVersion) {
-    staleUnit();
-  }
-
-  assertTransition(current.status, parsed.toStatus);
-
-  const reversing = current.status === "SOLD" && parsed.toStatus === "AVAILABLE";
-  if (reversing) {
-    assertCan(sessionUser.role, "units.reverse_sale");
-    if (!parsed.reason || parsed.reason.length < REVERSE_REASON_MIN) {
-      throw new ValidationError(REVERSE_REASON_MESSAGE);
-    }
-  }
-
-  const returningBooking = current.status === "BOOKED" && parsed.toStatus === "AVAILABLE";
-  if (returningBooking) {
-    assertCan(sessionUser.role, "bookings.cancel");
-    if (!parsed.reason || parsed.reason.length < REVERSE_REASON_MIN) {
-      throw new ValidationError(CANCELLATION_REASON_MESSAGE);
-    }
-  }
-
-  const cancellingReservation =
-    current.status === "RESERVED" && parsed.toStatus === "AVAILABLE";
-  if (cancellingReservation) {
-    assertCan(sessionUser.role, "reservations.cancel");
-  }
-
-  if (parsed.toStatus === "RESERVED") {
-    assertCan(sessionUser.role, "reservations.create");
-  }
-
-  if (parsed.toStatus === "BOOKED") {
-    assertCan(sessionUser.role, "bookings.create");
-  }
-
-  if (parsed.toStatus === "SOLD") {
-    if (!current.isSellable) {
-      throw new ValidationError(NOT_SELLABLE_MESSAGE);
-    }
-    if (!parsed.bookingRef) {
-      throw new ValidationError(BOOKING_REF_REQUIRED_MESSAGE);
-    }
-  }
-
-  const now = new Date();
-  const frozenPrice =
-    parsed.toStatus === "SOLD"
-      ? (parsed.soldPricePkr ??
-        computeTotalPrice(
-          current.ratePerSqftPkr,
-          effectivePricingArea(current.grossAreaSqft, current.netAreaSqft),
-          current.priceAdjustmentPkr,
-        ))
-      : null;
-  const historySoldPrice = reversing ? current.soldPricePkr : frozenPrice;
-  const historyBookingRef = reversing
-    ? current.bookingRef
-    : (parsed.bookingRef ?? current.bookingRef ?? null);
-
-  const [row] = await tx
-    .update(units)
-    .set(
-      parsed.toStatus === "SOLD"
-        ? {
-            status: parsed.toStatus,
-            soldPricePkr: frozenPrice,
-            soldAt: now,
-            soldBy: sessionUser.id,
-            bookingRef: parsed.bookingRef ?? current.bookingRef,
-            version: current.version + 1,
-            updatedAt: now,
-          }
-        : parsed.toStatus === "BOOKED"
-          ? {
-              status: parsed.toStatus,
-              soldPricePkr: null,
-              soldAt: null,
-              soldBy: null,
-              bookingRef: parsed.bookingRef ?? current.bookingRef,
-              version: current.version + 1,
-              updatedAt: now,
-            }
-          : parsed.toStatus === "RESERVED"
-            ? {
-                status: parsed.toStatus,
-                soldPricePkr: null,
-                soldAt: null,
-                soldBy: null,
-                bookingRef: parsed.bookingRef ?? current.bookingRef,
-                version: current.version + 1,
-                updatedAt: now,
-              }
-            : {
-                status: parsed.toStatus,
-                soldPricePkr: null,
-                soldAt: null,
-                soldBy: null,
-                bookingRef: current.bookingRef,
-                version: current.version + 1,
-                updatedAt: now,
-              },
-    )
-    .where(eq(units.id, current.id))
-    .returning();
-
-  if (!row) {
-    staleUnit();
-  }
-
-  await tx.insert(unitStatusHistory).values({
-    unitId: current.id,
-    fromStatus: current.status,
-    toStatus: parsed.toStatus,
-    reason: parsed.reason ?? null,
-    bookingRef: historyBookingRef,
-    soldPricePkr: historySoldPrice,
-    actorId: sessionUser.id,
-  });
-
-  await writeAudit(tx, {
-    actorId: sessionUser.id,
-    entityId: current.id,
-    action: reversing
-      ? "REVERSE_SALE"
-      : parsed.toStatus === "SOLD"
-        ? "SALE"
-        : "STATUS_CHANGE",
-    before: current,
-    after: row,
-  });
-
-  return { row, fromStatus: current.status };
-}
-
 export async function changeUnitStatus(input: unknown) {
   const parsed = changeUnitStatusSchema.parse(input);
   const session = await requireSession();
 
+  // Public status transitions must never accept caller-supplied sale prices
+  // (bypasses discount limits) or fabricate RESERVED/BOOKED states without
+  // their corresponding reservation/booking contracts.
+  if (parsed.soldPricePkr !== undefined) {
+    throw new ForbiddenError(
+      "Custom sale prices must be set through the Direct Sale or Booking workflow.",
+    );
+  }
+  if (parsed.toStatus === "RESERVED" || parsed.toStatus === "BOOKED") {
+    throw new ValidationError(
+      "Use the Reservation or Booking workflow to reserve or book a unit.",
+    );
+  }
+
   const after = await db.transaction(async (tx) => {
-    return changeUnitStatusInTx(tx, parsed, session.user);
+    return changeUnitStatusInTx(tx, { ...parsed, soldPricePkr: undefined }, session.user);
   });
 
   logger.info(

@@ -1,7 +1,7 @@
 "use server";
 
 import { requireSession } from "@/lib/auth";
-import { assertCan } from "@/lib/permissions";
+import { assertCan, can } from "@/lib/permissions";
 import {
   getDashboardBundle,
   getDashboardFilterOptions,
@@ -21,11 +21,11 @@ export async function getDashboardData(filter?: {
 }) {
   const session = await requireSession();
   assertCan(session.user.role, "dashboard.read");
-  const isSales = session.user.role === "SALES";
+  const canReadAudit = can(session.user.role, "audit.read");
 
   const [bundle, activities, filterOptions] = await Promise.all([
     getDashboardBundle(filter),
-    isSales ? Promise.resolve([]) : getRecentActivity(8),
+    canReadAudit ? getRecentActivity(8) : Promise.resolve([]),
     getDashboardFilterOptions(),
   ]);
 

@@ -1,12 +1,14 @@
 "use server";
 
 import { randomUUID } from "node:crypto";
-import { eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { auditLog } from "@/db/schema/audit";
 import { agreements, bookings, sales } from "@/db/schema/sales";
 import { CLIENT_DOCUMENTS_BUCKET } from "@/features/documents/constants";
+import { isValidAgreementPath } from "@/features/documents/storage-paths";
+import { allocateAgreementNumber } from "@/features/sales/document-numbers";
 import { requireSession } from "@/lib/auth";
 import { NotFoundError, ValidationError } from "@/lib/errors";
 import { assertCan } from "@/lib/permissions";
@@ -21,16 +23,7 @@ import {
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 async function nextAgreementNumber(tx: Tx): Promise<string> {
-  const year = new Date().getFullYear();
-  const prefix = `SM-AGR-${year}-`;
-  const [maxRow] = await tx
-    .select({
-      maxSeq: sql<number>`COALESCE(MAX(CASE WHEN SUBSTR(${agreements.agreementNo}, ${prefix.length + 1}) ~ '^[0-9]+$' THEN SUBSTR(${agreements.agreementNo}, ${prefix.length + 1})::int ELSE 0 END), 0)::int`,
-    })
-    .from(agreements)
-    .where(sql`${agreements.agreementNo} LIKE ${prefix + "%"}`);
-  const seq = Number(maxRow?.maxSeq ?? 0) + 1;
-  return `${prefix}${seq.toString().padStart(4, "0")}`;
+  return allocateAgreementNumber(tx, new Date());
 }
 
 export async function createAgreement(input: unknown) {
@@ -137,23 +130,67 @@ export async function updateAgreement(input: unknown) {
   }
   const data = parsed.data;
 
-  const [updated] = await db
-    .update(agreements)
-    .set({
-      sellerName: data.sellerName,
-      agreementDate: new Date(data.agreementDate),
-      anticipatedCompletionDate: data.anticipatedCompletionDate,
-      buyerNationality: data.buyerNationality,
-      nomineeNationality: data.nomineeNationality,
-      witness1Name: data.witness1Name?.trim() || null,
-      witness2Name: data.witness2Name?.trim() || null,
-      notes: data.notes?.trim() || null,
-      updatedAt: new Date(),
-    })
-    .where(eq(agreements.id, data.id))
-    .returning();
+  const updated = await db.transaction(async (tx) => {
+    const [current] = await tx
+      .select()
+      .from(agreements)
+      .where(eq(agreements.id, data.id))
+      .for("update");
 
-  if (!updated) throw new NotFoundError("Agreement not found");
+    if (!current) throw new NotFoundError("Agreement not found");
+    if (current.status === "SIGNED_UPLOADED") {
+      throw new ValidationError(
+        "Cannot modify an agreement after the signed copy has been uploaded.",
+      );
+    }
+
+    const [row] = await tx
+      .update(agreements)
+      .set({
+        sellerName: data.sellerName,
+        agreementDate: new Date(data.agreementDate),
+        anticipatedCompletionDate: data.anticipatedCompletionDate,
+        buyerNationality: data.buyerNationality,
+        nomineeNationality: data.nomineeNationality,
+        witness1Name: data.witness1Name?.trim() || null,
+        witness2Name: data.witness2Name?.trim() || null,
+        notes: data.notes?.trim() || null,
+        updatedAt: new Date(),
+      })
+      .where(eq(agreements.id, data.id))
+      .returning();
+
+    if (!row) throw new NotFoundError("Agreement not found");
+
+    await tx.insert(auditLog).values({
+      actorId: session.user.id,
+      entity: "agreement",
+      entityId: row.id,
+      action: "UPDATE",
+      before: {
+        sellerName: current.sellerName,
+        agreementDate: current.agreementDate,
+        anticipatedCompletionDate: current.anticipatedCompletionDate,
+        buyerNationality: current.buyerNationality,
+        nomineeNationality: current.nomineeNationality,
+        witness1Name: current.witness1Name,
+        witness2Name: current.witness2Name,
+        notes: current.notes,
+      },
+      after: {
+        sellerName: row.sellerName,
+        agreementDate: row.agreementDate,
+        anticipatedCompletionDate: row.anticipatedCompletionDate,
+        buyerNationality: row.buyerNationality,
+        nomineeNationality: row.nomineeNationality,
+        witness1Name: row.witness1Name,
+        witness2Name: row.witness2Name,
+        notes: row.notes,
+      },
+    });
+
+    return row;
+  });
 
   revalidatePath("/agreements");
   revalidatePath(`/agreements/${data.id}`);
@@ -220,8 +257,18 @@ export async function completeSignedAgreementUpload(input: unknown) {
     );
   }
 
-  if (!parsed.data.storagePath.startsWith(`agreements/${parsed.data.agreementId}/`)) {
+  if (!isValidAgreementPath(parsed.data.agreementId, parsed.data.storagePath)) {
     throw new ValidationError("Invalid storage path");
+  }
+
+  if (isStorageConfigured()) {
+    const supabase = getSupabaseServer();
+    const { data: signed, error: signedError } = await supabase.storage
+      .from(CLIENT_DOCUMENTS_BUCKET)
+      .createSignedUrls([parsed.data.storagePath], 30);
+    if (signedError || !signed?.[0]?.signedUrl || signed[0].error) {
+      throw new ValidationError("Signed agreement file was not found in storage.");
+    }
   }
 
   const now = new Date();

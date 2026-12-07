@@ -21,6 +21,7 @@ import {
   SIGNED_READ_SECONDS,
   thumbnailStoragePath,
 } from "./constants";
+import { isValidClientDocumentPath } from "./storage-paths";
 import { listCurrentDocumentsForClient, loadSignedUrlsForDocumentIds } from "./queries";
 import { timed } from "./timing";
 import {
@@ -92,19 +93,36 @@ function assertPathMatches(opts: {
   if (opts.ownerType === "KIN" && !opts.kinId) {
     throw new ValidationError("Next of kin is required for this document");
   }
-  const expectedPrefix =
-    opts.ownerType === "KIN" ? `kin/${opts.kinId}/` : `clients/${opts.clientId}/`;
-  if (!opts.storagePath.startsWith(expectedPrefix)) {
-    throw new ValidationError("Invalid storage path");
-  }
-  if (!opts.storagePath.includes(`${opts.docType}-`)) {
+  if (!isValidClientDocumentPath(opts)) {
     throw new ValidationError("Invalid storage path");
   }
 }
 
+async function fetchStorageObjectMetadata(
+  storagePath: string,
+): Promise<{ sizeBytes?: number; mimeType?: string } | null> {
+  const slash = storagePath.lastIndexOf("/");
+  if (slash <= 0) return null;
+  const folder = storagePath.slice(0, slash);
+  const fileName = storagePath.slice(slash + 1);
+  const supabase = getSupabaseServer();
+  const { data, error } = await supabase.storage
+    .from(CLIENT_DOCUMENTS_BUCKET)
+    .list(folder, { search: fileName, limit: 10 });
+  if (error || !data) return null;
+  const match = data.find((entry) => entry.name === fileName);
+  if (!match?.metadata) return null;
+  const meta = match.metadata as { size?: unknown; mimetype?: unknown };
+  return {
+    sizeBytes: typeof meta.size === "number" ? meta.size : undefined,
+    mimeType: typeof meta.mimetype === "string" ? meta.mimetype : undefined,
+  };
+}
+
 async function assertStorageObjectsExist(paths: string[]) {
   const unique = [...new Set(paths.filter(Boolean))];
-  if (unique.length === 0) return;
+  if (unique.length === 0)
+    return new Map<string, { sizeBytes?: number; mimeType?: string }>();
   const supabase = getSupabaseServer();
   const { data, error } = await supabase.storage
     .from(CLIENT_DOCUMENTS_BUCKET)
@@ -117,6 +135,15 @@ async function assertStorageObjectsExist(paths: string[]) {
   if (missing) {
     throw new ValidationError("Upload was not found in storage");
   }
+
+  const metadataMap = new Map<string, { sizeBytes?: number; mimeType?: string }>();
+  await Promise.all(
+    unique.map(async (path) => {
+      const meta = await fetchStorageObjectMetadata(path);
+      if (meta) metadataMap.set(path, meta);
+    }),
+  );
+  return metadataMap;
 }
 
 function currentDocFilters(opts: {
@@ -285,7 +312,17 @@ export async function completeDocumentUpload(input: unknown) {
     }
     assertPathMatches(parsed);
 
-    await assertStorageObjectsExist([parsed.storagePath]);
+    const metadataMap = await assertStorageObjectsExist([parsed.storagePath]);
+    const actualMeta = metadataMap.get(parsed.storagePath);
+    const verifiedSizeBytes = actualMeta?.sizeBytes ?? parsed.sizeBytes;
+    const verifiedMimeType = actualMeta?.mimeType ?? parsed.mimeType;
+
+    if (verifiedSizeBytes > MAX_DOCUMENT_BYTES) {
+      throw new ValidationError("File must be 5 MB or smaller");
+    }
+    if (!assertAllowedMime(parsed.docType, verifiedMimeType)) {
+      throw new ValidationError("Unsupported file type");
+    }
 
     const now = new Date();
     const saved = await db.transaction(async (tx) => {
@@ -323,8 +360,8 @@ export async function completeDocumentUpload(input: unknown) {
           kinId: parsed.ownerType === "KIN" ? (parsed.kinId ?? null) : null,
           docType: parsed.docType,
           storagePath: parsed.storagePath,
-          mimeType: parsed.mimeType,
-          sizeBytes: parsed.sizeBytes,
+          mimeType: verifiedMimeType,
+          sizeBytes: verifiedSizeBytes,
           uploadedBy: session.user.id,
         })
         .returning();
@@ -567,12 +604,26 @@ export async function finalizeUploads(input: unknown) {
         }
         storagePaths.push(doc.storagePath);
       }
-      await assertStorageObjectsExist(storagePaths);
+      const metadataMap = await assertStorageObjectsExist(storagePaths);
+      for (const doc of parsed.docs) {
+        const actualMeta = metadataMap.get(doc.storagePath);
+        const verifiedSize = actualMeta?.sizeBytes ?? doc.sizeBytes;
+        const verifiedMime = actualMeta?.mimeType ?? doc.mimeType;
+        if (verifiedSize > MAX_DOCUMENT_BYTES) {
+          throw new ValidationError("File must be 5 MB or smaller");
+        }
+        if (!assertAllowedMime(doc.docType, verifiedMime)) {
+          throw new ValidationError("Unsupported file type");
+        }
+      }
 
       const now = new Date();
       const saved = await db.transaction(async (tx) => {
         const rows = [];
         for (const doc of parsed.docs) {
+          const actualMeta = metadataMap.get(doc.storagePath);
+          const verifiedSize = actualMeta?.sizeBytes ?? doc.sizeBytes;
+          const verifiedMime = actualMeta?.mimeType ?? doc.mimeType;
           const currentRows = await tx
             .select()
             .from(clientDocuments)
@@ -605,8 +656,8 @@ export async function finalizeUploads(input: unknown) {
               kinId: doc.ownerType === "KIN" ? (parsed.kinId ?? null) : null,
               docType: doc.docType,
               storagePath: doc.storagePath,
-              mimeType: doc.mimeType,
-              sizeBytes: doc.sizeBytes,
+              mimeType: verifiedMime,
+              sizeBytes: verifiedSize,
               uploadedBy: session.user.id,
             })
             .returning();

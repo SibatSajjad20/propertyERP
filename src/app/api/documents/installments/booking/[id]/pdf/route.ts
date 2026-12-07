@@ -4,7 +4,8 @@ import { getBookingDetail } from "@/features/sales/queries";
 import { InstallmentSchedulePdf } from "@/features/installments/pdf/installment-schedule-document";
 import { requireSession } from "@/lib/auth";
 import { assertCan } from "@/lib/permissions";
-import { errorMessage } from "@/lib/errors";
+import { errorMessage, errorStatus } from "@/lib/errors";
+import { sanitizeDownloadFilename } from "@/lib/http-filename";
 
 export const maxDuration = 60;
 
@@ -78,7 +79,9 @@ export async function GET(
       }),
     );
 
-    const filename = `sardars-mall-booking-${booking.bookingNo}-installment-schedule.pdf`;
+    const filename = sanitizeDownloadFilename(
+      `sardars-mall-booking-${booking.bookingNo}-installment-schedule.pdf`,
+    );
 
     return new NextResponse(new Uint8Array(pdfBuffer), {
       status: 200,
@@ -89,6 +92,6 @@ export async function GET(
     });
   } catch (error) {
     console.error("Installment schedule PDF export error:", error);
-    return new NextResponse(errorMessage(error), { status: 500 });
+    return new NextResponse(errorMessage(error), { status: errorStatus(error) });
   }
 }

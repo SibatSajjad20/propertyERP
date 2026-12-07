@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { renderToBuffer } from "@react-pdf/renderer";
-import { eq, or } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import {
   bookings,
@@ -15,7 +15,8 @@ import {
 } from "@/db/schema";
 import { requireSession } from "@/lib/auth";
 import { assertCan } from "@/lib/permissions";
-import { errorMessage } from "@/lib/errors";
+import { errorMessage, errorStatus } from "@/lib/errors";
+import { sanitizeDownloadFilename } from "@/lib/http-filename";
 import {
   PaymentReceiptPdf,
   type PaymentReceiptPdfData,
@@ -37,10 +38,10 @@ export async function GET(
 
     const { id } = await context.params;
 
-    // Find payment by UUID id or receiptNo
+    // Find payment by UUID id or receiptNo (never pass non-UUID string to uuid column)
     const paymentCondition = isUuid(id)
       ? eq(payments.id, id)
-      : or(eq(payments.id, id), eq(payments.receiptNo, id));
+      : eq(payments.receiptNo, id);
 
     const [paymentRow] = await db
       .select({
@@ -191,7 +192,7 @@ export async function GET(
     };
 
     const pdfBuffer = await renderToBuffer(PaymentReceiptPdf({ data: receiptData }));
-    const filename = `receipt-${paymentRow.receiptNo}.pdf`;
+    const filename = sanitizeDownloadFilename(`receipt-${paymentRow.receiptNo}.pdf`);
 
     return new NextResponse(new Uint8Array(pdfBuffer), {
       status: 200,
@@ -201,6 +202,6 @@ export async function GET(
       },
     });
   } catch (err) {
-    return new NextResponse(errorMessage(err), { status: 500 });
+    return new NextResponse(errorMessage(err), { status: errorStatus(err) });
   }
 }

@@ -127,6 +127,13 @@
       "when": 1796208338729,
       "tag": "0017_add_post_possession_payment",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796638257075,
+      "tag": "0018_powerful_the_leader",
+      "breakpoints": true
     }
   ]
 }

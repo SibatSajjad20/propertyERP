@@ -5,7 +5,8 @@ import { ClientLedgerPdf } from "@/features/reports/pdf/client-ledger-document";
 import { reportFiltersSchema, type ReportFilters } from "@/features/reports/schema";
 import { requireSession } from "@/lib/auth";
 import { assertCan } from "@/lib/permissions";
-import { errorMessage } from "@/lib/errors";
+import { errorMessage, errorStatus } from "@/lib/errors";
+import { sanitizeDownloadFilename } from "@/lib/http-filename";
 
 export const maxDuration = 60;
 
@@ -49,11 +50,12 @@ export async function GET(
 
     const pdfBuffer = await renderToBuffer(ClientLedgerPdf({ data, mode }));
     const stamp = new Date().toISOString().slice(0, 10);
-    const sanitizedName = data.client.fullName.replace(/[^a-zA-Z0-9_-]/g, "_");
     const unitTag = data.selectedUnitDetails?.unitCode
       ? `-${data.selectedUnitDetails.unitCode}`
       : "";
-    const filename = `sardars-mall-statement-${sanitizedName}${unitTag}-${stamp}.pdf`;
+    const filename = sanitizeDownloadFilename(
+      `sardars-mall-statement-${data.client.fullName}${unitTag}-${stamp}.pdf`,
+    );
 
     return new NextResponse(new Uint8Array(pdfBuffer), {
       status: 200,
@@ -66,6 +68,6 @@ export async function GET(
     });
   } catch (error) {
     console.error("Client ledger PDF export error:", error);
-    return new NextResponse(errorMessage(error), { status: 500 });
+    return new NextResponse(errorMessage(error), { status: errorStatus(error) });
   }
 }

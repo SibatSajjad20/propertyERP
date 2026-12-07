@@ -184,28 +184,54 @@ export async function getSummaryReport(
           .groupBy(units.status),
         db
           .select({
-            sales_count: sql<number>`count(*) filter (where ${sales.status} = 'ACTIVE' and ${sales.soldAt} >= ${startIso}::timestamptz and ${sales.soldAt} <= ${endIso}::timestamptz)::int`,
-            sales_total: sql<string>`coalesce(sum(${sales.salePrice}) filter (where ${sales.status} = 'ACTIVE' and ${sales.soldAt} >= ${startIso}::timestamptz and ${sales.soldAt} <= ${endIso}::timestamptz), 0)::text`,
-            direct_sales_total: sql<string>`coalesce(sum(${sales.salePrice}) filter (where ${sales.bookingId} is null and ${sales.status} = 'ACTIVE' and ${sales.soldAt} >= ${startIso}::timestamptz and ${sales.soldAt} <= ${endIso}::timestamptz), 0)::text`,
+            sales_count: sql<number>`count(*)::int`,
+            sales_total: sql<string>`coalesce(sum(${sales.salePrice}), 0)::text`,
+            direct_sales_total: sql<string>`coalesce(sum(${sales.salePrice}) filter (where ${sales.bookingId} is null), 0)::text`,
           })
-          .from(sales),
+          .from(sales)
+          .where(
+            and(
+              eq(sales.status, "ACTIVE"),
+              sql`${sales.soldAt} >= ${startIso}::timestamptz`,
+              sql`${sales.soldAt} <= ${endIso}::timestamptz`,
+            ),
+          ),
         db
           .select({
-            payments_total: sql<string>`coalesce(sum(${payments.amount}) filter (where ${payments.isVoided} = false and ${payments.paidAt} >= ${startIso}::timestamptz and ${payments.paidAt} <= ${endIso}::timestamptz), 0)::text`,
+            payments_total: sql<string>`coalesce(sum(${payments.amount}), 0)::text`,
           })
-          .from(payments),
+          .from(payments)
+          .where(
+            and(
+              eq(payments.isVoided, false),
+              sql`${payments.paidAt} >= ${startIso}::timestamptz`,
+              sql`${payments.paidAt} <= ${endIso}::timestamptz`,
+            ),
+          ),
         db
           .select({
-            refunds_count: sql<number>`count(*) filter (where ${refunds.paidAt} >= ${startIso}::timestamptz and ${refunds.paidAt} <= ${endIso}::timestamptz)::int`,
-            refunds_total: sql<string>`coalesce(sum(${refunds.refundAmount}) filter (where ${refunds.paidAt} >= ${startIso}::timestamptz and ${refunds.paidAt} <= ${endIso}::timestamptz), 0)::text`,
+            refunds_count: sql<number>`count(*)::int`,
+            refunds_total: sql<string>`coalesce(sum(${refunds.refundAmount}), 0)::text`,
           })
-          .from(refunds),
+          .from(refunds)
+          .where(
+            and(
+              sql`${refunds.paidAt} >= ${startIso}::timestamptz`,
+              sql`${refunds.paidAt} <= ${endIso}::timestamptz`,
+            ),
+          ),
         db
           .select({
-            buybacks_count: sql<number>`count(*) filter (where ${buybacks.paidAt} >= ${startIso}::timestamptz and ${buybacks.paidAt} <= ${endIso}::timestamptz)::int`,
-            buybacks_total: sql<string>`coalesce(sum(${buybacks.buybackAmount}) filter (where ${buybacks.paidAt} >= ${startIso}::timestamptz and ${buybacks.paidAt} <= ${endIso}::timestamptz), 0)::text`,
+            buybacks_count: sql<number>`count(*)::int`,
+            buybacks_total: sql<string>`coalesce(sum(${buybacks.buybackAmount}), 0)::text`,
           })
-          .from(buybacks),
+          .from(buybacks)
+          .where(
+            and(
+              sql`${buybacks.paidAt} >= ${startIso}::timestamptz`,
+              sql`${buybacks.paidAt} <= ${endIso}::timestamptz`,
+            ),
+          ),
       ]);
 
     const [bookingsRows, overdueRows, monthlyQuery, floorRows, categoryRows] =
@@ -216,14 +242,32 @@ export async function getSummaryReport(
             discounts_count: sql<number>`count(*) filter (where ${bookings.createdAt} >= ${startIso}::timestamptz and ${bookings.createdAt} <= ${endIso}::timestamptz and ${bookings.discountValue} > 0)::int`,
             discounts_total: sql<string>`coalesce(sum(${bookings.discountValue}) filter (where ${bookings.createdAt} >= ${startIso}::timestamptz and ${bookings.createdAt} <= ${endIso}::timestamptz and ${bookings.discountValue} > 0), 0)::text`,
           })
-          .from(bookings),
+          .from(bookings)
+          .where(
+            or(
+              eq(bookings.status, "ACTIVE"),
+              and(
+                sql`${bookings.createdAt} >= ${startIso}::timestamptz`,
+                sql`${bookings.createdAt} <= ${endIso}::timestamptz`,
+                sql`${bookings.discountValue} > 0`,
+              ),
+            ),
+          ),
         db
           .select({
-            overdue_count: sql<number>`count(*) filter (where ${bookings.status} = 'ACTIVE' and ${installments.status} in ('PENDING', 'PARTIAL', 'OVERDUE') and ${installments.paidAmount} < ${installments.amount} and ${installments.dueDate} <= ${nowIso}::timestamptz)::int`,
-            overdue_total: sql<string>`coalesce(sum(${installments.amount} - ${installments.paidAmount}) filter (where ${bookings.status} = 'ACTIVE' and ${installments.status} in ('PENDING', 'PARTIAL', 'OVERDUE') and ${installments.paidAmount} < ${installments.amount} and ${installments.dueDate} <= ${nowIso}::timestamptz), 0)::text`,
+            overdue_count: sql<number>`count(*)::int`,
+            overdue_total: sql<string>`coalesce(sum(${installments.amount} - ${installments.paidAmount}), 0)::text`,
           })
           .from(installments)
-          .innerJoin(bookings, eq(installments.bookingId, bookings.id)),
+          .innerJoin(bookings, eq(installments.bookingId, bookings.id))
+          .where(
+            and(
+              eq(bookings.status, "ACTIVE"),
+              inArray(installments.status, ["PENDING", "PARTIAL", "OVERDUE"]),
+              sql`${installments.paidAmount} < ${installments.amount}`,
+              sql`${installments.dueDate} <= ${nowIso}::timestamptz`,
+            ),
+          ),
         db
           .select({
             monthKey: sql<string>`to_char(${payments.paidAt}, 'YYYY-MM')`,
@@ -677,44 +721,39 @@ export async function getBookedUnitsReport(
       .where(and(...conditions))
       .orderBy(desc(bookings.createdAt));
 
-    // Fetch unpaid installments for these bookings to find nextDueDate and overdueAmount
-    const allInst =
+    // Aggregate unpaid installments per booking strictly in SQL (avoids unbounded inArray parameter crash)
+    const nowIso = now.toISOString();
+    const instAggRows =
       rows.length > 0
         ? await db
             .select({
               bookingId: installments.bookingId,
-              dueDate: installments.dueDate,
-              amount: installments.amount,
-              paidAmount: installments.paidAmount,
-              status: installments.status,
+              nextDueDate: sql<Date | null>`min(${installments.dueDate})`,
+              overduePkr: sql<string>`coalesce(sum(${installments.amount} - ${installments.paidAmount}) filter (where ${installments.dueDate} < ${nowIso}::timestamptz), 0)::text`,
             })
             .from(installments)
+            .innerJoin(bookings, eq(installments.bookingId, bookings.id))
+            .innerJoin(units, eq(bookings.unitId, units.id))
+            .innerJoin(clients, eq(bookings.clientId, clients.id))
             .where(
               and(
-                inArray(
-                  installments.bookingId,
-                  rows.map((r) => r.bookingId),
-                ),
+                ...conditions,
                 inArray(installments.status, ["PENDING", "PARTIAL", "OVERDUE"]),
+                sql`${installments.paidAmount} < ${installments.amount}`,
               ),
             )
-            .orderBy(asc(installments.dueDate))
+            .groupBy(installments.bookingId)
         : [];
 
-    const instByBooking = new Map<
+    const instSummaryByBooking = new Map<
       string,
-      Array<{ dueDate: Date; balancePaisa: bigint }>
+      { nextDueDate: Date | null; overduePaisa: bigint }
     >();
-
-    for (const inst of allInst) {
-      const amtP = parseDecimal(inst.amount);
-      const paidP = parseDecimal(inst.paidAmount);
-      const balP = amtP - paidP;
-      if (balP > 0n) {
-        const list = instByBooking.get(inst.bookingId) || [];
-        list.push({ dueDate: inst.dueDate, balancePaisa: balP });
-        instByBooking.set(inst.bookingId, list);
-      }
+    for (const agg of instAggRows) {
+      instSummaryByBooking.set(agg.bookingId, {
+        nextDueDate: agg.nextDueDate ? new Date(agg.nextDueDate) : null,
+        overduePaisa: parseDecimal(agg.overduePkr),
+      });
     }
 
     let totalNetPaisa = 0n;
@@ -734,15 +773,9 @@ export async function getBookedUnitsReport(
       const paidPercent =
         netP > 0n ? Math.min(100, Math.round(Number((paidP * 10_000n) / netP) / 100)) : 0;
 
-      const instList = instByBooking.get(b.bookingId) || [];
-      const nextDueDate = instList.length > 0 ? instList[0]!.dueDate : null;
-
-      let overduePaisa = 0n;
-      for (const inst of instList) {
-        if (inst.dueDate < now) {
-          overduePaisa += inst.balancePaisa;
-        }
-      }
+      const summary = instSummaryByBooking.get(b.bookingId);
+      const nextDueDate = summary?.nextDueDate ?? null;
+      const overduePaisa = summary?.overduePaisa ?? 0n;
       totalOverduePaisa += overduePaisa;
 
       return {
@@ -1904,7 +1937,10 @@ export async function getDetailedCollectionsReport(
       );
     }
 
-    const instConditions = [eq(bookings.status, "ACTIVE")];
+    const instConditions = [
+      eq(bookings.status, "ACTIVE"),
+      sql`((${installments.paidAmount} < ${installments.amount} and ${installments.dueDate} < now()) or ${installments.surchargePaidAmount} > 0 or ${installments.surchargeWaivedAmount} > 0)`,
+    ];
     if (floorFilter) instConditions.push(floorFilter);
     if (catFilter) instConditions.push(catFilter);
     if (searchTerm) {

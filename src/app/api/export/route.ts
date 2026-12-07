@@ -15,19 +15,13 @@ import {
 } from "@/features/dashboard/queries";
 import { exportQuerySchema } from "@/features/dashboard/schema";
 import { requireSession } from "@/lib/auth";
-import { can } from "@/lib/permissions";
+import { assertCan } from "@/lib/permissions";
 import { errorMessage, errorStatus } from "@/lib/errors";
 
 export async function GET(request: NextRequest) {
   try {
     const session = await requireSession({ redirect: false });
-
-    if (
-      !can(session.user.role, "dashboard.read") &&
-      !can(session.user.role, "units.read")
-    ) {
-      return new NextResponse("Forbidden", { status: 403 });
-    }
+    assertCan(session.user.role, "units.export");
 
     const { searchParams } = new URL(request.url);
     const parsed = exportQuerySchema.safeParse({

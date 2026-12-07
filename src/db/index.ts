@@ -26,9 +26,16 @@ function createClient() {
   if (lacksSslMode && !isSslDisabled) {
     url += url.includes("?") ? "&sslmode=require" : "?sslmode=require";
   }
+  const defaultMax = process.env.VERCEL ? 2 : 10;
   const max = process.env.DB_MAX_CONNECTIONS
     ? parseInt(process.env.DB_MAX_CONNECTIONS, 10)
-    : 10;
+    : defaultMax;
+  const sslCa = process.env.DB_SSL_CA?.replace(/\\n/g, "\n");
+  const sslConfig = isSslDisabled
+    ? false
+    : sslCa
+      ? { rejectUnauthorized: true, ca: sslCa }
+      : "require";
   return postgres(url, {
     prepare: false,
     fetch_types: false,
@@ -37,7 +44,7 @@ function createClient() {
     max_lifetime: 60 * 30,
     keep_alive: 30,
     connect_timeout: 30,
-    ssl: isSslDisabled ? false : "require",
+    ssl: sslConfig,
     connection: { statement_timeout: 45000 },
   } as unknown as postgres.Options<Record<string, never>>);
 }

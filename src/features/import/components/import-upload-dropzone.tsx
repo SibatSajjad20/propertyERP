@@ -28,8 +28,14 @@ export function ImportUploadDropzone({
       return;
     }
     const ext = file.name.toLowerCase();
-    if (!ext.endsWith(".xlsx") && !ext.endsWith(".xls") && !ext.endsWith(".csv")) {
-      toast.error("Invalid file format. Please upload a .xlsx, .xls, or .csv document.");
+    if (ext.endsWith(".xls")) {
+      toast.error(
+        "Legacy .xls binary spreadsheets are not supported. Please re-save as .xlsx or .csv.",
+      );
+      return;
+    }
+    if (!ext.endsWith(".xlsx") && !ext.endsWith(".csv")) {
+      toast.error("Invalid file format. Please upload a .xlsx or .csv document.");
       return;
     }
     onFileSelected(file);
@@ -100,7 +106,7 @@ export function ImportUploadDropzone({
         <input
           ref={fileInputRef}
           type="file"
-          accept=".xlsx,.xls,.csv"
+          accept=".xlsx,.csv"
           className="hidden"
           onChange={handleChange}
           disabled={loading}
@@ -114,9 +120,8 @@ export function ImportUploadDropzone({
           {loading ? "Parsing spreadsheet..." : "Choose a spreadsheet or drag & drop"}
         </h3>
         <p className="mt-1 max-w-sm text-[12px] text-ink-muted">
-          Upload an Excel (<span className="font-medium">.xlsx</span>,{" "}
-          <span className="font-medium">.xls</span>) or{" "}
-          <span className="font-medium">.csv</span> schedule. Max file size: 5 MB.
+          Upload an Excel (<span className="font-medium">.xlsx</span>) or{" "}
+          <span className="font-medium">.csv</span> schedule. Max file size: 10 MB.
         </p>
 
         <div className="mt-4 flex items-center gap-3">

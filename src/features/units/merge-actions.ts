@@ -1,11 +1,11 @@
 "use server";
 
 import { randomUUID } from "node:crypto";
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { db } from "@/db";
 import { auditLog } from "@/db/schema/audit";
-import { categories, floors } from "@/db/schema/property";
+import { blocks, categories, floors } from "@/db/schema/property";
 import {
   unitMergeRequests,
   unitMergeSources,
@@ -13,6 +13,7 @@ import {
   type MergeSourceSnapshot,
 } from "@/db/schema/units";
 import { CLIENT_DOCUMENTS_BUCKET } from "@/features/documents/constants";
+import { isValidMergeProofPath } from "@/features/documents/storage-paths";
 import { effectivePricingArea, formatUnitNumberLabel } from "@/lib/area";
 import { requireSession } from "@/lib/auth";
 import { ConflictError, NotFoundError, ValidationError } from "@/lib/errors";
@@ -111,11 +112,12 @@ async function executeApprovedMergeInTx(
     throw new ValidationError("Merge must include 2 or 3 source units.");
   }
 
-  // Lock source units
+  // Lock source units in deterministic UUID order to prevent deadlocks under concurrent merges
   const lockedSources = await tx
     .select()
     .from(units)
     .where(and(inArray(units.id, sourceIds), isNull(units.archivedAt)))
+    .orderBy(asc(units.id))
     .for("update");
 
   if (lockedSources.length !== sourceIds.length) {
@@ -148,10 +150,25 @@ async function executeApprovedMergeInTx(
       ? overrides.proposedPriceAdjustmentReason
       : request.proposedPriceAdjustmentReason;
 
+  const [targetFloor] = await tx
+    .select({
+      id: floors.id,
+      propertyId: blocks.propertyId,
+    })
+    .from(floors)
+    .innerJoin(blocks, eq(blocks.id, floors.blockId))
+    .where(eq(floors.id, finalFloorId))
+    .limit(1);
+
+  if (!targetFloor || targetFloor.propertyId !== request.propertyId) {
+    throw new ValidationError("Target floor must belong to the same property.");
+  }
+
   const [targetCat] = await tx
     .select({
       id: categories.id,
       name: categories.name,
+      propertyId: categories.propertyId,
       isSellableDefault: categories.isSellableDefault,
     })
     .from(categories)
@@ -160,6 +177,9 @@ async function executeApprovedMergeInTx(
 
   if (!targetCat) {
     throw new NotFoundError("Target category not found");
+  }
+  if (targetCat.propertyId !== request.propertyId) {
+    throw new ValidationError("Target category must belong to the same property.");
   }
 
   const finalUnitNumber = formatUnitNumberLabel(
@@ -283,8 +303,18 @@ export async function requestUnitMerge(input: unknown) {
   }
   const data = parsed.data;
 
-  if (!data.proofStoragePath.startsWith("merge-proofs/")) {
+  if (!isValidMergeProofPath(data.proofStoragePath)) {
     throw new ValidationError("Invalid proof document path.");
+  }
+
+  if (isStorageConfigured()) {
+    const supabase = getSupabaseServer();
+    const { data: signed, error: signedError } = await supabase.storage
+      .from(CLIENT_DOCUMENTS_BUCKET)
+      .createSignedUrls([data.proofStoragePath], 30);
+    if (signedError || !signed?.[0]?.signedUrl || signed[0].error) {
+      throw new ValidationError("Merge proof file was not found in storage.");
+    }
   }
 
   const result = await db.transaction(async (tx) => {

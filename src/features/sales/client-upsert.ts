@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { clients, nextOfKin } from "@/db/schema/sales";
 import { ValidationError } from "@/lib/errors";
@@ -35,21 +35,36 @@ export async function upsertClientAndKin(
   clientData: ClientUpsertInput,
   kinData?: KinUpsertInput | null,
 ) {
-  let [client] = await tx
-    .select()
-    .from(clients)
-    .where(eq(clients.cnic, clientData.cnic.trim()))
-    .limit(1);
+  const cnic = clientData.cnic.trim();
+  const resolvedTitle =
+    clientData.title || (clientData.relationPrefix === "W/O" ? "Mrs" : "Mr");
+  const now = new Date();
 
-  if (!client) {
-    [client] = await tx
-      .insert(clients)
-      .values({
-        title: clientData.title || (clientData.relationPrefix === "W/O" ? "Mrs" : "Mr"),
+  const [client] = await tx
+    .insert(clients)
+    .values({
+      title: resolvedTitle,
+      fullName: clientData.fullName.trim(),
+      relationPrefix: clientData.relationPrefix,
+      relationName: clientData.relationName.trim(),
+      cnic,
+      phone: clientData.phone.trim(),
+      phoneOffice: clientData.phoneOffice?.trim() || null,
+      phoneRes: clientData.phoneRes?.trim() || null,
+      mobile2: clientData.mobile2?.trim() || null,
+      email: clientData.email?.trim() || null,
+      homeAddress: clientData.homeAddress.trim(),
+      postalAddress: clientData.postalAddress.trim(),
+    })
+    .onConflictDoUpdate({
+      target: clients.cnic,
+      set: {
+        title: clientData.title
+          ? clientData.title
+          : sql`COALESCE(${clients.title}, 'Mr')`,
         fullName: clientData.fullName.trim(),
         relationPrefix: clientData.relationPrefix,
         relationName: clientData.relationName.trim(),
-        cnic: clientData.cnic.trim(),
         phone: clientData.phone.trim(),
         phoneOffice: clientData.phoneOffice?.trim() || null,
         phoneRes: clientData.phoneRes?.trim() || null,
@@ -57,28 +72,10 @@ export async function upsertClientAndKin(
         email: clientData.email?.trim() || null,
         homeAddress: clientData.homeAddress.trim(),
         postalAddress: clientData.postalAddress.trim(),
-      })
-      .returning();
-  } else {
-    [client] = await tx
-      .update(clients)
-      .set({
-        title: clientData.title || client.title || "Mr",
-        fullName: clientData.fullName.trim(),
-        relationPrefix: clientData.relationPrefix,
-        relationName: clientData.relationName.trim(),
-        phone: clientData.phone.trim(),
-        phoneOffice: clientData.phoneOffice?.trim() || null,
-        phoneRes: clientData.phoneRes?.trim() || null,
-        mobile2: clientData.mobile2?.trim() || null,
-        email: clientData.email?.trim() || null,
-        homeAddress: clientData.homeAddress.trim(),
-        postalAddress: clientData.postalAddress.trim(),
-        updatedAt: new Date(),
-      })
-      .where(eq(clients.id, client.id))
-      .returning();
-  }
+        updatedAt: now,
+      },
+    })
+    .returning();
 
   let kin: typeof nextOfKin.$inferSelect | null = null;
 

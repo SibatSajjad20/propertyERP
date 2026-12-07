@@ -53,6 +53,16 @@ export function RecordPaymentDialog({
   const [notes, setNotes] = React.useState("");
   const [submitting, setSubmitting] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const idempotencyKeyRef = React.useRef<string>("");
+
+  React.useEffect(() => {
+    if (open) {
+      idempotencyKeyRef.current =
+        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID()
+          : `pay-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    }
+  }, [open, booking.id, amountPkr]);
 
   // Compute live waterfall allocation preview
   const allocationPreview = React.useMemo(() => {
@@ -105,6 +115,7 @@ export function RecordPaymentDialog({
         bank: bank.trim() || undefined,
         paidAt: paidAt ? new Date(paidAt).toISOString() : undefined,
         notes: notes.trim() || undefined,
+        idempotencyKey: idempotencyKeyRef.current || undefined,
       });
 
       onOpenChange(false);

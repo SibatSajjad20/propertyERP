@@ -1,5 +1,7 @@
 import "server-only";
 
+import { createHash } from "node:crypto";
+import { after } from "next/server";
 import { renderToBuffer } from "@react-pdf/renderer";
 import { listCurrentDocumentsForClient } from "../queries";
 import { FormalFormPdf, type FormPdfProps } from "./form-document";
@@ -19,9 +21,27 @@ function generatedOnLabel() {
   });
 }
 
-async function embedDocs(clientId: string, includeAppendix: boolean) {
+type ClientDocRow = Awaited<ReturnType<typeof listCurrentDocumentsForClient>>[number];
+
+function scheduleCacheWrite(path: string, pdf: Buffer) {
+  try {
+    after(() => writeCachedPdf(path, pdf));
+  } catch {
+    void writeCachedPdf(path, pdf);
+  }
+}
+
+function documentsVersionSignature(docs: ClientDocRow[]): string {
+  if (docs.length === 0) return "nodocs";
+  const payload = docs
+    .map((d) => `${d.id}:${d.storagePath}`)
+    .sort()
+    .join("|");
+  return createHash("sha256").update(payload).digest("hex").slice(0, 12);
+}
+
+async function embedDocs(docs: ClientDocRow[], includeAppendix: boolean) {
   return timed("pdfEmbedDocs", async () => {
-    const docs = await listCurrentDocumentsForClient(clientId);
     const find = (
       ownerType: "CLIENT" | "KIN",
       docType: "PHOTO" | "CNIC_FRONT" | "CNIC_BACK" | "KIN_PHOTO",
@@ -62,20 +82,22 @@ export async function renderFormPdf(
   },
 ): Promise<Buffer> {
   return timed("renderFormPdf", async () => {
+    const docs = await listCurrentDocumentsForClient(props.clientId);
     if (props.cacheKey) {
+      const docSig = documentsVersionSignature(docs);
       const path = pdfCachePath(
         props.cacheKey.kind,
         props.cacheKey.id,
-        props.cacheKey.version,
+        `${props.cacheKey.version}-${docSig}`,
         props.includeAppendix,
       );
       const cached = await readCachedPdf(path);
       if (cached) return cached;
-      const pdf = await renderFresh(props);
-      void writeCachedPdf(path, pdf);
+      const pdf = await renderFresh(props, docs);
+      scheduleCacheWrite(path, pdf);
       return pdf;
     }
-    return renderFresh(props);
+    return renderFresh(props, docs);
   });
 }
 
@@ -84,9 +106,10 @@ async function renderFresh(
     clientId: string;
     includeAppendix: boolean;
   },
+  docs: ClientDocRow[],
 ): Promise<Buffer> {
   registerPdfFonts();
-  const images = await embedDocs(props.clientId, props.includeAppendix);
+  const images = await embedDocs(docs, props.includeAppendix);
   const appendix = {
     include: props.includeAppendix,
     clientFront: images.clientFront as EmbeddedImage | null,
@@ -128,7 +151,7 @@ export async function renderReceiptPdf(
       const cached = await readCachedPdf(path);
       if (cached) return cached;
       const pdf = await renderReceiptFresh(props);
-      void writeCachedPdf(path, pdf);
+      scheduleCacheWrite(path, pdf);
       return pdf;
     }
     return renderReceiptFresh(props);

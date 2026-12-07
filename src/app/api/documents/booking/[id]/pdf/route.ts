@@ -6,6 +6,7 @@ import { effectivePricingArea } from "@/lib/area";
 import { requireSession } from "@/lib/auth";
 import { assertCan } from "@/lib/permissions";
 import { errorMessage, errorStatus } from "@/lib/errors";
+import { sanitizeDownloadFilename } from "@/lib/http-filename";
 
 export const maxDuration = 60;
 
@@ -117,11 +118,14 @@ export async function GET(
       })),
     });
 
+    const filename = sanitizeDownloadFilename(
+      `${data.booking.applicationFormNo}-booking-form.pdf`,
+    );
     return new NextResponse(new Uint8Array(pdf), {
       status: 200,
       headers: {
         "Content-Type": "application/pdf",
-        "Content-Disposition": `${disposition}; filename="${data.booking.applicationFormNo}-booking-form.pdf"`,
+        "Content-Disposition": `${disposition}; filename="${filename}"`,
       },
     });
   } catch (error) {

@@ -1,4 +1,5 @@
 import ExcelJS from "exceljs";
+import { sanitizeSpreadsheetText } from "@/lib/spreadsheet-sanitize";
 import type {
   FloorSummaryExportRow,
   InventoryExportRow,
@@ -28,7 +29,7 @@ export function getExportFilename(
 
 function escapeCsvField(val: unknown): string {
   if (val === null || val === undefined) return "";
-  const str = String(val);
+  const str = sanitizeSpreadsheetText(String(val));
   if (
     str.includes(",") ||
     str.includes('"') ||
@@ -74,6 +75,9 @@ function applyHeaderStyles(worksheet: ExcelJS.Worksheet) {
 function applyDataRowStyles(row: ExcelJS.Row) {
   row.height = 20;
   row.eachCell((cell) => {
+    if (typeof cell.value === "string") {
+      cell.value = sanitizeSpreadsheetText(cell.value);
+    }
     cell.font = { name: "Segoe UI", size: 9 };
     cell.border = {
       bottom: { style: "thin", color: { argb: "FFE4E0D6" } }, // hairline

@@ -1,11 +1,12 @@
 "use server";
 
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { db } from "@/db";
 import { auditLog } from "@/db/schema/audit";
 import { importBatches } from "@/db/schema/import";
 import { blocks, categories, floors } from "@/db/schema/property";
+import { bookings, reservations, sales } from "@/db/schema/sales";
 import { rateHistory, units, unitStatusHistory } from "@/db/schema/units";
 import { normaliseFloorLabel } from "@/features/structure/floor-labels";
 import {
@@ -58,11 +59,16 @@ export async function uploadAndParseSpreadsheet(formData: FormData) {
     throw new ValidationError("No valid spreadsheet file provided.");
   }
 
-  const validExtensions = [".xlsx", ".xls", ".csv"];
   const lowerName = file.name.toLowerCase();
+  if (lowerName.endsWith(".xls")) {
+    throw new ValidationError(
+      "Legacy .xls binary spreadsheets are not supported. Please re-save as .xlsx or .csv.",
+    );
+  }
+  const validExtensions = [".xlsx", ".csv"];
   const hasValidExt = validExtensions.some((ext) => lowerName.endsWith(ext));
   if (!hasValidExt) {
-    throw new ValidationError("File must be a .xlsx, .xls, or .csv document.");
+    throw new ValidationError("File must be a .xlsx or .csv document.");
   }
 
   try {
@@ -75,7 +81,9 @@ export async function uploadAndParseSpreadsheet(formData: FormData) {
 
   const buffer = Buffer.from(await file.arrayBuffer());
   const preferredSheet = String(formData.get("sheetName") ?? "") || undefined;
-  const parsed = parseSpreadsheetBuffer(buffer, file.name, { sheetName: preferredSheet });
+  const parsed = await parseSpreadsheetBuffer(buffer, file.name, {
+    sheetName: preferredSheet,
+  });
   const sampleRow = parsed.rawRows[0] ?? {};
   const detected = detectHeaderMappingDetailed(parsed.headers, sampleRow);
   const context = await loadImportContext(session.user.role);
@@ -274,6 +282,12 @@ export async function commitImportBatch(input: unknown) {
         "import chunk",
       );
 
+      // 1. Resolve structure references for this chunk
+      const resolvedChunk: Array<{
+        row: CleanedImportRow;
+        floorId: string;
+        categoryId: string;
+      }> = [];
       for (const row of chunk) {
         const matchedBlock = parsed.createMissingStructure
           ? await ensureBlock(tx, context, row.blockName)
@@ -308,68 +322,117 @@ export async function commitImportBatch(input: unknown) {
           );
         }
 
-        // Check if unit exists
-        const [existing] = await tx
-          .select()
-          .from(units)
-          .where(
-            and(
-              eq(units.propertyId, context.propertyId),
-              eq(units.unitCode, row.unitCode),
-              isNull(units.archivedAt),
-            ),
-          )
-          .for("update");
+        resolvedChunk.push({
+          row,
+          floorId: matchedFloor.id,
+          categoryId: matchedCategory.id,
+        });
+      }
 
+      // 2. Batch-fetch and lock all existing units for this chunk in deterministic ID order
+      const chunkCodes = [...new Set(resolvedChunk.map((r) => r.row.unitCode))];
+      const existingRows =
+        chunkCodes.length > 0
+          ? await tx
+              .select()
+              .from(units)
+              .where(
+                and(
+                  eq(units.propertyId, context.propertyId),
+                  inArray(units.unitCode, chunkCodes),
+                  isNull(units.archivedAt),
+                ),
+              )
+              .orderBy(asc(units.id))
+              .for("update")
+          : [];
+      const existingByCode = new Map(existingRows.map((u) => [u.unitCode, u]));
+
+      const toCreate: Array<{
+        row: CleanedImportRow;
+        values: typeof units.$inferInsert;
+      }> = [];
+      const toUpdate: Array<{
+        row: CleanedImportRow;
+        categoryId: string;
+        existing: typeof units.$inferSelect;
+      }> = [];
+
+      for (const item of resolvedChunk) {
+        const existing = existingByCode.get(item.row.unitCode);
         if (!existing) {
-          // ------------------ CREATE NEW UNIT ------------------
-          const isSold = row.status === "SOLD";
-          const [created] = await tx
-            .insert(units)
-            .values({
+          const isSold = item.row.status === "SOLD";
+          toCreate.push({
+            row: item.row,
+            values: {
               propertyId: context.propertyId,
-              unitCode: row.unitCode,
-              unitNumber: row.unitNumber,
-              floorId: matchedFloor.id,
-              categoryId: matchedCategory.id,
-              netAreaSqft: row.netAreaSqft,
-              grossAreaSqft: row.grossAreaSqft ?? null,
-              ratePerSqftPkr: row.ratePerSqftPkr,
+              unitCode: item.row.unitCode,
+              unitNumber: item.row.unitNumber,
+              floorId: item.floorId,
+              categoryId: item.categoryId,
+              netAreaSqft: item.row.netAreaSqft,
+              grossAreaSqft: item.row.grossAreaSqft ?? null,
+              ratePerSqftPkr: item.row.ratePerSqftPkr,
               priceAdjustmentPkr: "0",
               priceAdjustmentReason: null,
-              soldPricePkr: isSold ? row.soldPricePkr : null,
+              soldPricePkr: isSold ? item.row.soldPricePkr : null,
               soldAt: isSold ? now : null,
               soldBy: isSold ? session.user.id : null,
-              status: row.status,
-              isSellable: row.isSellable,
-              ownershipGroup: row.buyer ?? null,
-              subOwner: row.subOwner ?? null,
-              bookingRef: isSold ? (row.buyer ?? "Excel Import") : null,
-              notes: row.notes ?? null,
+              status: item.row.status,
+              isSellable: item.row.isSellable,
+              ownershipGroup: item.row.buyer ?? null,
+              subOwner: item.row.subOwner ?? null,
+              bookingRef: isSold ? (item.row.buyer ?? "Excel Import") : null,
+              notes: item.row.notes ?? null,
               version: 1,
               createdAt: now,
               updatedAt: now,
-            })
-            .returning();
+            },
+          });
+        } else if (parsed.mode === "CREATE_ONLY") {
+          skippedCount++;
+        } else {
+          toUpdate.push({
+            row: item.row,
+            categoryId: item.categoryId,
+            existing,
+          });
+        }
+      }
 
-          if (!created) {
-            throw new ValidationError(`Failed to create unit ${row.unitCode}`);
-          }
+      const statusHistoryBatch: Array<typeof unitStatusHistory.$inferInsert> = [];
+      const rateHistoryBatch: Array<typeof rateHistory.$inferInsert> = [];
+      const auditBatch: Array<typeof auditLog.$inferInsert> = [];
 
+      // 3. Batch-insert new units for this chunk
+      if (toCreate.length > 0) {
+        const createdUnits = await tx
+          .insert(units)
+          .values(toCreate.map((c) => c.values))
+          .returning();
+
+        if (createdUnits.length !== toCreate.length) {
+          throw new ValidationError("Failed to create one or more imported units.");
+        }
+
+        const createRowByCode = new Map(toCreate.map((c) => [c.row.unitCode, c.row]));
+        for (const created of createdUnits) {
+          const sourceRow = createRowByCode.get(created.unitCode);
+          const isSold = created.status === "SOLD";
           if (isSold) {
-            await tx.insert(unitStatusHistory).values({
+            statusHistoryBatch.push({
               unitId: created.id,
               fromStatus: "AVAILABLE",
               toStatus: "SOLD",
               reason: "Initial import as SOLD",
-              bookingRef: row.buyer ?? "Excel Import",
-              soldPricePkr: row.soldPricePkr,
+              bookingRef: sourceRow?.buyer ?? "Excel Import",
+              soldPricePkr: sourceRow?.soldPricePkr ?? created.soldPricePkr,
               actorId: session.user.id,
               createdAt: now,
             });
           }
 
-          await tx.insert(auditLog).values({
+          auditBatch.push({
             actorId: session.user.id,
             entity: "unit",
             entityId: created.id,
@@ -386,111 +449,114 @@ export async function commitImportBatch(input: unknown) {
             before: null,
             after: asAuditJson(created),
           });
-
           createdCount++;
-        } else {
-          // ------------------ UPDATE EXISTING UNIT ------------------
-          if (parsed.mode === "CREATE_ONLY") {
-            skippedCount++;
-            continue;
+        }
+      }
+
+      // 4. Update existing units (rate permission checked upfront; history/audit batched)
+      for (const { row, categoryId, existing } of toUpdate) {
+        const currentVersion = existing.version;
+        let nextStatus = existing.status;
+        let nextSoldPrice = existing.soldPricePkr;
+        let nextSoldAt = existing.soldAt;
+        let nextSoldBy = existing.soldBy;
+        let nextBookingRef = existing.bookingRef;
+
+        const isBecomingSold = existing.status === "AVAILABLE" && row.status === "SOLD";
+        if (isBecomingSold) {
+          if (!existing.isSellable) {
+            throw new ValidationError(`Unit ${existing.unitCode} is not sellable.`);
           }
+          nextStatus = "SOLD";
+          nextSoldPrice = row.soldPricePkr;
+          nextSoldAt = now;
+          nextSoldBy = session.user.id;
+          nextBookingRef = row.buyer ?? "Excel Import";
 
-          // Verify version lock
-          const currentVersion = existing.version;
-
-          // If existing is SOLD and row says AVAILABLE, preserve sale
-          let nextStatus = existing.status;
-          let nextSoldPrice = existing.soldPricePkr;
-          let nextSoldAt = existing.soldAt;
-          let nextSoldBy = existing.soldBy;
-          let nextBookingRef = existing.bookingRef;
-
-          const isBecomingSold = existing.status === "AVAILABLE" && row.status === "SOLD";
-          if (isBecomingSold) {
-            if (!existing.isSellable) {
-              throw new ValidationError(`Unit ${existing.unitCode} is not sellable.`);
-            }
-            nextStatus = "SOLD";
-            nextSoldPrice = row.soldPricePkr;
-            nextSoldAt = now;
-            nextSoldBy = session.user.id;
-            nextBookingRef = row.buyer ?? "Excel Import";
-
-            await tx.insert(unitStatusHistory).values({
-              unitId: existing.id,
-              fromStatus: "AVAILABLE",
-              toStatus: "SOLD",
-              reason: "Batch import status change",
-              bookingRef: nextBookingRef,
-              soldPricePkr: nextSoldPrice,
-              actorId: session.user.id,
-              createdAt: now,
-            });
-          }
-
-          // Rate change check
-          const rateChanged = !moneyEquals(existing.ratePerSqftPkr, row.ratePerSqftPkr);
-          if (rateChanged) {
-            assertCan(session.user.role, "units.update_rate");
-            await tx.insert(rateHistory).values({
-              unitId: existing.id,
-              oldRatePerSqftPkr: existing.ratePerSqftPkr,
-              ratePerSqftPkr: row.ratePerSqftPkr,
-              reason: `Excel batch import (${parsed.fileName})`,
-              actorId: session.user.id,
-              createdAt: now,
-            });
-          }
-
-          const [updated] = await tx
-            .update(units)
-            .set({
-              unitNumber: row.unitNumber,
-              categoryId: matchedCategory.id,
-              netAreaSqft: row.netAreaSqft,
-              grossAreaSqft: row.grossAreaSqft ?? null,
-              ratePerSqftPkr: row.ratePerSqftPkr,
-              isSellable: row.isSellable,
-              status: nextStatus,
-              soldPricePkr: nextSoldPrice,
-              soldAt: nextSoldAt,
-              soldBy: nextSoldBy,
-              bookingRef: nextBookingRef,
-              notes: row.notes ?? existing.notes,
-              ownershipGroup: row.buyer ?? existing.ownershipGroup,
-              subOwner: row.subOwner ?? existing.subOwner,
-              version: currentVersion + 1,
-              updatedAt: now,
-            })
-            .where(and(eq(units.id, existing.id), eq(units.version, currentVersion)))
-            .returning();
-
-          if (!updated) {
-            throw new ConflictError(
-              `Unit ${existing.unitCode} was modified by another user concurrently.`,
-            );
-          }
-
-          await tx.insert(auditLog).values({
+          statusHistoryBatch.push({
+            unitId: existing.id,
+            fromStatus: "AVAILABLE",
+            toStatus: "SOLD",
+            reason: "Batch import status change",
+            bookingRef: nextBookingRef,
+            soldPricePkr: nextSoldPrice,
             actorId: session.user.id,
-            entity: "unit",
-            entityId: updated.id,
-            action: isBecomingSold ? "SALE" : "UPDATE",
-            before: asAuditJson(existing),
-            after: asAuditJson(updated),
             createdAt: now,
           });
-
-          recordedChanges.push({
-            unitId: updated.id,
-            unitCode: updated.unitCode,
-            action: "UPDATE",
-            before: asAuditJson(existing),
-            after: asAuditJson(updated),
-          });
-
-          updatedCount++;
         }
+
+        const rateChanged = !moneyEquals(existing.ratePerSqftPkr, row.ratePerSqftPkr);
+        if (rateChanged) {
+          assertCan(session.user.role, "units.update_rate");
+          rateHistoryBatch.push({
+            unitId: existing.id,
+            oldRatePerSqftPkr: existing.ratePerSqftPkr,
+            ratePerSqftPkr: row.ratePerSqftPkr,
+            reason: `Excel batch import (${parsed.fileName})`,
+            actorId: session.user.id,
+            createdAt: now,
+          });
+        }
+
+        const [updated] = await tx
+          .update(units)
+          .set({
+            unitNumber: row.unitNumber,
+            categoryId,
+            netAreaSqft: row.netAreaSqft,
+            grossAreaSqft: row.grossAreaSqft ?? null,
+            ratePerSqftPkr: row.ratePerSqftPkr,
+            isSellable: row.isSellable,
+            status: nextStatus,
+            soldPricePkr: nextSoldPrice,
+            soldAt: nextSoldAt,
+            soldBy: nextSoldBy,
+            bookingRef: nextBookingRef,
+            notes: row.notes ?? existing.notes,
+            ownershipGroup: row.buyer ?? existing.ownershipGroup,
+            subOwner: row.subOwner ?? existing.subOwner,
+            version: currentVersion + 1,
+            updatedAt: now,
+          })
+          .where(and(eq(units.id, existing.id), eq(units.version, currentVersion)))
+          .returning();
+
+        if (!updated) {
+          throw new ConflictError(
+            `Unit ${existing.unitCode} was modified by another user concurrently.`,
+          );
+        }
+
+        auditBatch.push({
+          actorId: session.user.id,
+          entity: "unit",
+          entityId: updated.id,
+          action: isBecomingSold ? "SALE" : "UPDATE",
+          before: asAuditJson(existing),
+          after: asAuditJson(updated),
+          createdAt: now,
+        });
+
+        recordedChanges.push({
+          unitId: updated.id,
+          unitCode: updated.unitCode,
+          action: "UPDATE",
+          before: asAuditJson(existing),
+          after: asAuditJson(updated),
+        });
+
+        updatedCount++;
+      }
+
+      // 5. Flush batched history and audit entries for this chunk
+      if (statusHistoryBatch.length > 0) {
+        await tx.insert(unitStatusHistory).values(statusHistoryBatch);
+      }
+      if (rateHistoryBatch.length > 0) {
+        await tx.insert(rateHistory).values(rateHistoryBatch);
+      }
+      if (auditBatch.length > 0) {
+        await tx.insert(auditLog).values(auditBatch);
       }
     }
 
@@ -526,7 +592,16 @@ export async function commitImportBatch(input: unknown) {
       entityId: batchRow.id,
       action: "IMPORT",
       before: null,
-      after: asAuditJson(batchRow),
+      after: {
+        id: batchRow.id,
+        originalFilePath: batchRow.originalFilePath,
+        rowCount: batchRow.rowCount,
+        createdCount: batchRow.createdCount,
+        updatedCount: batchRow.updatedCount,
+        skippedCount: batchRow.skippedCount,
+        warningCount: batchRow.warningCount,
+        errorCount: batchRow.errorCount,
+      },
       createdAt: now,
     });
 
@@ -587,9 +662,41 @@ export async function rollbackLatestBatch(input?: unknown) {
     const recordedChanges = (batch.rawRows ?? []) as unknown as RecordedUnitChange[];
     const now = new Date();
 
+    // Block rollback if any affected unit now has reservations, bookings, or sales records
+    const affectedUnitIds = [...new Set(recordedChanges.map((c) => c.unitId))];
+    if (affectedUnitIds.length > 0) {
+      const [[linkedBooking], [linkedSale], [linkedReservation]] = await Promise.all([
+        tx
+          .select({ unitId: bookings.unitId })
+          .from(bookings)
+          .where(inArray(bookings.unitId, affectedUnitIds))
+          .limit(1),
+        tx
+          .select({ unitId: sales.unitId })
+          .from(sales)
+          .where(inArray(sales.unitId, affectedUnitIds))
+          .limit(1),
+        tx
+          .select({ unitId: reservations.unitId })
+          .from(reservations)
+          .where(inArray(reservations.unitId, affectedUnitIds))
+          .limit(1),
+      ]);
+
+      if (linkedBooking || linkedSale || linkedReservation) {
+        throw new ConflictError(
+          "Cannot roll back import batch because one or more imported units have linked reservations, bookings, or sales.",
+        );
+      }
+    }
+
     for (const change of recordedChanges) {
+      const expectedAfterVersion = Number(
+        (change.after as { version?: unknown } | null)?.version,
+      );
+
       if (change.action === "CREATE") {
-        // Soft-delete the created unit
+        // Soft-delete the created unit only if untouched since import
         const [current] = await tx
           .select()
           .from(units)
@@ -597,6 +704,22 @@ export async function rollbackLatestBatch(input?: unknown) {
           .for("update");
 
         if (current) {
+          if (
+            Number.isInteger(expectedAfterVersion) &&
+            current.version !== expectedAfterVersion
+          ) {
+            throw new ConflictError(
+              `Cannot roll back batch: unit ${current.unitCode} was modified after import.`,
+            );
+          }
+          if (current.status === "SOLD") {
+            assertCan(session.user.role, "units.reverse_sale");
+          } else if (current.status !== "AVAILABLE") {
+            throw new ConflictError(
+              `Cannot roll back batch: unit ${current.unitCode} is currently ${current.status}.`,
+            );
+          }
+
           const [archived] = await tx
             .update(units)
             .set({
@@ -620,7 +743,7 @@ export async function rollbackLatestBatch(input?: unknown) {
           }
         }
       } else if (change.action === "UPDATE" && change.before) {
-        // Restore prior snapshot
+        // Restore prior snapshot only if untouched since import
         const [current] = await tx
           .select()
           .from(units)
@@ -628,10 +751,20 @@ export async function rollbackLatestBatch(input?: unknown) {
           .for("update");
 
         if (current) {
+          if (
+            Number.isInteger(expectedAfterVersion) &&
+            current.version !== expectedAfterVersion
+          ) {
+            throw new ConflictError(
+              `Cannot roll back batch: unit ${current.unitCode} was modified after import.`,
+            );
+          }
+
           const before = change.before as typeof units.$inferSelect;
 
-          // If status was changed from AVAILABLE to SOLD in this batch, revert back
+          // If status was changed from AVAILABLE to SOLD in this batch, enforce reverse_sale permission
           if (current.status === "SOLD" && before.status === "AVAILABLE") {
+            assertCan(session.user.role, "units.reverse_sale");
             await tx.insert(unitStatusHistory).values({
               unitId: current.id,
               fromStatus: "SOLD",

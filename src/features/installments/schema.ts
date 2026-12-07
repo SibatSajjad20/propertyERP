@@ -26,6 +26,7 @@ export const recordInstallmentPaymentSchema = z.object({
   bank: z.string().optional().nullable(),
   paidAt: z.string().optional().nullable(),
   notes: z.string().optional().nullable(),
+  idempotencyKey: z.string().trim().min(8).max(128).optional().nullable(),
 });
 
 export const waiveInstallmentSurchargeSchema = z.object({

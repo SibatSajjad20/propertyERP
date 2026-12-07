@@ -23,7 +23,14 @@ export async function getBoss(): Promise<PgBoss> {
       logger.error({ err: error }, "pg-boss error");
     });
     globalForBoss.boss = boss;
-    globalForBoss.bossStarted = boss.start().then(() => boss);
+    globalForBoss.bossStarted = boss
+      .start()
+      .then(() => boss)
+      .catch((error: unknown) => {
+        globalForBoss.bossStarted = undefined;
+        globalForBoss.boss = undefined;
+        throw error;
+      });
   }
 
   return globalForBoss.bossStarted;

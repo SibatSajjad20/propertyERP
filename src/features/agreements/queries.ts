@@ -63,6 +63,8 @@ export interface AgreementListItem {
 export async function listAgreements(filters?: {
   status?: AgreementStatus | "ALL";
   q?: string;
+  limit?: number;
+  offset?: number;
 }): Promise<AgreementListItem[]> {
   return withTransientDbRetry(async () => {
     const conditions = [];
@@ -111,7 +113,9 @@ export async function listAgreements(filters?: {
       .innerJoin(clients, eq(agreements.clientId, clients.id))
       .leftJoin(bookings, eq(agreements.bookingId, bookings.id))
       .where(conditions.length > 0 ? and(...conditions) : undefined)
-      .orderBy(desc(agreements.createdAt));
+      .orderBy(desc(agreements.createdAt))
+      .limit(Math.min(Math.max(filters?.limit ?? 500, 1), 2000))
+      .offset(Math.max(filters?.offset ?? 0, 0));
 
     return rows.map((r) => ({
       id: r.id,

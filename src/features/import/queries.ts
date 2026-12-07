@@ -14,7 +14,19 @@ export async function listImportBatches(): Promise<ImportBatchSummary[]> {
   return withTransientDbRetry(async () => {
     const rows = await db
       .select({
-        batch: importBatches,
+        id: importBatches.id,
+        originalFilePath: importBatches.originalFilePath,
+        rowCount: importBatches.rowCount,
+        createdCount: importBatches.createdCount,
+        updatedCount: importBatches.updatedCount,
+        skippedCount: importBatches.skippedCount,
+        warningCount: importBatches.warningCount,
+        errorCount: importBatches.errorCount,
+        warnings: importBatches.warnings,
+        errors: importBatches.errors,
+        actorId: importBatches.actorId,
+        rolledBackAt: importBatches.rolledBackAt,
+        createdAt: importBatches.createdAt,
         actorName: user.name,
         actorEmail: user.email,
       })
@@ -23,22 +35,22 @@ export async function listImportBatches(): Promise<ImportBatchSummary[]> {
       .orderBy(desc(importBatches.createdAt))
       .limit(50);
 
-    return rows.map(({ batch, actorName, actorEmail }) => ({
-      id: batch.id,
-      originalFilePath: batch.originalFilePath,
-      rowCount: batch.rowCount,
-      createdCount: batch.createdCount,
-      updatedCount: batch.updatedCount,
-      skippedCount: batch.skippedCount,
-      warningCount: batch.warningCount,
-      errorCount: batch.errorCount,
-      warnings: (batch.warnings as string[]) ?? [],
-      errors: (batch.errors as string[]) ?? [],
-      actorId: batch.actorId,
-      actorName: actorName ?? null,
-      actorEmail: actorEmail ?? null,
-      rolledBackAt: batch.rolledBackAt ?? null,
-      createdAt: batch.createdAt,
+    return rows.map((row) => ({
+      id: row.id,
+      originalFilePath: row.originalFilePath,
+      rowCount: row.rowCount,
+      createdCount: row.createdCount,
+      updatedCount: row.updatedCount,
+      skippedCount: row.skippedCount,
+      warningCount: row.warningCount,
+      errorCount: row.errorCount,
+      warnings: (row.warnings as string[]) ?? [],
+      errors: (row.errors as string[]) ?? [],
+      actorId: row.actorId,
+      actorName: row.actorName ?? null,
+      actorEmail: row.actorEmail ?? null,
+      rolledBackAt: row.rolledBackAt ?? null,
+      createdAt: row.createdAt,
     }));
   });
 }

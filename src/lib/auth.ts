@@ -7,6 +7,7 @@ import { nextCookies } from "better-auth/next-js";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { eq } from "drizzle-orm";
 import { db, withTransientDbRetry } from "@/db";
 import * as schema from "@/db/schema";
@@ -63,15 +64,22 @@ export const auth = betterAuth({
   session: {
     cookieCache: {
       enabled: true,
-      maxAge: 5 * 60,
+      maxAge: 60,
     },
   },
   rateLimit: {
-    // Better Auth counts every /api/auth hit. Keep production tight; skip in
-    // local/e2e so Playwright logins are not blocked after a busy first spec.
+    // Better Auth counts every /api/auth hit across all serverless instances via Postgres.
+    // Skip in local/e2e so Playwright logins are not blocked after a busy first spec.
     enabled: process.env.NODE_ENV === "production" && process.env.ALLOW_TEST_DB !== "1",
+    storage: "database",
     window: 60,
-    max: 100,
+    max: 60,
+    customRules: {
+      "/sign-in/email": {
+        window: 900,
+        max: 10,
+      },
+    },
   },
   user: {
     additionalFields: {
@@ -128,7 +136,7 @@ export const auth = betterAuth({
         .where(eq(user.email, email.trim().toLowerCase()))
         .limit(1);
       if (row?.disabled) {
-        throw new APIError("FORBIDDEN", {
+        throw new APIError("UNAUTHORIZED", {
           message: "Invalid email or password.",
         });
       }
@@ -146,11 +154,17 @@ export const auth = betterAuth({
         return;
       }
       clearLoginFailures(email);
-      void db
-        .update(user)
-        .set({ lastLoginAt: new Date(), updatedAt: new Date() })
-        .where(eq(user.email, email.trim().toLowerCase()))
-        .catch(() => {});
+      const updateLastLogin = () =>
+        db
+          .update(user)
+          .set({ lastLoginAt: new Date(), updatedAt: new Date() })
+          .where(eq(user.email, email.trim().toLowerCase()))
+          .catch(() => {});
+      try {
+        after(updateLastLogin);
+      } catch {
+        void updateLastLogin();
+      }
     }),
   },
   databaseHooks: {
@@ -163,7 +177,7 @@ export const auth = betterAuth({
             .where(eq(user.id, session.userId))
             .limit(1);
           if (row?.disabled) {
-            throw new APIError("FORBIDDEN", {
+            throw new APIError("UNAUTHORIZED", {
               message: "Invalid email or password.",
             });
           }
@@ -199,7 +213,8 @@ interface UserFlagsCacheEntry {
 }
 
 const userFlagsCache = new Map<string, UserFlagsCacheEntry>();
-const USER_FLAGS_CACHE_TTL_MS = 60_000; // 60 seconds
+const USER_FLAGS_CACHE_TTL_MS = 15_000; // 15 seconds for timely cross-instance revocation
+const MAX_USER_FLAGS_CACHE_ENTRIES = 500;
 
 export function clearUserFlagsCache(userId?: string) {
   if (userId) {
@@ -245,6 +260,10 @@ export const getSession = cache(async () => {
       return null;
     }
     row = fetchedRow;
+    if (userFlagsCache.size >= MAX_USER_FLAGS_CACHE_ENTRIES) {
+      const oldestKey = userFlagsCache.keys().next().value;
+      if (oldestKey !== undefined) userFlagsCache.delete(oldestKey);
+    }
     userFlagsCache.set(session.user.id, {
       expiresAt: Date.now() + USER_FLAGS_CACHE_TTL_MS,
       data: fetchedRow,

@@ -1,4 +1,5 @@
 import ExcelJS from "exceljs";
+import { sanitizeSpreadsheetValue } from "@/lib/spreadsheet-sanitize";
 
 function sheetFromRows(
   workbook: ExcelJS.Workbook,
@@ -21,7 +22,7 @@ function sheetFromRows(
           ? value.toISOString()
           : value === null || value === undefined
             ? ""
-            : value;
+            : sanitizeSpreadsheetValue(value);
     }
     worksheet.addRow(mapped);
   }

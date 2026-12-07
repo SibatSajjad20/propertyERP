@@ -103,48 +103,52 @@ async function ensureReceiptNo(input: {
 
     const row = existing[0];
     if (row) {
-      await tx
-        .update(receipts)
-        .set({ signatoryId: input.signatoryId })
-        .where(eq(receipts.id, row.id));
+      if (row.signatoryId !== input.signatoryId) {
+        await tx
+          .update(receipts)
+          .set({ signatoryId: input.signatoryId })
+          .where(eq(receipts.id, row.id));
+      }
       return row.receiptNo;
     }
 
     const receiptNo = await allocateReceiptNumber(tx, new Date());
-    try {
-      await tx.insert(receipts).values({
+    const [inserted] = await tx
+      .insert(receipts)
+      .values({
         bookingId: input.bookingId ?? null,
         saleId: input.saleId ?? null,
         receiptNo,
         type: "DOWN_PAYMENT",
         signatoryId: input.signatoryId,
         createdBy: input.createdBy,
-      });
-      return receiptNo;
-    } catch {
-      const [raced] = input.bookingId
+      })
+      .onConflictDoNothing()
+      .returning({ receiptNo: receipts.receiptNo });
+    if (inserted) return inserted.receiptNo;
+
+    const [raced] = input.bookingId
+      ? await tx
+          .select({ receiptNo: receipts.receiptNo })
+          .from(receipts)
+          .where(
+            and(
+              eq(receipts.bookingId, input.bookingId),
+              eq(receipts.type, "DOWN_PAYMENT"),
+            ),
+          )
+          .limit(1)
+      : input.saleId
         ? await tx
-            .select()
+            .select({ receiptNo: receipts.receiptNo })
             .from(receipts)
             .where(
-              and(
-                eq(receipts.bookingId, input.bookingId),
-                eq(receipts.type, "DOWN_PAYMENT"),
-              ),
+              and(eq(receipts.saleId, input.saleId), eq(receipts.type, "DOWN_PAYMENT")),
             )
             .limit(1)
-        : input.saleId
-          ? await tx
-              .select()
-              .from(receipts)
-              .where(
-                and(eq(receipts.saleId, input.saleId), eq(receipts.type, "DOWN_PAYMENT")),
-              )
-              .limit(1)
-          : [];
-      if (raced) return raced.receiptNo;
-      throw new ValidationError("Could not allocate a receipt number");
-    }
+        : [];
+    if (raced) return raced.receiptNo;
+    throw new ValidationError("Could not allocate a receipt number");
   });
 }
 

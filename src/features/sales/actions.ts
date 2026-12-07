@@ -1,10 +1,11 @@
 /* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unused-vars */
 "use server";
 
-import { and, desc, eq, isNull, or, sql } from "drizzle-orm";
+import { and, desc, eq, gt, isNull, or, sql } from "drizzle-orm";
 import { revalidatePath, revalidateTag } from "next/cache";
 import type { z } from "zod";
 import { db } from "@/db";
+import { auditLog } from "@/db/schema/audit";
 import {
   bookings,
   buybacks,
@@ -113,7 +114,8 @@ function formatActionError(err: unknown): string {
 }
 import { effectivePricingArea } from "@/lib/area";
 import { computeTotalPrice, formatDecimal, parseDecimal } from "@/lib/money";
-import { changeUnitStatusInTx } from "@/features/units/actions";
+import { changeUnitStatusInTx } from "@/features/units/status-service";
+import { recordInstallmentPayment } from "@/features/installments/actions";
 import {
   allocatePayment,
   calculateBuyback,
@@ -201,6 +203,10 @@ export async function createReservation(input: unknown) {
 
     if (!unit) {
       throw new NotFoundError("Unit not found");
+    }
+
+    if (!unit.isSellable) {
+      throw new ValidationError("This unit is not sellable.");
     }
 
     if (unit.status !== "AVAILABLE") {
@@ -346,32 +352,58 @@ export async function extendReservation(input: unknown) {
   const session = await requireSession();
   assertCan(session.user.role, "reservations.extend");
 
-  const [res] = await db
-    .select()
-    .from(reservations)
-    .where(eq(reservations.id, parsed.reservationId))
-    .limit(1);
+  const updated = await db.transaction(async (tx) => {
+    const [res] = await tx
+      .select()
+      .from(reservations)
+      .where(eq(reservations.id, parsed.reservationId))
+      .for("update");
 
-  if (!res) throw new NotFoundError("Reservation not found");
-  if (res.status !== "ACTIVE")
-    throw new ValidationError("Can only extend active reservations.");
+    if (!res) throw new NotFoundError("Reservation not found");
+    if (res.status !== "ACTIVE") {
+      throw new ValidationError("Can only extend active reservations.");
+    }
+    const now = new Date();
+    const currentExpiry = new Date(res.expiresAt);
+    if (currentExpiry <= now) {
+      throw new ValidationError("Cannot extend an already expired reservation.");
+    }
 
-  const currentExpiry = new Date(res.expiresAt);
-  const newExpiry = new Date(
-    currentExpiry.getTime() + parsed.additionalDays * 24 * 60 * 60 * 1000,
-  );
+    const newExpiry = new Date(
+      currentExpiry.getTime() + parsed.additionalDays * 24 * 60 * 60 * 1000,
+    );
 
-  const [updated] = await db
-    .update(reservations)
-    .set({
-      expiresAt: newExpiry,
-      durationDays: res.durationDays + parsed.additionalDays,
-      updatedAt: new Date(),
-    })
-    .where(eq(reservations.id, res.id))
-    .returning();
+    const [row] = await tx
+      .update(reservations)
+      .set({
+        expiresAt: newExpiry,
+        durationDays: res.durationDays + parsed.additionalDays,
+        updatedAt: now,
+      })
+      .where(and(eq(reservations.id, res.id), eq(reservations.status, "ACTIVE")))
+      .returning();
 
-  if (!updated) throw new Error("Failed to extend reservation");
+    if (!row) throw new Error("Failed to extend reservation");
+
+    await tx.insert(auditLog).values({
+      actorId: session.user.id,
+      entity: "reservation",
+      entityId: row.id,
+      action: "RESERVATION_EXTEND",
+      before: {
+        expiresAt: res.expiresAt,
+        durationDays: res.durationDays,
+      },
+      after: {
+        expiresAt: row.expiresAt,
+        durationDays: row.durationDays,
+        additionalDays: parsed.additionalDays,
+      },
+    });
+
+    return row;
+  });
+
   logger.info(
     { reservationId: updated.id, actorId: session.user.id },
     "reservation extended",
@@ -410,7 +442,7 @@ export async function createBooking(input: unknown) {
         throw new ValidationError("This unit is not sellable.");
       }
 
-      // Find matching active reservation for this unit & client (if any)
+      // Find matching active unexpired reservation for this unit & client (locked)
       const [activeReservation] = await tx
         .select()
         .from(reservations)
@@ -419,9 +451,10 @@ export async function createBooking(input: unknown) {
             eq(reservations.unitId, unit.id),
             eq(reservations.clientId, client.id),
             eq(reservations.status, "ACTIVE"),
+            gt(reservations.expiresAt, new Date()),
           ),
         )
-        .limit(1);
+        .for("update");
 
       // Unit must be AVAILABLE or RESERVED by this client
       if (unit.status !== "AVAILABLE") {
@@ -726,130 +759,16 @@ export async function createBooking(input: unknown) {
 
 export async function recordPayment(input: unknown) {
   const parsed = parseInput(recordPaymentSchema, input);
-  const session = await requireSession();
-  assertCan(session.user.role, "payments.create");
-
-  const recorded = await db.transaction(async (tx) => {
-    const [booking] = await tx
-      .select()
-      .from(bookings)
-      .where(eq(bookings.id, parsed.bookingId))
-      .for("update");
-
-    if (!booking) {
-      throw new NotFoundError("Booking not found");
-    }
-
-    if (booking.status !== "ACTIVE") {
-      throw new ValidationError(
-        `Cannot record payments on ${booking.status.toLowerCase()} bookings.`,
-      );
-    }
-
-    const [unit] = await tx
-      .select()
-      .from(units)
-      .where(eq(units.id, booking.unitId))
-      .for("update");
-
-    if (!unit) {
-      throw new NotFoundError("Unit not found");
-    }
-
-    const instRows = await tx
-      .select()
-      .from(installments)
-      .where(eq(installments.bookingId, booking.id))
-      .for("update");
-
-    const allocationResult = allocatePayment({
-      paymentAmountPkr: parsed.amountPkr,
-      currentPaidTotalPkr: booking.paidTotal,
-      netPricePkr: booking.netPrice,
-      installments: instRows,
-    });
-
-    const receiptNo = await nextReceiptNumber(tx);
-    const paidAt = parsed.paidAt ? new Date(parsed.paidAt) : new Date();
-
-    // Update allocated installments
-    for (const alloc of allocationResult.allocations) {
-      await tx
-        .update(installments)
-        .set({
-          paidAmount: alloc.newPaidPkr,
-          status: alloc.newStatus,
-          paidAt: alloc.newStatus === "PAID" ? paidAt : null,
-          updatedAt: new Date(),
-        })
-        .where(eq(installments.id, alloc.installmentId));
-    }
-
-    // Insert payment record
-    const [payment] = await tx
-      .insert(payments)
-      .values({
-        bookingId: booking.id,
-        receiptNo,
-        amount: parsed.amountPkr,
-        method: parsed.method,
-        chequeNo: parsed.chequeNo?.trim() || null,
-        bank: parsed.bank?.trim() || null,
-        reference: parsed.notes?.trim() || parsed.chequeNo?.trim() || null,
-        paidAt,
-        notes: parsed.notes?.trim() || null,
-        receivedBy: session.user.id,
-      })
-      .returning();
-
-    // Update booking paid total and status if complete
-    const isCompleted = allocationResult.isCompleted;
-    await tx
-      .update(bookings)
-      .set({
-        paidTotal: allocationResult.newPaidTotalPkr,
-        status: isCompleted ? "COMPLETED" : "ACTIVE",
-        updatedAt: new Date(),
-      })
-      .where(eq(bookings.id, booking.id));
-
-    // If fully paid: unit -> SOLD, booking COMPLETED, insert into sales
-    if (isCompleted && unit.status === "BOOKED") {
-      await changeUnitStatusInTx(
-        tx,
-        {
-          unitId: unit.id,
-          expectedVersion: unit.version,
-          toStatus: "SOLD",
-          bookingRef: booking.bookingNo,
-          soldPricePkr: booking.netPrice,
-          reason: `100% paid on booking ${booking.bookingNo}`,
-        },
-        session.user,
-      );
-
-      await tx.insert(sales).values({
-        unitId: unit.id,
-        clientId: booking.clientId,
-        bookingId: booking.id,
-        serialNo: booking.serialNo,
-        applicationFormNo: booking.applicationFormNo,
-        registrationNo: booking.registrationNo,
-        salePrice: booking.netPrice,
-        soldAt: paidAt,
-        notes: `Completed booking ${booking.bookingNo}`,
-        status: "ACTIVE",
-        createdBy: session.user.id,
-      });
-    }
-
-    if (!payment) throw new Error("Failed to record payment");
-    return payment;
+  const recorded = await recordInstallmentPayment({
+    bookingId: parsed.bookingId,
+    amountPkr: parsed.amountPkr,
+    method: parsed.method,
+    chequeNo: parsed.chequeNo ?? null,
+    bank: parsed.bank ?? null,
+    paidAt: parsed.paidAt ?? null,
+    notes: parsed.notes ?? null,
   });
-
-  logger.info({ paymentId: recorded.id, actorId: session.user.id }, "payment recorded");
-  revalidateSalesPaths(undefined, parsed.bookingId);
-  return recorded;
+  return recorded.payment;
 }
 
 export async function returnBooking(input: unknown) {
@@ -942,6 +861,27 @@ export async function returnBooking(input: unknown) {
     );
 
     if (!refundRecord) throw new Error("Failed to refund booking");
+
+    await tx.insert(auditLog).values({
+      actorId: session.user.id,
+      entity: "booking",
+      entityId: booking.id,
+      action: "BOOKING_RETURN",
+      before: {
+        bookingNo: booking.bookingNo,
+        status: booking.status,
+        paidTotal: booking.paidTotal,
+        unitId: unit.id,
+      },
+      after: {
+        refundId: refundRecord.id,
+        status: "RETURNED",
+        deduction: deductionPkr,
+        refundAmount: refundAmountPkr,
+        reason: parsed.reason,
+      },
+    });
+
     return refundRecord;
   });
 
@@ -1096,47 +1036,85 @@ export async function buybackSale(input: unknown) {
 
     let clientId: string | null = null;
     let originalPricePkr = unit.soldPricePkr || "0.00";
+    let resolvedSaleId: string | null = null;
+    let resolvedBookingId: string | null = null;
 
     if (parsed.saleId) {
       const [sale] = await tx
         .select()
         .from(sales)
-        .where(eq(sales.id, parsed.saleId))
+        .where(
+          and(
+            eq(sales.id, parsed.saleId),
+            eq(sales.unitId, unit.id),
+            eq(sales.status, "ACTIVE"),
+          ),
+        )
         .for("update");
 
-      if (sale) {
-        clientId = sale.clientId;
-        originalPricePkr = sale.salePrice;
-        await tx
-          .update(sales)
-          .set({ status: "BOUGHT_BACK" })
-          .where(eq(sales.id, sale.id));
+      if (!sale) {
+        throw new ValidationError(
+          "Selected sale record does not match an active sale for this unit.",
+        );
       }
+
+      clientId = sale.clientId;
+      originalPricePkr = sale.salePrice;
+      resolvedSaleId = sale.id;
+      resolvedBookingId = sale.bookingId ?? null;
+      await tx.update(sales).set({ status: "BOUGHT_BACK" }).where(eq(sales.id, sale.id));
     } else if (parsed.bookingId) {
       const [booking] = await tx
         .select()
         .from(bookings)
-        .where(eq(bookings.id, parsed.bookingId))
+        .where(
+          and(
+            eq(bookings.id, parsed.bookingId),
+            eq(bookings.unitId, unit.id),
+            eq(bookings.status, "COMPLETED"),
+          ),
+        )
         .for("update");
 
-      if (booking) {
-        clientId = booking.clientId;
-        originalPricePkr = booking.netPrice;
+      if (!booking) {
+        throw new ValidationError(
+          "Selected booking does not match a completed booking for this unit.",
+        );
+      }
+
+      clientId = booking.clientId;
+      originalPricePkr = booking.netPrice;
+      resolvedBookingId = booking.id;
+
+      // Also mark any associated ACTIVE sale row for this completed booking as BOUGHT_BACK
+      const [linkedSale] = await tx
+        .select({ id: sales.id })
+        .from(sales)
+        .where(and(eq(sales.bookingId, booking.id), eq(sales.status, "ACTIVE")))
+        .for("update");
+      if (linkedSale) {
+        resolvedSaleId = linkedSale.id;
+        await tx
+          .update(sales)
+          .set({ status: "BOUGHT_BACK" })
+          .where(eq(sales.id, linkedSale.id));
       }
     }
 
     if (!clientId) {
-      // Find latest sale or booking for this unit
+      // Find latest active sale or completed booking for this unit
       const [latestSale] = await tx
         .select()
         .from(sales)
-        .where(eq(sales.unitId, unit.id))
+        .where(and(eq(sales.unitId, unit.id), eq(sales.status, "ACTIVE")))
         .orderBy(desc(sales.soldAt))
         .limit(1);
 
       if (latestSale) {
         clientId = latestSale.clientId;
         originalPricePkr = latestSale.salePrice;
+        resolvedSaleId = latestSale.id;
+        resolvedBookingId = latestSale.bookingId ?? null;
         await tx
           .update(sales)
           .set({ status: "BOUGHT_BACK" })
@@ -1152,6 +1130,7 @@ export async function buybackSale(input: unknown) {
         if (latestBooking) {
           clientId = latestBooking.clientId;
           originalPricePkr = latestBooking.netPrice;
+          resolvedBookingId = latestBooking.id;
         }
       }
     }
@@ -1167,8 +1146,8 @@ export async function buybackSale(input: unknown) {
       .values({
         unitId: unit.id,
         clientId,
-        saleId: parsed.saleId || null,
-        bookingId: parsed.bookingId || null,
+        saleId: resolvedSaleId,
+        bookingId: resolvedBookingId,
         originalPrice: originalPricePkr,
         buybackAmount: parsed.buybackAmountPkr,
         method: parsed.method,
@@ -1193,6 +1172,27 @@ export async function buybackSale(input: unknown) {
     );
 
     if (!buybackRecord) throw new Error("Failed to create buyback");
+
+    await tx.insert(auditLog).values({
+      actorId: session.user.id,
+      entity: "buyback",
+      entityId: buybackRecord.id,
+      action: "BUYBACK",
+      before: {
+        unitId: unit.id,
+        unitCode: unit.unitCode,
+        saleId: resolvedSaleId,
+        bookingId: resolvedBookingId,
+        originalPrice: originalPricePkr,
+      },
+      after: {
+        buybackId: buybackRecord.id,
+        clientId,
+        buybackAmount: parsed.buybackAmountPkr,
+        reason: parsed.reason,
+      },
+    });
+
     return buybackRecord;
   });
 

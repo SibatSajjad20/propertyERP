@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { fullExportSheets } from "@/features/export/queries";
 import { workbookToBuffer } from "@/features/export/workbook";
 import { requireSession } from "@/lib/auth";
-import { errorMessage } from "@/lib/errors";
+import { errorMessage, errorStatus } from "@/lib/errors";
 import { assertCan } from "@/lib/permissions";
 
 export async function GET() {
@@ -20,6 +20,9 @@ export async function GET() {
       },
     });
   } catch (error) {
-    return NextResponse.json({ error: errorMessage(error) }, { status: 400 });
+    return NextResponse.json(
+      { error: errorMessage(error) },
+      { status: errorStatus(error) },
+    );
   }
 }

@@ -1,5 +1,8 @@
-import * as XLSX from "xlsx";
 import ExcelJS from "exceljs";
+import {
+  sanitizeSpreadsheetText,
+  sanitizeSpreadsheetValue,
+} from "@/lib/spreadsheet-sanitize";
 import { isSummaryOrBlankRow } from "./cleaning";
 import { IMPORT_MAX_FILE_BYTES } from "./types";
 import type { ParsedSpreadsheet, ValidatedImportRow } from "./types";
@@ -49,16 +52,74 @@ function cellToPlainText(value: unknown): string {
   return String(value).trim();
 }
 
-function sheetToMatrix(worksheet: XLSX.WorkSheet): unknown[][] {
-  const rows = XLSX.utils.sheet_to_json<unknown[]>(worksheet, {
-    header: 1,
-    defval: "",
-    blankrows: true,
-    raw: false,
-  });
-  return rows.map((row) =>
-    (Array.isArray(row) ? row : []).map((cell) => cellToPlainText(cell)),
-  );
+function worksheetToMatrix(worksheet: ExcelJS.Worksheet): unknown[][] {
+  const rows: unknown[][] = [];
+  const maxRow = worksheet.rowCount;
+  for (let r = 1; r <= maxRow; r++) {
+    const row = worksheet.getRow(r);
+    const values = row.values;
+    if (!Array.isArray(values) || values.length <= 1) {
+      rows.push([]);
+      continue;
+    }
+    const line: unknown[] = [];
+    for (let c = 1; c < values.length; c++) {
+      line.push(cellToPlainText(values[c]));
+    }
+    rows.push(line);
+  }
+  return rows;
+}
+
+function parseCsvToMatrix(rawText: string): unknown[][] {
+  const text = rawText.charCodeAt(0) === 0xfeff ? rawText.slice(1) : rawText;
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = "";
+  let inQuotes = false;
+
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    if (inQuotes) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') {
+          field += '"';
+          i++;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        field += ch;
+      }
+      continue;
+    }
+
+    if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ",") {
+      row.push(field.trim());
+      field = "";
+    } else if (ch === "\r") {
+      if (text[i + 1] === "\n") i++;
+      row.push(field.trim());
+      rows.push(row);
+      row = [];
+      field = "";
+    } else if (ch === "\n") {
+      row.push(field.trim());
+      rows.push(row);
+      row = [];
+      field = "";
+    } else {
+      field += ch;
+    }
+  }
+
+  if (field.length > 0 || row.length > 0) {
+    row.push(field.trim());
+    rows.push(row);
+  }
+  return rows;
 }
 
 function pickHeaderRow(rows: unknown[][]): { index: number; score: number } {
@@ -164,8 +225,12 @@ function sheetPreferenceBonus(name: string): number {
   return 0;
 }
 
-export function chooseBestSheet(workbook: XLSX.WorkBook, preferredName?: string): string {
-  const names = workbook.SheetNames;
+export function chooseBestSheet(
+  workbook: ExcelJS.Workbook,
+  preferredName?: string,
+): string {
+  const worksheets = workbook.worksheets;
+  const names = worksheets.map((ws) => ws.name);
   if (names.length === 0) {
     throw new Error("Spreadsheet contains no sheets.");
   }
@@ -175,50 +240,56 @@ export function chooseBestSheet(workbook: XLSX.WorkBook, preferredName?: string)
 
   let bestName = names[0]!;
   let bestScore = -1;
-  for (const name of names) {
-    const worksheet = workbook.Sheets[name];
-    if (!worksheet) continue;
-    const matrix = sheetToMatrix(worksheet);
+  for (const worksheet of worksheets) {
+    const matrix = worksheetToMatrix(worksheet);
     const header = pickHeaderRow(matrix);
-    const score = header.score + sheetPreferenceBonus(name);
+    const score = header.score + sheetPreferenceBonus(worksheet.name);
     if (score > bestScore) {
       bestScore = score;
-      bestName = name;
+      bestName = worksheet.name;
     }
   }
   return bestName;
 }
 
-export function parseSpreadsheetBuffer(
+export async function parseSpreadsheetBuffer(
   buffer: Buffer,
   fileName: string,
   options: { sheetName?: string } = {},
-): ParsedSpreadsheet {
+): Promise<ParsedSpreadsheet> {
   validateFileSize(buffer.length);
 
-  const workbook = XLSX.read(buffer, {
-    type: "buffer",
-    cellDates: true,
-    cellFormula: true,
-    raw: false,
-  });
+  const lower = fileName.toLowerCase();
+  if (lower.endsWith(".xls")) {
+    throw new Error(
+      "Legacy .xls binary spreadsheets are not supported. Please re-save as .xlsx or .csv.",
+    );
+  }
 
-  if (workbook.SheetNames.length === 0) {
+  if (lower.endsWith(".csv")) {
+    const matrix = parseCsvToMatrix(buffer.toString("utf8"));
+    return parseSheetMatrix(matrix, fileName, "CSV", ["CSV"]);
+  }
+
+  const workbook = new ExcelJS.Workbook();
+  const arrayBuffer = buffer.buffer.slice(
+    buffer.byteOffset,
+    buffer.byteOffset + buffer.byteLength,
+  );
+  await workbook.xlsx.load(arrayBuffer as ArrayBuffer);
+
+  const sheetNames = workbook.worksheets.map((ws) => ws.name);
+  if (sheetNames.length === 0) {
     throw new Error("Spreadsheet contains no sheets.");
   }
 
   const sheetName = chooseBestSheet(workbook, options.sheetName);
-  const worksheet = workbook.Sheets[sheetName];
+  const worksheet = workbook.getWorksheet(sheetName);
   if (!worksheet) {
     throw new Error(`Sheet "${sheetName}" could not be read.`);
   }
 
-  return parseSheetMatrix(
-    sheetToMatrix(worksheet),
-    fileName,
-    sheetName,
-    workbook.SheetNames,
-  );
+  return parseSheetMatrix(worksheetToMatrix(worksheet), fileName, sheetName, sheetNames);
 }
 
 /**
@@ -251,10 +322,14 @@ export async function generateErrorRowsWorkbook(
   };
 
   for (const errRow of errorRows) {
+    const sanitizedRaw: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(errRow.raw ?? {})) {
+      sanitizedRaw[k] = sanitizeSpreadsheetValue(v);
+    }
     const rowValues: Record<string, unknown> = {
-      ...errRow.raw,
-      _errors: errRow.errors.join("; "),
-      _warnings: errRow.warnings.join("; "),
+      ...sanitizedRaw,
+      _errors: sanitizeSpreadsheetText(errRow.errors.join("; ")),
+      _warnings: sanitizeSpreadsheetText(errRow.warnings.join("; ")),
     };
     const row = worksheet.addRow(rowValues);
 

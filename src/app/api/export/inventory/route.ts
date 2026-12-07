@@ -3,7 +3,7 @@ import { inventoryExportRows } from "@/features/export/queries";
 import { workbookToBuffer } from "@/features/export/workbook";
 import { parseInventorySearchParams } from "@/features/units/schema";
 import { requireSession } from "@/lib/auth";
-import { errorMessage } from "@/lib/errors";
+import { errorMessage, errorStatus } from "@/lib/errors";
 import { assertCan } from "@/lib/permissions";
 
 export async function GET(request: NextRequest) {
@@ -26,6 +26,9 @@ export async function GET(request: NextRequest) {
       },
     });
   } catch (error) {
-    return NextResponse.json({ error: errorMessage(error) }, { status: 400 });
+    return NextResponse.json(
+      { error: errorMessage(error) },
+      { status: errorStatus(error) },
+    );
   }
 }
