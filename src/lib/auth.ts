@@ -73,7 +73,7 @@ export const auth = betterAuth({
     enabled: process.env.NODE_ENV === "production" && process.env.ALLOW_TEST_DB !== "1",
     storage: "database",
     window: 60,
-    max: 60,
+    max: 100,
     customRules: {
       "/sign-in/email": {
         window: 900,

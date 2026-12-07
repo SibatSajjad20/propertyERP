@@ -26,7 +26,11 @@ function createClient() {
   if (lacksSslMode && !isSslDisabled) {
     url += url.includes("?") ? "&sslmode=require" : "?sslmode=require";
   }
-  const defaultMax = process.env.VERCEL ? 2 : 10;
+  // Dashboard SSR + layout + concurrent link prefetches issue ~8-10 queries in parallel;
+  // max_pipeline: 1 disables postgres-js multi-query socket pipelining, which otherwise
+  // stalls/deadlocks against Supabase Supavisor transaction pooler (:6543) when concurrent
+  // queries exceed the pool size.
+  const defaultMax = process.env.VERCEL ? 8 : 10;
   const max = process.env.DB_MAX_CONNECTIONS
     ? parseInt(process.env.DB_MAX_CONNECTIONS, 10)
     : defaultMax;
@@ -40,6 +44,7 @@ function createClient() {
     prepare: false,
     fetch_types: false,
     max,
+    max_pipeline: 1,
     idle_timeout: 20,
     max_lifetime: 60 * 30,
     keep_alive: 30,

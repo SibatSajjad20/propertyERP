@@ -42,7 +42,7 @@ export default async function DashboardPage({
       }
     : undefined;
 
-  const isSales = session.user.role === "SALES";
+  const canReadAudit = can(session.user.role, "audit.read");
 
   let bundle: Awaited<ReturnType<typeof getDashboardBundle>>;
   let activities: Awaited<ReturnType<typeof getRecentActivity>> = [];
@@ -54,7 +54,7 @@ export default async function DashboardPage({
   try {
     const fetchAll = Promise.all([
       getDashboardBundle(filter),
-      isSales ? Promise.resolve([]) : getRecentActivity(8).catch(() => []),
+      canReadAudit ? getRecentActivity(8).catch(() => []) : Promise.resolve([]),
       getDashboardFilterOptions(),
     ]);
     const timeout = new Promise<never>((_, reject) =>
