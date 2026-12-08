@@ -6,7 +6,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/page-header";
 import { UnitForm } from "./unit-form";
-import { archiveUnit, updateUnit } from "../actions";
+import { archiveUnitAction, updateUnit } from "../actions";
 import type { CreateUnitInput, UpdateUnitInput } from "../schema";
 import type { InventoryFilterOptions, InventoryRow } from "../types";
 import type { UserRole } from "@/db/schema/enums";
@@ -48,7 +48,13 @@ export function UnitEditScreen({ unit, options, role }: UnitEditScreenProps) {
     setPending(true);
     setError(null);
     try {
-      await archiveUnit({ id: unit.id, version: unit.version });
+      const result = await archiveUnitAction({ id: unit.id, version: unit.version });
+      if (!result.ok) {
+        setError(result.error);
+        toast.error(result.error);
+        setPending(false);
+        return;
+      }
       queryClient.invalidateQueries({ queryKey: ["inventory"] });
       queryClient.invalidateQueries({ queryKey: ["dashboard"] });
       toast.success(`Unit ${unit.unitCode} archived`);
@@ -58,7 +64,6 @@ export function UnitEditScreen({ unit, options, role }: UnitEditScreenProps) {
       setError(message);
       toast.error(message);
       setPending(false);
-      throw caught;
     }
   }
 

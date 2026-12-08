@@ -115,6 +115,7 @@ function formatActionError(err: unknown): string {
 import { effectivePricingArea } from "@/lib/area";
 import { computeTotalPrice, formatDecimal, parseDecimal } from "@/lib/money";
 import { changeUnitStatusInTx } from "@/features/units/status-service";
+import { noteAutoExpirableReservation } from "./cron";
 import { recordInstallmentPayment } from "@/features/installments/actions";
 import {
   allocatePayment,
@@ -278,6 +279,9 @@ export async function createReservation(input: unknown) {
     { reservationId: created.id, actorId: session.user.id },
     "reservation created",
   );
+  if (parseDecimal(created.tokenAmount ?? "0") <= 0n) {
+    noteAutoExpirableReservation(created.expiresAt);
+  }
   revalidateSalesPaths(parsed.unitId);
   return created;
 }

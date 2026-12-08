@@ -9,6 +9,7 @@ import { rateHistory, units } from "@/db/schema/units";
 import { requireSession } from "@/lib/auth";
 import {
   ConflictError,
+  errorMessage,
   ForbiddenError,
   NotFoundError,
   ValidationError,
@@ -26,6 +27,7 @@ import {
   searchUnitsByCode,
 } from "./queries";
 import {
+  archiveBlockedMessage,
   archiveUnitSchema,
   changeUnitStatusSchema,
   createUnitSchema,
@@ -314,9 +316,7 @@ export async function archiveUnit(input: unknown) {
       staleUnit();
     }
     if (current.status !== "AVAILABLE") {
-      throw new ValidationError(
-        `Only AVAILABLE units can be archived (current status: ${current.status}).`,
-      );
+      throw new ValidationError(archiveBlockedMessage(current.status));
     }
 
     const [row] = await tx
@@ -345,6 +345,21 @@ export async function archiveUnit(input: unknown) {
   logger.info({ unitId: archived.id, actorId: session.user.id }, "unit archived");
   revalidateUnits(archived.id);
   return archived;
+}
+
+export type ArchiveUnitActionResult =
+  | { ok: true; data: Awaited<ReturnType<typeof archiveUnit>> }
+  | { ok: false; error: string };
+
+export async function archiveUnitAction(
+  input: unknown,
+): Promise<ArchiveUnitActionResult> {
+  try {
+    const data = await archiveUnit(input);
+    return { ok: true, data };
+  } catch (err) {
+    return { ok: false, error: errorMessage(err) };
+  }
 }
 
 export async function changeUnitStatus(input: unknown) {

@@ -7,6 +7,7 @@ import { user } from "@/db/schema/auth";
 import { blocks, categories, floors, properties } from "@/db/schema/property";
 import { bookings, clients } from "@/db/schema/sales";
 import { unitStatusHistory, units } from "@/db/schema/units";
+import { maybeExpireOverdueReservations } from "@/features/sales/cron";
 import { logger } from "@/lib/logger";
 import type { InventorySectionKey } from "./sections";
 import {
@@ -176,6 +177,10 @@ export async function listInventory(query: Partial<InventoryQuery> = {}): Promis
       INVENTORY_MAX_PAGE_SIZE,
     );
     const offset = q.unpaged ? 0 : Math.max(Number(q.cursor ?? 0) || 0, 0);
+
+    if (offset === 0) {
+      await maybeExpireOverdueReservations();
+    }
 
     let rowsQuery = db
       .select(inventorySelect)
@@ -350,23 +355,39 @@ export async function getCachedInventoryFilterOptions(): Promise<InventoryFilter
 export const getUnitById = cache(async function getUnitById(
   id: string,
 ): Promise<UnitDetail | null> {
-  const [row] = await db
-    .select({
-      unit: units,
-      floorName: floors.name,
-      floorLevel: floors.level,
-      categoryName: categories.name,
-      categoryIsSellableDefault: categories.isSellableDefault,
-      computedPricePkr: sql<string>`coalesce(${computedPriceExpr()}, '0.00')`,
-    })
-    .from(units)
-    .innerJoin(floors, eq(floors.id, units.floorId))
-    .innerJoin(categories, eq(categories.id, units.categoryId))
-    .where(and(eq(units.id, id), isNull(units.archivedAt)))
-    .limit(1);
+  const fetchUnit = async () => {
+    const [row] = await db
+      .select({
+        unit: units,
+        floorName: floors.name,
+        floorLevel: floors.level,
+        categoryName: categories.name,
+        categoryIsSellableDefault: categories.isSellableDefault,
+        computedPricePkr: sql<string>`coalesce(${computedPriceExpr()}, '0.00')`,
+      })
+      .from(units)
+      .innerJoin(floors, eq(floors.id, units.floorId))
+      .innerJoin(categories, eq(categories.id, units.categoryId))
+      .where(and(eq(units.id, id), isNull(units.archivedAt)))
+      .limit(1);
+    return row ?? null;
+  };
 
+  let row = await fetchUnit();
   if (!row) {
     return null;
+  }
+
+  // Only check for overdue tokenless holds when this unit is RESERVED
+  // (0 extra DB queries for AVAILABLE / BOOKED / SOLD units, and 0 within watermark).
+  if (row.unit.status === "RESERVED") {
+    const { expiredCount } = await maybeExpireOverdueReservations();
+    if (expiredCount > 0) {
+      row = await fetchUnit();
+      if (!row) {
+        return null;
+      }
+    }
   }
 
   return {

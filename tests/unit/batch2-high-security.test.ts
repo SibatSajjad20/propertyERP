@@ -71,7 +71,7 @@ import {
 import { workbookToBuffer } from "@/features/export/workbook";
 import { generateErrorRowsWorkbook } from "@/features/import/excel";
 import { buybackSale, returnBooking } from "@/features/sales/actions";
-import { archiveUnit } from "@/features/units/actions";
+import { archiveUnit, archiveUnitAction } from "@/features/units/actions";
 import { rollbackLatestBatch } from "@/features/import/actions";
 
 const UNIT_A = "11111111-1111-4111-8111-111111111111";
@@ -702,6 +702,38 @@ describe("H4: buybackSale IDOR/audit, returnBooking audit, archiveUnit guard, ro
     expect(archived.id).toBe(UNIT_A);
     expect(auditEntries).toHaveLength(1);
     expect(auditEntries[0]?.action).toBe("DELETE");
+  });
+
+  it("archiveUnitAction returns accurate status-specific error messages for non-AVAILABLE units", async () => {
+    mockRole("ADMIN");
+
+    const cases = [
+      {
+        status: "RESERVED" as const,
+        expected: "Cannot archive a reserved unit. Cancel the active reservation first.",
+      },
+      {
+        status: "BOOKED" as const,
+        expected: "Cannot archive a booked unit. Return the active booking first.",
+      },
+      {
+        status: "SOLD" as const,
+        expected: "Cannot archive a sold unit. Process a buyback first.",
+      },
+    ];
+
+    for (const { status, expected } of cases) {
+      const tx = {
+        select: () => tx,
+        from: () => tx,
+        where: () => tx,
+        for: async () => [{ id: UNIT_A, status, version: 1 }],
+      };
+      vi.mocked(db.transaction).mockImplementation(async (fn) => fn(tx as never));
+
+      const result = await archiveUnitAction({ id: UNIT_A, version: 1 });
+      expect(result).toEqual({ ok: false, error: expected });
+    }
   });
 
   it("rollbackLatestBatch blocks rollback when units have linked sales/bookings/reservations", async () => {

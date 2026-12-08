@@ -6,6 +6,19 @@ import { inventorySectionKeys, type InventorySectionKey } from "./sections";
 export const STALE_UNIT_MESSAGE =
   "This unit was changed by someone else. Reload to see the latest.";
 
+export function archiveBlockedMessage(status: (typeof unitStatuses)[number]): string {
+  switch (status) {
+    case "RESERVED":
+      return "Cannot archive a reserved unit. Cancel the active reservation first.";
+    case "BOOKED":
+      return "Cannot archive a booked unit. Return the active booking first.";
+    case "SOLD":
+      return "Cannot archive a sold unit. Process a buyback first.";
+    default:
+      return `Only AVAILABLE units can be archived (current status: ${status}).`;
+  }
+}
+
 export const UNIT_CODE_PATTERN = /^[A-Z0-9-]+$/;
 export const DECIMAL_PATTERN = /^-?\d+(\.\d{1,2})?$/;
 export const POSITIVE_DECIMAL_PATTERN = /^\d+(\.\d{1,2})?$/;

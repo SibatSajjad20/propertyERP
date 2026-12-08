@@ -20,6 +20,7 @@ import {
 import { listCurrentDocumentsForClient } from "@/features/documents/queries";
 import { units, unitStatusHistory } from "@/db/schema/units";
 import { computeTotalPrice, formatDecimal, parseDecimal } from "@/lib/money";
+import { expireReservationIds, maybeExpireOverdueReservations } from "./cron";
 
 export async function getSelectableUnits(params: {
   floorId?: string;
@@ -47,21 +48,41 @@ export async function getSelectableUnits(params: {
       conditions.push(or(ilike(units.unitCode, term), ilike(units.unitNumber, term))!);
     }
 
-    // Get active reservations that have not expired
+    // Get active reservations (already fetched here — expire any overdue tokenless holds inline)
     const activeReservations = await db
       .select({
+        id: reservations.id,
         unitId: reservations.unitId,
         clientId: reservations.clientId,
         expiresAt: reservations.expiresAt,
+        tokenAmount: reservations.tokenAmount,
       })
       .from(reservations)
       .where(eq(reservations.status, "ACTIVE"));
 
+    const overdueTokenlessIds = activeReservations
+      .filter((r) => r.expiresAt < now && parseDecimal(r.tokenAmount ?? "0") <= 0n)
+      .map((r) => r.id);
+
+    let expiredIdSet = new Set<string>();
+    if (overdueTokenlessIds.length > 0) {
+      const { expiredIds } = await expireReservationIds(overdueTokenlessIds);
+      expiredIdSet = new Set(expiredIds);
+    }
+
+    const stillActiveReservations =
+      expiredIdSet.size > 0
+        ? activeReservations.filter((r) => !expiredIdSet.has(r.id))
+        : activeReservations;
+
+    // A unit remains blocked if another client holds either an unexpired reservation
+    // OR an expired token-backed reservation awaiting manual cancellation.
     const validReservedUnitIds = new Set(
-      activeReservations
+      stillActiveReservations
         .filter(
           (r) =>
-            r.expiresAt > now && (!params.clientId || r.clientId !== params.clientId),
+            (r.expiresAt > now || parseDecimal(r.tokenAmount ?? "0") > 0n) &&
+            (!params.clientId || r.clientId !== params.clientId),
         )
         .map((r) => r.unitId),
     );
@@ -102,7 +123,7 @@ export async function getSelectableUnits(params: {
         return true;
       }
       if (r.status === "RESERVED" && params.clientId) {
-        const match = activeReservations.find((res) => res.unitId === r.id);
+        const match = stillActiveReservations.find((res) => res.unitId === r.id);
         return match && match.clientId === params.clientId;
       }
       return false;
@@ -419,6 +440,10 @@ export const getSoldTitle = cache(async function getSoldTitle(id: string) {
 
 export async function listReservations(filters?: { status?: string; q?: string }) {
   return withTransientDbRetry(async () => {
+    if (filters?.status === "EXPIRED") {
+      await maybeExpireOverdueReservations();
+    }
+
     const conditions = [];
 
     if (filters?.status && filters.status !== "ALL") {
@@ -480,18 +505,52 @@ export async function listReservations(filters?: { status?: string; q?: string }
           activeCount: sql<number>`count(*) filter (where ${reservations.status} = 'ACTIVE')::int`,
           expiringSoonCount: sql<number>`count(*) filter (where ${reservations.status} = 'ACTIVE' and ${reservations.expiresAt} > ${nowIso}::timestamptz and ${reservations.expiresAt} < ${in24hIso}::timestamptz)::int`,
           convertedCount: sql<number>`count(*) filter (where ${reservations.status} = 'CONVERTED')::int`,
-          cancelledCount: sql<number>`count(*) filter (where ${reservations.status} = 'CANCELLED')::int`,
+          cancelledCount: sql<number>`count(*) filter (where ${reservations.status} in ('CANCELLED', 'EXPIRED'))::int`,
         })
         .from(reservations),
     ]);
 
+    // Zero-extra-query check: inspect already-fetched rows for overdue tokenless holds.
+    const overdueTokenlessIds = rows
+      .filter(
+        (r) =>
+          r.status === "ACTIVE" &&
+          new Date(r.expiresAt) < now &&
+          parseDecimal(r.tokenAmount ?? "0") <= 0n,
+      )
+      .map((r) => r.id);
+
+    let expiredIdSet: Set<string> | null = null;
+    if (overdueTokenlessIds.length > 0) {
+      const { expiredIds } = await expireReservationIds(overdueTokenlessIds);
+      if (expiredIds.length > 0) {
+        expiredIdSet = new Set(expiredIds);
+      }
+    }
+
+    let finalRows = rows;
+    let activeCount = Number(kpiRow?.activeCount ?? 0);
+    let cancelledCount = Number(kpiRow?.cancelledCount ?? 0);
+
+    if (expiredIdSet) {
+      activeCount = Math.max(0, activeCount - expiredIdSet.size);
+      cancelledCount += expiredIdSet.size;
+      if (filters?.status === "ACTIVE") {
+        finalRows = rows.filter((r) => !expiredIdSet.has(r.id));
+      } else {
+        finalRows = rows.map((r) =>
+          expiredIdSet.has(r.id) ? { ...r, status: "EXPIRED" as const } : r,
+        );
+      }
+    }
+
     return {
-      rows,
+      rows: finalRows,
       kpi: {
-        activeCount: Number(kpiRow?.activeCount ?? 0),
+        activeCount,
         expiringSoonCount: Number(kpiRow?.expiringSoonCount ?? 0),
         convertedCount: Number(kpiRow?.convertedCount ?? 0),
-        cancelledCount: Number(kpiRow?.cancelledCount ?? 0),
+        cancelledCount,
       },
     };
   });
@@ -559,6 +618,20 @@ export const getReservationDetail = cache(async function getReservationDetail(
       .limit(1);
 
     if (!res) return null;
+
+    // Zero-extra-query check: if this reservation is overdue and has no token money,
+    // expire it immediately and reflect the updated status in-place.
+    if (
+      res.status === "ACTIVE" &&
+      new Date(res.expiresAt) < new Date() &&
+      parseDecimal(res.tokenAmount ?? "0") <= 0n
+    ) {
+      const { expiredIds } = await expireReservationIds([res.id]);
+      if (expiredIds.includes(res.id)) {
+        res.status = "EXPIRED";
+        res.unitStatus = "AVAILABLE";
+      }
+    }
 
     const [kin] = await db
       .select()

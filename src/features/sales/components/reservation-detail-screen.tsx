@@ -4,6 +4,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
   ArrowRight,
@@ -38,7 +39,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { effectivePricingArea, formatUnitDisplayCode } from "@/lib/area";
-import { formatPkr } from "@/lib/money";
+import { formatPkr, parseDecimal } from "@/lib/money";
 import { cn } from "@/lib/cn";
 import { toast } from "sonner";
 import type { UserRole } from "@/db/schema/enums";
@@ -52,6 +53,7 @@ interface ReservationDetailScreenProps {
 
 export function ReservationDetailScreen({ data, role }: ReservationDetailScreenProps) {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { reservation, nextOfKin } = data;
 
   const [extendOpen, setExtendOpen] = React.useState(false);
@@ -61,7 +63,10 @@ export function ReservationDetailScreen({ data, role }: ReservationDetailScreenP
   const [isSubmitting, setIsSubmitting] = React.useState(false);
 
   const countdown = formatCountdown(reservation.expiresAt, reservation.durationDays);
-  const isActive = reservation.status === "ACTIVE" && !countdown.isExpired;
+  const isDbActive = reservation.status === "ACTIVE";
+  const hasToken = parseDecimal(reservation.tokenAmount ?? "0") > 0n;
+  const isOverdueActive = isDbActive && countdown.isExpired;
+  const isActive = isDbActive && !countdown.isExpired;
   const canCancel = role === "ADMIN" || role === "INVENTORY_MANAGER";
 
   async function handleExtend() {
@@ -92,6 +97,9 @@ export function ReservationDetailScreen({ data, role }: ReservationDetailScreenP
         reservationId: reservation.id,
         reason: cancelReason,
       });
+      queryClient.invalidateQueries({ queryKey: ["inventory"] });
+      queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+      queryClient.invalidateQueries({ queryKey: ["unit-detail", reservation.unitId] });
       toast.success("Reservation cancelled. Unit released back to Available.");
       setCancelOpen(false);
       router.refresh();
@@ -126,6 +134,19 @@ export function ReservationDetailScreen({ data, role }: ReservationDetailScreenP
         title: "Reservation Cancelled",
         subLine: reservation.cancelledReason || "Cancelled by manager",
         time: new Date(reservation.cancelledAt).toLocaleDateString("en-GB", {
+          day: "2-digit",
+          month: "short",
+          year: "numeric",
+        }),
+      });
+    }
+
+    if (reservation.status === "EXPIRED") {
+      items.push({
+        id: `expired-${reservation.id}`,
+        title: "Reservation Expired",
+        subLine: "Hold expired automatically — unit released back to Available",
+        time: new Date(reservation.expiresAt).toLocaleDateString("en-GB", {
           day: "2-digit",
           month: "short",
           year: "numeric",
@@ -182,8 +203,30 @@ export function ReservationDetailScreen({ data, role }: ReservationDetailScreenP
         idTitle={true}
         back={{ label: "Reservations", href: "/reservations" }}
         badge={
-          <Pill tone={isActive ? "accent" : "muted"}>
-            {isActive ? "Active Hold" : reservation.status}
+          <Pill
+            tone={
+              isActive
+                ? "accent"
+                : isOverdueActive && hasToken
+                  ? "sold"
+                  : reservation.status === "CONVERTED"
+                    ? "available"
+                    : reservation.status === "CANCELLED"
+                      ? "sold"
+                      : "muted"
+            }
+          >
+            {isActive
+              ? "Active Hold"
+              : isOverdueActive && hasToken
+                ? "Expired · Token Held"
+                : reservation.status === "EXPIRED"
+                  ? "Expired"
+                  : reservation.status === "CANCELLED"
+                    ? "Cancelled"
+                    : reservation.status === "CONVERTED"
+                      ? "Converted"
+                      : reservation.status}
           </Pill>
         }
         meta={[
@@ -193,7 +236,7 @@ export function ReservationDetailScreen({ data, role }: ReservationDetailScreenP
         ]}
         actions={
           <div className="flex items-center gap-2">
-            {isActive && canCancel && (
+            {isDbActive && canCancel && (
               <Button
                 variant="secondary"
                 size="md"
@@ -201,7 +244,7 @@ export function ReservationDetailScreen({ data, role }: ReservationDetailScreenP
                 className="gap-1.5 text-sold hover:bg-sold/10"
               >
                 <XCircle weight="light" className="size-4" />
-                Cancel reservation
+                {isOverdueActive ? "Cancel & release unit" : "Cancel reservation"}
               </Button>
             )}
 
@@ -236,6 +279,39 @@ export function ReservationDetailScreen({ data, role }: ReservationDetailScreenP
           </div>
         }
       />
+
+      {/* Overdue active hold notice (e.g., token-backed reservation awaiting manual cancellation) */}
+      {isOverdueActive && (
+        <div
+          role="status"
+          className="rounded-[10px] border border-sold/25 bg-sold/5 px-4 py-3 text-[13px] text-ink"
+        >
+          {hasToken ? (
+            <p>
+              <strong className="font-semibold text-sold">
+                Hold expired — manual cancellation required.
+              </strong>{" "}
+              A token payment of{" "}
+              <strong className="tabular-nums">
+                {formatPkr(reservation.tokenAmount)}
+              </strong>
+              {reservation.tokenReceiptNo
+                ? ` (Receipt ${reservation.tokenReceiptNo})`
+                : ""}{" "}
+              was recorded on this reservation. The unit remains <strong>RESERVED</strong>{" "}
+              until a manager manually cancels this hold.
+            </p>
+          ) : (
+            <p>
+              <strong className="font-semibold">
+                This reservation hold has expired.
+              </strong>{" "}
+              Refresh the page or cancel the hold to release the unit back to{" "}
+              <strong>AVAILABLE</strong>.
+            </p>
+          )}
+        </div>
+      )}
 
       {/* 3-Cell StatStrip */}
       <StatStrip columns={3}>
@@ -487,6 +563,19 @@ export function ReservationDetailScreen({ data, role }: ReservationDetailScreenP
               <strong className="text-ink">{reservation.unitCode}</strong>? The unit will
               be immediately released back to <strong>AVAILABLE</strong>.
             </p>
+            {hasToken && (
+              <p className="border-accent/30 bg-accent/10 rounded-[8px] border p-2.5 text-[12px] text-ink">
+                A token payment of{" "}
+                <strong className="tabular-nums">
+                  {formatPkr(reservation.tokenAmount)}
+                </strong>
+                {reservation.tokenReceiptNo
+                  ? ` (Receipt ${reservation.tokenReceiptNo})`
+                  : ""}{" "}
+                is recorded on this reservation. Ensure token refund or forfeiture is
+                settled per policy.
+              </p>
+            )}
             <div>
               <Label className="mb-1 block text-[12px]">Cancellation Reason *</Label>
               <Input

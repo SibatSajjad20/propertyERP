@@ -635,7 +635,7 @@ export function UnitForm({
                   <Button
                     type="button"
                     variant="danger"
-                    size="sm"
+                    size="lg"
                     className="w-full"
                     disabled={pending}
                     onClick={() => void onArchive()}

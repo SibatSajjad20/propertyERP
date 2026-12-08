@@ -17,6 +17,7 @@ import {
   sales,
 } from "@/db/schema/sales";
 import { units, unitStatusHistory } from "@/db/schema/units";
+import { maybeExpireOverdueReservations } from "@/features/sales/cron";
 import { getMonthlyRefundsAndBuybacks } from "@/features/sales/queries";
 import { logger } from "@/lib/logger";
 import { formatDecimal, parseDecimal } from "@/lib/money";
@@ -536,6 +537,7 @@ export async function getDashboardBundle(filter?: {
   }
 
   return withTransientDbRetry(async () => {
+    await maybeExpireOverdueReservations();
     const t0 = performance.now();
 
     const now = new Date();

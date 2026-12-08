@@ -40,7 +40,12 @@ import { auditLog } from "@/db/schema/audit";
 import { bookings, installments, payments, reservations, sales } from "@/db/schema/sales";
 import { units, unitStatusHistory } from "@/db/schema/units";
 import { proxy } from "@/proxy";
-import { expireReservationsCron } from "@/features/sales/cron";
+import {
+  expireReservationsCron,
+  maybeExpireOverdueReservations,
+  noteAutoExpirableReservation,
+  resetAutoExpireCacheForTests,
+} from "@/features/sales/cron";
 import {
   editPayment,
   recordInstallmentPayment,
@@ -205,6 +210,81 @@ describe("C2: Proxy & Reservation Expiry Cron", () => {
     const result = await expireReservationsCron();
     expect(result).toEqual({ expiredCount: 0 });
     expect(unitQueried).toBe(false);
+  });
+
+  it("never auto-expires reservations that have token money recorded (manual cancellation required)", async () => {
+    const selectChain = {
+      from: vi.fn().mockReturnThis(),
+      where: vi.fn().mockResolvedValue([{ id: RES_ID, unitId: UNIT_ID }]),
+    };
+    vi.mocked(db.select).mockReturnValue(selectChain as never);
+
+    let unitQueried = false;
+    let reservationUpdated = false;
+    vi.mocked(db.transaction).mockImplementation(async (fn) => {
+      let currentTable: unknown = null;
+      const tx = {
+        select: () => tx,
+        from: (table: unknown) => {
+          currentTable = table;
+          return tx;
+        },
+        where: () => tx,
+        for: async () => {
+          if (currentTable === reservations) {
+            return [
+              { id: RES_ID, unitId: UNIT_ID, status: "ACTIVE", tokenAmount: "50000.00" },
+            ];
+          }
+          if (currentTable === units) unitQueried = true;
+          return [];
+        },
+        update: () => ({
+          set: () => ({
+            where: async () => {
+              reservationUpdated = true;
+            },
+          }),
+        }),
+      };
+      return fn(tx as never);
+    });
+
+    const result = await expireReservationsCron();
+    expect(result).toEqual({ expiredCount: 0 });
+    expect(unitQueried).toBe(false);
+    expect(reservationUpdated).toBe(false);
+  });
+
+  it("maybeExpireOverdueReservations uses in-memory watermark to avoid extra DB visits and coalesces concurrent sweeps", async () => {
+    resetAutoExpireCacheForTests();
+    const futureExpiry = new Date(Date.now() + 2 * 60_000);
+    const selectChain = {
+      from: vi.fn().mockReturnThis(),
+      where: vi.fn().mockReturnThis(),
+      orderBy: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockResolvedValue([{ id: RES_ID, expiresAt: futureExpiry }]),
+    };
+    vi.mocked(db.select).mockReturnValue(selectChain as never);
+
+    // Concurrent calls coalesce into a single DB query
+    const [r1, r2] = await Promise.all([
+      maybeExpireOverdueReservations(),
+      maybeExpireOverdueReservations(),
+    ]);
+    expect(r1).toEqual({ expiredCount: 0, expiredIds: [] });
+    expect(r2).toEqual({ expiredCount: 0, expiredIds: [] });
+    expect(db.select).toHaveBeenCalledTimes(1);
+
+    // Subsequent calls before the watermark perform ZERO extra DB queries
+    await maybeExpireOverdueReservations();
+    await maybeExpireOverdueReservations();
+    expect(db.select).toHaveBeenCalledTimes(1);
+
+    // Recording a newly created reservation that expires immediately pulls the watermark forward
+    noteAutoExpirableReservation(new Date(Date.now() - 1_000));
+    await maybeExpireOverdueReservations();
+    expect(db.select).toHaveBeenCalledTimes(2);
   });
 });
 
