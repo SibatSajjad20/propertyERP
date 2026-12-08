@@ -7,7 +7,6 @@ import { MagnifyingGlass, Plus } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/page-header";
 import { StatStrip, StatCell } from "@/components/ui/stat-strip";
-import { Panel } from "@/components/ui/panel";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Pill } from "@/components/ui/badge";
 import { formatPkr, formatPkrCompact } from "@/lib/money";
@@ -72,113 +71,136 @@ export function BookingsScreen({ initialData }: BookingsScreenProps) {
   }, [initialData.rows, statusFilter, search]);
 
   const overdueVal = Number(initialData.kpi.overduePkr) || 0;
+  const activeCount = initialData.rows.filter((r) => r.status === "ACTIVE").length;
+  const completedCount = initialData.rows.filter((r) => r.status === "COMPLETED").length;
+  const returnedCount = initialData.rows.filter((r) => r.status === "RETURNED").length;
+  const cancelledCount = initialData.rows.filter((r) => r.status === "CANCELLED").length;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col space-y-6">
+    <div className="flex min-h-0 flex-1 flex-col space-y-5">
       <PageHeader
+        className="mb-0"
         title="Bookings"
-        meta={[
-          `${initialData.kpi.activeBookings} active`,
-          `${initialData.rows.length} total recorded`,
-        ]}
+        description="Track active commercial bookings, installment progress, and payment collections."
         actions={
           <Button variant="primary" size="md" asChild>
             <Link href={"/bookings/new" as never}>
-              <Plus weight="light" className="mr-1.5 size-4" />
+              <Plus weight="bold" className="mr-1.5 size-4" />
               New booking
             </Link>
           </Button>
         }
       />
 
-      {/* StatStrip from existing KPIs */}
+      {/* KPI StatStrip */}
       <StatStrip columns={4} className="mb-0">
         <StatCell
           label="Active Bookings"
           value={initialData.kpi.activeBookings}
           suffix="units"
-          subLine="Commercial commitments"
+          subLine={`${initialData.rows.length} total recorded`}
         />
         <StatCell
           label="Collected Total"
-          value={formatPkrCompact(initialData.kpi.collectedPkr)}
+          value={formatPkrCompact(initialData.kpi.collectedPkr).replace(/^Rs\s+/, "")}
           prefixRs
+          valueClassName="text-available"
           subLine={formatPkr(initialData.kpi.collectedPkr)}
         />
         <StatCell
           label="Outstanding Balance"
-          value={formatPkrCompact(initialData.kpi.outstandingPkr)}
+          value={formatPkrCompact(initialData.kpi.outstandingPkr).replace(/^Rs\s+/, "")}
           prefixRs
           subLine={formatPkr(initialData.kpi.outstandingPkr)}
         />
         <StatCell
           label="Overdue Amount"
-          value={formatPkrCompact(initialData.kpi.overduePkr)}
+          value={formatPkrCompact(initialData.kpi.overduePkr).replace(/^Rs\s+/, "")}
           prefixRs
-          valueClassName={overdueVal > 0 ? "text-bad" : "text-good"}
+          valueClassName={overdueVal > 0 ? "text-bad" : "text-available"}
           subLine={
             overdueVal > 0 ? formatPkr(initialData.kpi.overduePkr) : "Nothing overdue"
           }
         />
       </StatStrip>
 
-      {/* Table Panel */}
-      <Panel bodyClassName="p-0 overflow-hidden">
-        {/* Toolbar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line p-3">
-          <div className="relative min-w-[240px] flex-1 sm:max-w-xs">
-            <MagnifyingGlass
-              weight="light"
-              className="absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted"
-            />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search serial, form no, unit, client…"
-              className="h-9 w-full rounded-[6px] border border-border bg-surface pr-3 pl-8 text-[12.5px] text-ink transition-colors outline-none placeholder:text-ink-faint focus:border-primary"
-            />
-          </div>
-
-          <SegmentedControl
-            value={statusFilter}
-            onValueChange={setStatusFilter}
-            size="sm"
-            options={[
-              { value: "ALL", label: `All (${initialData.rows.length})` },
-              {
-                value: "ACTIVE",
-                label: `Active (${
-                  initialData.rows.filter((r) => r.status === "ACTIVE").length
-                })`,
-              },
-              {
-                value: "COMPLETED",
-                label: `Completed (${
-                  initialData.rows.filter((r) => r.status === "COMPLETED").length
-                })`,
-              },
-              {
-                value: "RETURNED",
-                label: `Returned (${
-                  initialData.rows.filter((r) => r.status === "RETURNED").length
-                })`,
-              },
-              {
-                value: "CANCELLED",
-                label: `Cancelled (${
-                  initialData.rows.filter((r) => r.status === "CANCELLED").length
-                })`,
-              },
-            ]}
+      {/* Search & Filter Toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="relative min-w-[260px] flex-1 sm:max-w-sm">
+          <MagnifyingGlass
+            weight="light"
+            className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-ink-muted"
+          />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search serial, form no, unit, client…"
+            className="h-9 w-full rounded-[8px] border border-line bg-surface pr-3 pl-8 text-[13px] text-ink transition-colors outline-none placeholder:text-ink-faint focus:border-primary"
           />
         </div>
 
-        {/* Table */}
+        <SegmentedControl
+          value={statusFilter}
+          onValueChange={setStatusFilter}
+          options={[
+            {
+              value: "ALL",
+              label: (
+                <span>
+                  All{" "}
+                  <span className="ml-1 text-[11px] opacity-70">
+                    ({initialData.rows.length})
+                  </span>
+                </span>
+              ),
+            },
+            {
+              value: "ACTIVE",
+              label: (
+                <span>
+                  Active{" "}
+                  <span className="ml-1 text-[11px] opacity-70">({activeCount})</span>
+                </span>
+              ),
+            },
+            {
+              value: "COMPLETED",
+              label: (
+                <span>
+                  Completed{" "}
+                  <span className="ml-1 text-[11px] opacity-70">({completedCount})</span>
+                </span>
+              ),
+            },
+            {
+              value: "RETURNED",
+              label: (
+                <span>
+                  Returned{" "}
+                  <span className="ml-1 text-[11px] opacity-70">({returnedCount})</span>
+                </span>
+              ),
+            },
+            {
+              value: "CANCELLED",
+              label: (
+                <span>
+                  Cancelled{" "}
+                  <span className="ml-1 text-[11px] opacity-70">({cancelledCount})</span>
+                </span>
+              ),
+            },
+          ]}
+        />
+      </div>
+
+      {/* Bookings Table */}
+      <div className="overflow-hidden rounded-[12px] border border-border bg-surface shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left text-[13px]">
-            <thead className="border-b border-line bg-[#FAFBFC] text-[12px] font-medium text-muted select-none">
-              <tr className="h-[38px]">
+            <thead className="h-[38px] border-b border-line bg-[#FAFBFC] text-[12px] font-medium text-ink-muted select-none">
+              <tr>
                 <th className="px-4 font-medium">Serial / Form No</th>
                 <th className="px-4 font-medium">Unit</th>
                 <th className="px-4 font-medium">Client</th>
@@ -190,7 +212,7 @@ export function BookingsScreen({ initialData }: BookingsScreenProps) {
             <tbody className="divide-y divide-line">
               {filteredRows.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="p-12 text-center text-muted">
+                  <td colSpan={6} className="py-12 text-center text-ink-muted">
                     No bookings found.
                   </td>
                 </tr>
@@ -199,36 +221,36 @@ export function BookingsScreen({ initialData }: BookingsScreenProps) {
                   <tr
                     key={row.id}
                     onClick={() => router.push(`/bookings/${row.id}` as never)}
-                    className="h-11 cursor-pointer transition-colors hover:bg-[#F8FAFC]"
+                    className="h-[44px] cursor-pointer transition-colors hover:bg-[#F8FAFC]"
                   >
-                    <td className="px-4 py-2">
+                    <td className="px-4 py-2.5">
                       <span className="font-sans text-[13px] font-semibold text-primary tabular-nums">
                         #{row.serialNo}
                       </span>
-                      <p className="font-sans text-[11px] text-muted tabular-nums">
+                      <p className="font-sans text-[11px] text-ink-muted tabular-nums">
                         {row.applicationFormNo}
                       </p>
                     </td>
-                    <td className="px-4 py-2">
-                      <span className="font-sans text-[13px] font-medium text-ink">
+                    <td className="px-4 py-2.5">
+                      <span className="unit-code text-[13px] font-medium text-ink">
                         {row.unitCode}
                       </span>
-                      <p className="text-[11px] text-muted">
+                      <p className="text-[11px] text-ink-muted">
                         {row.floorName} · {row.blockName}
                       </p>
                     </td>
-                    <td className="px-4 py-2">
+                    <td className="px-4 py-2.5">
                       <span className="font-medium text-ink">{row.clientName}</span>
-                      <p className="text-[11px] text-muted tabular-nums">
+                      <p className="text-[11px] text-ink-muted tabular-nums">
                         {row.clientCnic || row.clientPhone}
                       </p>
                     </td>
-                    <td className="px-4 py-2 text-right font-semibold text-ink tabular-nums">
+                    <td className="px-4 py-2.5 text-right font-semibold text-ink tabular-nums">
                       {formatPkr(row.netPrice)}
                     </td>
-                    <td className="px-4 py-2">
+                    <td className="px-4 py-2.5">
                       <div className="space-y-1">
-                        <div className="flex justify-between text-[11px] text-muted tabular-nums">
+                        <div className="flex justify-between text-[11px] text-ink-muted tabular-nums">
                           <span>{formatPkrCompact(row.paidTotal)}</span>
                           <span className="font-semibold text-ink">
                             {row.paidPercent}%
@@ -238,7 +260,7 @@ export function BookingsScreen({ initialData }: BookingsScreenProps) {
                           <div
                             className={cn(
                               "h-full rounded-full transition-all duration-300",
-                              row.status === "COMPLETED" ? "bg-good" : "bg-primary",
+                              row.status === "COMPLETED" ? "bg-available" : "bg-primary",
                             )}
                             style={{
                               width: `${Math.min(100, Math.max(0, row.paidPercent))}%`,
@@ -247,13 +269,13 @@ export function BookingsScreen({ initialData }: BookingsScreenProps) {
                         </div>
                       </div>
                     </td>
-                    <td className="px-4 py-2">
+                    <td className="px-4 py-2.5">
                       {row.status === "ACTIVE" && <Pill tone="primary">Active</Pill>}
                       {row.status === "COMPLETED" && (
                         <Pill tone="available">Completed</Pill>
                       )}
                       {row.status === "RETURNED" && <Pill tone="muted">Returned</Pill>}
-                      {row.status === "CANCELLED" && <Pill tone="sold">Cancelled</Pill>}
+                      {row.status === "CANCELLED" && <Pill tone="bad">Cancelled</Pill>}
                     </td>
                   </tr>
                 ))
@@ -261,7 +283,7 @@ export function BookingsScreen({ initialData }: BookingsScreenProps) {
             </tbody>
           </table>
         </div>
-      </Panel>
+      </div>
     </div>
   );
 }

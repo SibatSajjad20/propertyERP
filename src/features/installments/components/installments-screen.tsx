@@ -18,17 +18,20 @@ import {
 } from "@phosphor-icons/react";
 import { PageHeader } from "@/components/page-header";
 import { StatStrip, StatCell } from "@/components/ui/stat-strip";
-import { Panel } from "@/components/ui/panel";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Badge, Pill } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/cn";
-import { formatPkr, formatDecimal, parseDecimal } from "@/lib/money";
+import { formatPkr, formatPkrCompact, parseDecimal } from "@/lib/money";
 import type { UserRole } from "@/db/schema/enums";
-import type { ClientProfileWithBookings, DueThisWeekSummary } from "../queries";
+import type {
+  ClientProfileWithBookings,
+  DueThisWeekRow,
+  DueThisWeekSummary,
+} from "../queries";
 import { getPaymentAllocationLabel } from "../calculator";
 import { getClientProfileAction, searchClientsAction } from "../actions";
-import { DueThisWeekCard } from "./due-this-week-card";
 import { EditPaymentDialog, type EditPaymentDialogProps } from "./edit-payment-dialog";
 import {
   PaymentReceiptDialog,
@@ -46,12 +49,56 @@ export interface InstallmentsScreenProps {
   userRole: UserRole;
 }
 
+type StatusFilter = "ALL" | "OVERDUE" | "DUE_THIS_WEEK";
+
 function autoFormatCnic(val: string): string {
   if (/^[a-zA-Z]/.test(val)) return val;
   const digits = val.replace(/\D/g, "").slice(0, 13);
   if (digits.length <= 5) return digits;
   if (digits.length <= 12) return `${digits.slice(0, 5)}-${digits.slice(5)}`;
   return `${digits.slice(0, 5)}-${digits.slice(5, 12)}-${digits.slice(12)}`;
+}
+
+function compactWithoutRs(amount: string): string {
+  return formatPkrCompact(amount).replace(/^Rs\s+/, "");
+}
+
+function formatDateReadable(date: Date | string): string {
+  return new Date(date).toLocaleDateString("en-GB", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+function getRelativeDueLabel(dueDate: Date | string, isOverdue: boolean): string {
+  const now = new Date();
+  const startOfToday = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate(),
+  ).getTime();
+  const d = new Date(dueDate);
+  const startOfDue = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const diffDays = Math.round((startOfDue - startOfToday) / (24 * 60 * 60 * 1000));
+
+  if (isOverdue || diffDays < 0) {
+    const daysLate = Math.max(1, Math.abs(diffDays));
+    return `${daysLate} ${daysLate === 1 ? "day" : "days"} overdue`;
+  }
+  if (diffDays === 0) return "Due today";
+  if (diffDays === 1) return "Due tomorrow";
+  return `Due in ${diffDays} days`;
+}
+
+function getInstallmentTitle(
+  row: Pick<DueThisWeekRow, "seq" | "label" | "type">,
+): string {
+  if (row.label) return row.label;
+  if (row.type === "BALLOON") return `Balloon #${row.seq}`;
+  if (row.type === "POSSESSION") return "Possession";
+  if (row.type === "POST_POSSESSION") return "Post-Possession";
+  return `Installment #${row.seq}`;
 }
 
 export function InstallmentsScreen({
@@ -65,6 +112,10 @@ export function InstallmentsScreen({
 
   const [searchVal, setSearchVal] = React.useState(initialQuery);
   const [debouncedQ, setDebouncedQ] = React.useState(initialQuery);
+  const [statusFilter, setStatusFilter] = React.useState<StatusFilter>("ALL");
+  const [searchFocused, setSearchFocused] = React.useState(false);
+  const searchContainerRef = React.useRef<HTMLDivElement>(null);
+
   const [selectedClientId, setSelectedClientId] = React.useState<string | null>(
     initialProfile?.client.id || null,
   );
@@ -96,8 +147,22 @@ export function InstallmentsScreen({
     return () => clearTimeout(handler);
   }, [searchVal]);
 
-  // Instant client search via TanStack Query
-  const { data: searchResults = [] } = useQuery({
+  // Close floating client search popover on outside click
+  React.useEffect(() => {
+    function handleOutsideClick(e: MouseEvent) {
+      if (
+        searchContainerRef.current &&
+        !searchContainerRef.current.contains(e.target as Node)
+      ) {
+        setSearchFocused(false);
+      }
+    }
+    document.addEventListener("mousedown", handleOutsideClick);
+    return () => document.removeEventListener("mousedown", handleOutsideClick);
+  }, []);
+
+  // Instant client search across all bookings via TanStack Query
+  const { data: searchResults = [], isFetching: isSearchingClients } = useQuery({
     queryKey: ["installments-search", debouncedQ],
     queryFn: () => searchClientsAction(debouncedQ),
     enabled: debouncedQ.length >= 2,
@@ -128,62 +193,60 @@ export function InstallmentsScreen({
     );
   }, [clientProfile, selectedBookingId]);
 
-  // Financial status for current booking (due this week & overdue)
-  const { bookingDueThisWeek, bookingOverdueCount } = React.useMemo(() => {
-    if (!currentBooking) {
-      return {
-        bookingDueThisWeek: { count: 0, amountPaisa: 0n },
-        bookingOverdueCount: 0,
-      };
+  // Summary counts for overview KPIs
+  const { uniqueOverdueClients, uniqueActionClients } = React.useMemo(() => {
+    const overdueSet = new Set<string>();
+    const allSet = new Set<string>();
+    for (const row of initialSummary.rows) {
+      allSet.add(row.clientId);
+      if (row.isOverdue) overdueSet.add(row.clientId);
     }
+    return {
+      uniqueOverdueClients: overdueSet.size,
+      uniqueActionClients: allSet.size,
+    };
+  }, [initialSummary.rows]);
 
+  // Filtered rows for overview table
+  const filteredRows = React.useMemo(() => {
+    const q = searchVal.trim().toLowerCase();
+    return initialSummary.rows.filter((row) => {
+      if (statusFilter === "OVERDUE" && !row.isOverdue) return false;
+      if (statusFilter === "DUE_THIS_WEEK" && row.isOverdue) return false;
+      if (!q) return true;
+      return (
+        row.clientName.toLowerCase().includes(q) ||
+        row.clientCnic.toLowerCase().includes(q) ||
+        row.clientPhone.toLowerCase().includes(q) ||
+        row.bookingNo.toLowerCase().includes(q) ||
+        row.unitCode.toLowerCase().includes(q)
+      );
+    });
+  }, [initialSummary.rows, statusFilter, searchVal]);
+
+  // Financial status for selected booking
+  const { bookingOverdueCount } = React.useMemo(() => {
+    if (!currentBooking) return { bookingOverdueCount: 0 };
     const now = new Date();
-    const startOfToday = new Date(
-      now.getFullYear(),
-      now.getMonth(),
-      now.getDate(),
-      0,
-      0,
-      0,
-      0,
-    );
-    const endOfWeek = new Date(startOfToday.getTime() + 7 * 24 * 60 * 60 * 1000 - 1);
-
-    let dueWeekCount = 0;
-    let dueWeekPaisa = 0n;
     let overdueInstCount = 0;
-
     for (const inst of currentBooking.schedule) {
-      const balPaisa = parseDecimal(inst.balance);
-      if (balPaisa > 0n) {
-        const dueDate = new Date(inst.dueDate);
-        if (dueDate < now) {
-          overdueInstCount++;
-        } else if (dueDate >= startOfToday && dueDate <= endOfWeek) {
-          dueWeekCount++;
-          dueWeekPaisa += balPaisa;
-        }
+      if (parseDecimal(inst.balance) > 0n && new Date(inst.dueDate) < now) {
+        overdueInstCount++;
       }
     }
-
-    return {
-      bookingDueThisWeek: {
-        count: dueWeekCount,
-        amountPaisa: dueWeekPaisa,
-      },
-      bookingOverdueCount: overdueInstCount,
-    };
+    return { bookingOverdueCount: overdueInstCount };
   }, [currentBooking]);
 
   function handleSearchInputChange(e: React.ChangeEvent<HTMLInputElement>) {
     const val = e.target.value;
-    const formatted = autoFormatCnic(val);
-    setSearchVal(formatted);
+    setSearchVal(autoFormatCnic(val));
+    setSearchFocused(true);
   }
 
   function handleSelectClient(id: string) {
     setSearchVal("");
     setDebouncedQ("");
+    setSearchFocused(false);
     setSelectedClientId(id);
     setSelectedBookingId(null);
     router.push(`/installments?clientId=${id}` as never);
@@ -192,6 +255,7 @@ export function InstallmentsScreen({
   function handleQuickDueBookingSelect(bookingId: string, clientId: string) {
     setSearchVal("");
     setDebouncedQ("");
+    setSearchFocused(false);
     setSelectedClientId(clientId);
     setSelectedBookingId(bookingId);
     router.push(`/installments?clientId=${clientId}&bookingId=${bookingId}` as never);
@@ -202,6 +266,7 @@ export function InstallmentsScreen({
     setSelectedBookingId(null);
     setSearchVal("");
     setDebouncedQ("");
+    setSearchFocused(false);
     router.replace("/installments" as never);
   }
 
@@ -217,325 +282,454 @@ export function InstallmentsScreen({
     window.open(url, "_blank");
   }
 
-  return (
-    <div className="flex flex-col gap-6 select-none print:p-0">
-      <div className="print:hidden">
-        <PageHeader
-          title="Installments &amp; Collections"
-          meta={[
-            `${initialSummary.dueThisWeekCount} due this week`,
-            initialSummary.overdueCount > 0
-              ? `${initialSummary.overdueCount} overdue`
-              : "0 overdue",
-          ]}
-        />
-      </div>
+  const showClientDropdown =
+    searchFocused &&
+    debouncedQ.length >= 2 &&
+    (searchResults.length > 0 || isSearchingClients);
 
-      {/* Big Search Bar with Instant Results */}
-      <Panel className="relative p-3.5 print:hidden">
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <label className="text-[11px] font-semibold tracking-wider text-ink-muted uppercase">
-            Customer &amp; Booking Lookup
-          </label>
-          {selectedClientId && clientProfile && (
-            <div className="flex items-center gap-2">
-              <span className="text-[12px] text-ink-muted">Active Client:</span>
-              <Pill tone="primary" className="gap-1.5 py-0.5 pr-1 pl-2">
-                <span>{clientProfile.client.fullName}</span>
-                <span className="tabular-nums">({clientProfile.client.cnic})</span>
-                <button
-                  type="button"
-                  onClick={handleClearSelection}
-                  className="rounded-full p-0.5 hover:bg-primary/20"
-                >
-                  <X weight="bold" className="size-3" />
-                </button>
-              </Pill>
-            </div>
-          )}
-        </div>
+  const clientSearchBox = (
+    <div
+      ref={searchContainerRef}
+      className="relative min-w-[260px] flex-1 sm:max-w-sm print:hidden"
+    >
+      <MagnifyingGlass
+        weight="light"
+        className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-ink-muted"
+      />
+      <input
+        type="text"
+        value={searchVal}
+        onFocus={() => setSearchFocused(true)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") setSearchFocused(false);
+        }}
+        onChange={handleSearchInputChange}
+        placeholder="Search by Client Name, CNIC, booking #, or unit…"
+        className="h-9 w-full rounded-[8px] border border-line bg-surface pr-8 pl-8 text-[13px] text-ink transition-colors outline-none placeholder:text-ink-faint focus:border-primary"
+      />
+      {searchVal && (
+        <button
+          type="button"
+          onClick={() => {
+            setSearchVal("");
+            setDebouncedQ("");
+          }}
+          aria-label="Clear search"
+          className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-0.5 text-ink-muted hover:bg-subtle hover:text-ink"
+        >
+          <X weight="bold" className="size-3.5" />
+        </button>
+      )}
 
-        <div className="relative">
-          <MagnifyingGlass
-            weight="light"
-            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-muted"
-          />
-          <input
-            type="text"
-            value={searchVal}
-            onChange={handleSearchInputChange}
-            placeholder="Search by Client Name, CNIC (12345-1234567-1), Phone, Booking #, or Unit Code…"
-            className="h-10 w-full rounded-[8px] border border-line bg-surface pr-4 pl-9 font-sans text-[13px] text-ink shadow-xs placeholder:text-ink-faint focus:border-primary focus:outline-none"
-          />
-        </div>
-
-        {/* Instant Search Results Dropdown */}
-        {debouncedQ.length >= 2 && searchResults.length > 0 && (
-          <div className="mt-2.5 max-h-64 overflow-y-auto rounded-[8px] border border-line bg-surface p-1.5 shadow-floating">
-            <span className="px-2 py-1 text-[10px] font-semibold tracking-wider text-ink-muted uppercase">
-              Matching Records ({searchResults.length})
+      {/* Floating instant client lookup dropdown */}
+      {showClientDropdown && (
+        <div className="absolute top-full left-0 z-30 mt-1.5 w-full overflow-hidden rounded-[10px] border border-border bg-surface shadow-floating sm:w-[460px]">
+          <div className="flex items-center justify-between border-b border-line bg-[#FAFBFC] px-3 py-2 text-[11px] font-medium text-ink-muted">
+            <span>
+              {isSearchingClients
+                ? "Searching customers…"
+                : `Matching Customers (${searchResults.length})`}
             </span>
-            <div className="mt-1 flex flex-col gap-1">
-              {searchResults.map((result) => (
-                <button
-                  key={result.id}
-                  type="button"
-                  onClick={() => handleSelectClient(result.id)}
-                  className="flex cursor-pointer items-center justify-between rounded-[6px] p-2 text-left transition-colors hover:bg-[#F1F3F6]"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
-                      <User weight="bold" className="size-3.5" />
-                    </div>
-                    <div>
-                      <p className="text-[13px] font-medium text-ink">
-                        {result.fullName}
-                      </p>
-                      <p className="font-sans text-[11px] text-ink-muted tabular-nums">
-                        CNIC: {result.cnic} · Phone: {result.phone}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {result.bookings.map((b) => (
-                      <Badge
-                        key={b.id}
-                        tone="muted"
-                        className="font-sans text-[10px] tabular-nums"
-                      >
-                        {b.unitCode} ({b.bookingNo})
-                      </Badge>
-                    ))}
-                    <ArrowRight weight="bold" className="size-3.5 text-ink-muted" />
-                  </div>
-                </button>
-              ))}
-            </div>
+            <span className="text-[11px] text-ink-faint">Click to open schedule</span>
           </div>
-        )}
-      </Panel>
+          <div className="max-h-72 divide-y divide-line overflow-y-auto">
+            {searchResults.map((result) => (
+              <button
+                key={result.id}
+                type="button"
+                onClick={() => handleSelectClient(result.id)}
+                className="flex w-full cursor-pointer items-center justify-between gap-3 px-3 py-2.5 text-left transition-colors hover:bg-[#F8FAFC]"
+              >
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <div className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary-soft text-primary">
+                    <User weight="bold" className="size-3.5" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="truncate text-[13px] font-medium text-ink">
+                      {result.fullName}
+                    </p>
+                    <p className="truncate text-[11px] text-ink-muted tabular-nums">
+                      {result.cnic} · {result.phone}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  {result.bookings.slice(0, 2).map((b) => (
+                    <Badge
+                      key={b.id}
+                      tone="muted"
+                      showDot={false}
+                      className="text-[11px] tabular-nums"
+                    >
+                      {b.unitCode}
+                    </Badge>
+                  ))}
+                  {result.bookings.length > 2 && (
+                    <span className="text-[11px] text-ink-muted">
+                      +{result.bookings.length - 2}
+                    </span>
+                  )}
+                  <ArrowRight weight="bold" className="size-3.5 text-ink-muted" />
+                </div>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
 
-      {/* When NO Client is selected: show Due This Week summary cards & table full width */}
+  return (
+    <div className="flex min-h-0 flex-1 flex-col space-y-5 print:p-0">
+      {/* OVERVIEW MODE (matches Bookings, Reservations, Agreements, Sold layout) */}
       {!selectedClientId && (
-        <div className="space-y-6">
-          <StatStrip columns="1fr 1fr 1fr" className="mb-0">
+        <>
+          <PageHeader
+            className="mb-0 print:hidden"
+            title="Installments"
+            description="Track upcoming dues, overdue balances, and customer payment schedules."
+          />
+
+          <StatStrip columns={4} className="mb-0">
             <StatCell
-              label="DUE THIS WEEK"
-              value={formatPkr(initialSummary.dueThisWeekPkr)}
-              valueClassName="text-[19px] sm:text-[21px] xl:text-[23px]"
-              subLine={`${initialSummary.dueThisWeekCount} installment${initialSummary.dueThisWeekCount === 1 ? "" : "s"} due within 7 days`}
-            />
-            <StatCell
-              label="OVERDUE"
-              value={
-                initialSummary.overdueCount > 0 ? (
-                  <span className="font-semibold text-sold">
-                    {formatPkr(initialSummary.overduePkr)}
-                  </span>
-                ) : (
-                  <span className="text-available">Up to date</span>
-                )
+              label="Overdue Balance"
+              value={compactWithoutRs(initialSummary.overduePkr)}
+              prefixRs
+              valueClassName={
+                initialSummary.overdueCount > 0 ? "text-bad" : "text-available"
               }
-              valueClassName="text-[19px] sm:text-[21px] xl:text-[23px]"
               subLine={
                 initialSummary.overdueCount > 0
-                  ? `${initialSummary.overdueCount} account${initialSummary.overdueCount === 1 ? "" : "s"} needing follow-up`
-                  : "No overdue accounts"
+                  ? formatPkr(initialSummary.overduePkr)
+                  : "All accounts current"
               }
             />
             <StatCell
-              label="ACTIVE FOLLOW-UPS"
-              value={String(initialSummary.rows.length)}
-              valueClassName="text-[19px] sm:text-[21px] xl:text-[23px]"
-              subLine="Total schedules requiring action"
+              label="Overdue Installments"
+              value={initialSummary.overdueCount}
+              valueClassName={
+                initialSummary.overdueCount > 0 ? "text-bad" : "text-available"
+              }
+              subLine={
+                initialSummary.overdueCount > 0
+                  ? `${uniqueOverdueClients} ${uniqueOverdueClients === 1 ? "client" : "clients"} needing follow-up`
+                  : "Nothing past due"
+              }
+            />
+            <StatCell
+              label="Due This Week"
+              value={compactWithoutRs(initialSummary.dueThisWeekPkr)}
+              prefixRs
+              valueClassName={
+                initialSummary.dueThisWeekCount > 0 ? "text-reserved" : undefined
+              }
+              subLine={`${initialSummary.dueThisWeekCount} ${initialSummary.dueThisWeekCount === 1 ? "installment" : "installments"} within 7 days`}
+            />
+            <StatCell
+              label="Active Follow-ups"
+              value={initialSummary.rows.length}
+              subLine={`${uniqueActionClients} ${uniqueActionClients === 1 ? "account" : "accounts"} requiring action`}
             />
           </StatStrip>
 
-          <DueThisWeekCard
-            summary={initialSummary}
-            onSelectBooking={handleQuickDueBookingSelect}
-          />
+          {/* Compact Filter & Lookup Toolbar */}
+          <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
+            {clientSearchBox}
+
+            <SegmentedControl
+              value={statusFilter}
+              onValueChange={(v) => setStatusFilter(v as StatusFilter)}
+              options={[
+                {
+                  value: "ALL",
+                  label: (
+                    <span>
+                      All{" "}
+                      <span className="ml-1 text-[11px] opacity-70">
+                        ({initialSummary.rows.length})
+                      </span>
+                    </span>
+                  ),
+                },
+                {
+                  value: "OVERDUE",
+                  label: (
+                    <span>
+                      Overdue{" "}
+                      <span className="ml-1 text-[11px] opacity-70">
+                        ({initialSummary.overdueCount})
+                      </span>
+                    </span>
+                  ),
+                },
+                {
+                  value: "DUE_THIS_WEEK",
+                  label: (
+                    <span>
+                      Due This Week{" "}
+                      <span className="ml-1 text-[11px] opacity-70">
+                        ({initialSummary.dueThisWeekCount})
+                      </span>
+                    </span>
+                  ),
+                },
+              ]}
+            />
+          </div>
+
+          {/* Installments Table */}
+          <div className="overflow-hidden rounded-[12px] border border-border bg-surface shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse text-left text-[13px]">
+                <thead className="h-[38px] border-b border-line bg-[#FAFBFC] text-[12px] font-medium text-ink-muted select-none">
+                  <tr>
+                    <th className="px-4 font-medium">Booking #</th>
+                    <th className="px-4 font-medium">Customer</th>
+                    <th className="px-4 font-medium">Unit</th>
+                    <th className="px-4 font-medium">Due Date</th>
+                    <th className="px-4 text-right font-medium">Balance Due</th>
+                    <th className="px-4 font-medium">Status</th>
+                    <th className="px-4 text-right font-medium">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {filteredRows.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="py-12 text-center text-ink-muted">
+                        <CalendarDots
+                          weight="light"
+                          className="mx-auto mb-2 size-8 text-ink-faint"
+                        />
+                        <p className="font-medium text-ink">
+                          {searchVal.trim()
+                            ? "No matching due installments"
+                            : "No installments requiring action"}
+                        </p>
+                        <p className="mt-1 text-[12px]">
+                          {searchVal.trim()
+                            ? "Select a customer from the search results above to view their full schedule."
+                            : "All upcoming schedules are current. Use the search bar to look up any customer."}
+                        </p>
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredRows.map((row) => {
+                      const hasPartialPayment = parseDecimal(row.paidAmount) > 0n;
+                      return (
+                        <tr
+                          key={row.installmentId}
+                          onClick={() =>
+                            handleQuickDueBookingSelect(row.bookingId, row.clientId)
+                          }
+                          className="h-[44px] cursor-pointer transition-colors hover:bg-[#F8FAFC]"
+                        >
+                          <td className="px-4 py-2.5">
+                            <span className="font-sans font-semibold text-primary tabular-nums">
+                              {row.bookingNo}
+                            </span>
+                            <p className="text-[11px] text-ink-muted">
+                              {getInstallmentTitle(row)}
+                            </p>
+                          </td>
+                          <td className="px-4 py-2.5">
+                            <p className="font-medium text-ink">{row.clientName}</p>
+                            <p className="font-sans text-[11px] text-ink-muted tabular-nums">
+                              {row.clientCnic}
+                              {row.clientPhone ? ` · ${row.clientPhone}` : ""}
+                            </p>
+                          </td>
+                          <td className="px-4 py-2.5">
+                            <span className="unit-code font-medium text-ink">
+                              {row.unitCode}
+                            </span>
+                            {(row.floorName || row.blockName) && (
+                              <p className="text-[11px] text-ink-muted">
+                                {[row.floorName, row.blockName]
+                                  .filter(Boolean)
+                                  .join(" · ")}
+                              </p>
+                            )}
+                          </td>
+                          <td className="px-4 py-2.5 tabular-nums">
+                            <span
+                              className={
+                                row.isOverdue ? "font-medium text-bad" : "text-ink"
+                              }
+                            >
+                              {formatDateReadable(row.dueDate)}
+                            </span>
+                            <p
+                              className={cn(
+                                "text-[11px]",
+                                row.isOverdue ? "text-bad/80" : "text-ink-muted",
+                              )}
+                            >
+                              {getRelativeDueLabel(row.dueDate, row.isOverdue)}
+                            </p>
+                          </td>
+                          <td className="px-4 py-2.5 text-right tabular-nums">
+                            <span className="font-semibold text-ink">
+                              {formatPkr(row.balance)}
+                            </span>
+                            {hasPartialPayment && (
+                              <p className="text-[11px] text-ink-muted">
+                                of {formatPkr(row.amount)}
+                              </p>
+                            )}
+                          </td>
+                          <td className="px-4 py-2.5">
+                            {row.isOverdue ? (
+                              <Pill tone="bad">Overdue</Pill>
+                            ) : (
+                              <Pill tone="warn">Due Soon</Pill>
+                            )}
+                          </td>
+                          <td className="px-4 py-2.5 text-right">
+                            <Button
+                              variant="primary"
+                              size="sm"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleQuickDueBookingSelect(row.bookingId, row.clientId);
+                              }}
+                            >
+                              Manage
+                              <ArrowRight weight="bold" className="ml-1 size-3.5" />
+                            </Button>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* CLIENT SCHEDULE DETAIL MODE */}
+      {selectedClientId && !clientProfile && isProfileLoading && (
+        <div className="rounded-[12px] border border-border bg-surface p-10 text-center text-[13px] text-ink-muted shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+          Loading customer installment schedule…
         </div>
       )}
 
-      {/* Loading state when switching to a client profile */}
-      {selectedClientId && !clientProfile && isProfileLoading && (
-        <Panel className="p-8 text-center text-[13px] text-ink-muted">
-          Loading client installment schedule…
-        </Panel>
-      )}
-
-      {/* When Client IS selected: full-width layout */}
       {selectedClientId && clientProfile && (
-        <div className="space-y-6">
-          {/* Client Header Card */}
-          <Panel className="p-4">
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex items-start gap-3">
-                <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary text-[13px] font-semibold text-white">
-                  {clientProfile.client.fullName
-                    .split(" ")
-                    .map((n) => n[0])
-                    .slice(0, 2)
-                    .join("")}
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h2 className="text-[16px] font-bold text-ink">
-                      {clientProfile.client.fullName}
-                    </h2>
-                    <span className="font-sans text-[12px] text-ink-muted tabular-nums">
-                      CNIC: {clientProfile.client.cnic}
-                    </span>
-                  </div>
-                  <div className="mt-1 flex flex-wrap items-center gap-2.5 text-[12px] text-ink-muted">
-                    <span>
-                      Phone:{" "}
-                      <strong className="text-ink tabular-nums">
-                        {clientProfile.client.phone}
-                      </strong>
-                    </span>
-                    <span>·</span>
-                    <span>{clientProfile.client.homeAddress}</span>
-                  </div>
-                </div>
-              </div>
+        <>
+          <div className="flex flex-col gap-3 print:hidden">
+            <button
+              type="button"
+              onClick={handleClearSelection}
+              className="inline-flex w-fit cursor-pointer items-center gap-1.5 text-[12.5px] font-medium text-muted transition-colors hover:text-ink"
+            >
+              <ArrowLeft weight="bold" className="size-3.5" />
+              <span>All installments</span>
+            </button>
 
-              <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={handleClearSelection}
-                  className="gap-1.5 text-[12px] text-ink-muted hover:text-ink"
-                >
-                  <ArrowLeft weight="bold" className="size-3.5" />
-                  <span>View all due</span>
-                </Button>
-                {currentBooking && (
+            <PageHeader
+              className="mb-0"
+              title={clientProfile.client.fullName}
+              description={`${clientProfile.client.cnic} · ${clientProfile.client.phone}${
+                clientProfile.client.homeAddress
+                  ? ` · ${clientProfile.client.homeAddress}`
+                  : ""
+              }`}
+              actions={
+                currentBooking ? (
                   <>
                     {userRole === "ADMIN" && (
                       <Button
                         variant="secondary"
-                        size="sm"
+                        size="md"
                         onClick={() => setRescheduleModalOpen(true)}
-                        className="gap-1.5"
                       >
-                        <CalendarDots weight="light" className="size-3.5" />
+                        <CalendarDots weight="light" className="mr-1.5 size-4" />
                         Reschedule
                       </Button>
                     )}
                     <Button
                       variant="primary"
-                      size="sm"
+                      size="md"
                       onClick={() => setRecordModalOpen(true)}
-                      className="gap-1.5"
                     >
-                      <Coins weight="bold" className="size-3.5" />
-                      Record payment
+                      <Coins weight="bold" className="mr-1.5 size-4" />
+                      Record Payment
                     </Button>
                   </>
-                )}
-              </div>
-            </div>
-          </Panel>
+                ) : undefined
+              }
+            />
+          </div>
 
-          {/* Bookings Selector Tabs if multiple */}
-          {clientProfile.bookings.length > 1 && (
-            <div className="flex items-center gap-2 overflow-x-auto pb-1">
-              <span className="text-[12px] font-medium text-ink-muted">Bookings:</span>
-              {clientProfile.bookings.map((b) => {
-                const active = b.id === currentBooking?.id;
-                return (
-                  <button
-                    key={b.id}
-                    type="button"
-                    onClick={() => setSelectedBookingId(b.id)}
-                    className={cn(
-                      "flex cursor-pointer items-center gap-2 rounded-[6px] px-3 py-1.5 text-[12px] font-medium transition-colors",
-                      active
-                        ? "bg-primary text-white shadow-xs"
-                        : "border border-border bg-surface text-ink-muted hover:border-line-strong hover:bg-[#F1F3F6] hover:text-ink",
-                    )}
-                  >
-                    <span className="unit-code font-sans tabular-nums">
-                      {b.unit.unitCode}
-                    </span>
-                    <span className="font-sans tabular-nums">({b.bookingNo})</span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-          {/* Booking Overview & Tables */}
-          {currentBooking ? (
-            <div className="space-y-6">
-              {/* 5-Cell StatStrip with Due This Week & Overdue mentioned within */}
-              <StatStrip columns="1.05fr 1.05fr 1.15fr 1.1fr 1.05fr" className="mb-0">
+          {currentBooking && (
+            <>
+              <StatStrip columns={4} className="mb-0">
                 <StatCell
-                  label="CONTRACT PRICE"
-                  value={formatPkr(currentBooking.netPrice)}
-                  valueClassName="text-[19px] sm:text-[21px] xl:text-[23px]"
-                  subLine={`Unit ${currentBooking.unit.unitCode} · ${currentBooking.unit.floorName}`}
+                  label="Contract Price"
+                  value={compactWithoutRs(currentBooking.netPrice)}
+                  prefixRs
+                  subLine={`${formatPkr(currentBooking.netPrice)} · ${currentBooking.unit.unitCode}`}
                 />
                 <StatCell
-                  label="TOTAL PAID"
-                  value={formatPkr(currentBooking.paidTotal)}
-                  valueClassName="text-[19px] sm:text-[21px] xl:text-[23px]"
-                  subLine={`${currentBooking.paidPercent}% paid`}
+                  label="Total Paid"
+                  value={compactWithoutRs(currentBooking.paidTotal)}
+                  prefixRs
+                  valueClassName="text-available"
+                  subLine={`${currentBooking.paidPercent}% · ${formatPkr(currentBooking.paidTotal)}`}
                   progress={Number(currentBooking.paidPercent) || 0}
                 />
                 <StatCell
-                  label="REMAINING"
-                  value={formatPkr(currentBooking.balance)}
-                  valueClassName="text-[19px] sm:text-[21px] xl:text-[23px]"
-                  subLine={`Plan: ${currentBooking.plan.toLowerCase()}`}
+                  label="Remaining Balance"
+                  value={compactWithoutRs(currentBooking.balance)}
+                  prefixRs
+                  subLine={`${formatPkr(currentBooking.balance)} · ${currentBooking.plan.toLowerCase()}`}
                 />
                 <StatCell
-                  label="DUE THIS WEEK"
-                  valueClassName="text-[19px] sm:text-[21px] xl:text-[23px]"
+                  label="Overdue Amount"
                   value={
-                    bookingDueThisWeek.count > 0 ? (
-                      <span className="text-accent font-semibold">
-                        {formatPkr(formatDecimal(bookingDueThisWeek.amountPaisa))}
-                      </span>
-                    ) : (
-                      <span className="text-available">None this week</span>
-                    )
+                    currentBooking.overdueAmount !== "0.00"
+                      ? compactWithoutRs(currentBooking.overdueAmount)
+                      : "Up to date"
                   }
-                  subLine={
-                    bookingDueThisWeek.count > 0
-                      ? `${bookingDueThisWeek.count} installment${bookingDueThisWeek.count > 1 ? "s" : ""} due`
-                      : currentBooking.nextDueDate
-                        ? `Next due: ${new Date(
-                            currentBooking.nextDueDate,
-                          ).toLocaleDateString("en-GB", {
-                            day: "2-digit",
-                            month: "short",
-                            year: "numeric",
-                          })}`
-                        : "Fully settled"
-                  }
-                />
-                <StatCell
-                  label="OVERDUE"
-                  valueClassName="text-[19px] sm:text-[21px] xl:text-[23px]"
-                  value={
-                    currentBooking.overdueAmount !== "0.00" ? (
-                      <span className="font-semibold text-sold">
-                        {formatPkr(currentBooking.overdueAmount)}
-                      </span>
-                    ) : (
-                      <span className="text-available">Up to date</span>
-                    )
+                  prefixRs={currentBooking.overdueAmount !== "0.00"}
+                  valueClassName={
+                    currentBooking.overdueAmount !== "0.00"
+                      ? "text-bad"
+                      : "text-available"
                   }
                   subLine={
                     currentBooking.overdueAmount !== "0.00"
-                      ? `${bookingOverdueCount} installment${bookingOverdueCount > 1 ? "s" : ""} past due`
-                      : "All current"
+                      ? `${bookingOverdueCount} ${bookingOverdueCount === 1 ? "installment" : "installments"} · ${formatPkr(currentBooking.overdueAmount)}`
+                      : currentBooking.nextDueDate
+                        ? `Next due ${formatDateReadable(currentBooking.nextDueDate)}`
+                        : "Fully settled"
                   }
                 />
               </StatStrip>
+
+              {/* Toolbar: Quick customer switcher + booking tabs */}
+              <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
+                {clientSearchBox}
+
+                {clientProfile.bookings.length > 1 && (
+                  <SegmentedControl
+                    value={currentBooking.id}
+                    onValueChange={setSelectedBookingId}
+                    options={clientProfile.bookings.map((b) => ({
+                      value: b.id,
+                      label: (
+                        <span className="tabular-nums">
+                          {b.unit.unitCode}{" "}
+                          <span className="ml-1 text-[11px] opacity-70">
+                            ({b.bookingNo})
+                          </span>
+                        </span>
+                      ),
+                    }))}
+                  />
+                )}
+              </div>
 
               {/* Schedule & Payment History Tabs */}
               <Tabs defaultValue="schedule" className="w-full space-y-4">
@@ -549,10 +743,10 @@ export function InstallmentsScreen({
                     </TabsTrigger>
                   </TabsList>
                   <Button
-                    variant="ghost"
+                    variant="secondary"
                     size="sm"
                     onClick={handleOpenPdf}
-                    className="gap-1.5 text-[12px] text-ink-muted"
+                    className="mb-1.5 gap-1.5"
                   >
                     <Printer weight="light" className="size-3.5" />
                     Print / PDF
@@ -561,21 +755,21 @@ export function InstallmentsScreen({
 
                 {/* Schedule Table Tab */}
                 <TabsContent value="schedule" className="m-0">
-                  <Panel className="overflow-hidden p-0">
+                  <div className="overflow-hidden rounded-[12px] border border-border bg-surface shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
                     <div className="overflow-x-auto">
-                      <table className="w-full border-collapse text-left font-sans text-[12.5px]">
-                        <thead>
-                          <tr className="h-[38px] border-b border-line bg-[#FAFBFC] text-[11px] font-medium text-ink-muted uppercase">
-                            <th className="w-40 px-4 font-medium">Payment Item</th>
+                      <table className="w-full border-collapse text-left text-[13px]">
+                        <thead className="h-[38px] border-b border-line bg-[#FAFBFC] text-[12px] font-medium text-ink-muted select-none">
+                          <tr>
+                            <th className="px-4 font-medium">Payment Item</th>
                             <th className="px-4 font-medium">Due Date</th>
                             <th className="px-4 text-right font-medium">Amount</th>
                             <th className="px-4 text-right font-medium">Paid</th>
                             <th className="px-4 text-right font-medium">Balance</th>
                             <th className="px-4 font-medium">Receipt #</th>
-                            <th className="px-4 text-center font-medium">Status</th>
+                            <th className="px-4 font-medium">Status</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-line/60">
+                        <tbody className="divide-y divide-line">
                           {currentBooking.schedule.map((inst) => {
                             const isOverdue = inst.status === "OVERDUE";
                             return (
@@ -583,71 +777,68 @@ export function InstallmentsScreen({
                                 key={inst.id}
                                 className={cn(
                                   "h-[44px] transition-colors hover:bg-[#F8FAFC]",
-                                  isOverdue && "bg-sold/5",
+                                  isOverdue && "bg-bad-soft/40",
                                 )}
                               >
-                                <td className="px-4 tabular-nums">
-                                  <div className="flex items-center gap-1.5">
+                                <td className="px-4 py-2.5 tabular-nums">
+                                  <div className="flex items-center gap-2">
                                     <span className="font-medium text-ink">
-                                      {inst.label ||
-                                        (inst.type === "BALLOON"
-                                          ? `Balloon #${inst.seq}`
-                                          : inst.type === "POSSESSION"
-                                            ? "Possession"
-                                            : inst.type === "POST_POSSESSION"
-                                              ? "Post-Possession"
-                                              : `Installment #${inst.seq}`)}
+                                      {getInstallmentTitle(inst)}
                                     </span>
                                     {inst.type === "BALLOON" && (
-                                      <Badge tone="accent">Balloon</Badge>
+                                      <Badge tone="warn" showDot={false}>
+                                        Balloon
+                                      </Badge>
                                     )}
                                     {inst.type === "POSSESSION" && (
-                                      <Badge tone="primary">Possession</Badge>
+                                      <Badge tone="primary" showDot={false}>
+                                        Possession
+                                      </Badge>
                                     )}
                                     {inst.type === "POST_POSSESSION" && (
-                                      <Badge tone="accent">Post-Possession</Badge>
+                                      <Badge tone="warn" showDot={false}>
+                                        Post-Possession
+                                      </Badge>
                                     )}
                                   </div>
                                 </td>
-                                <td className="px-4 tabular-nums">
+                                <td className="px-4 py-2.5 tabular-nums">
                                   <span
                                     className={
-                                      isOverdue ? "font-semibold text-sold" : "text-ink"
+                                      isOverdue ? "font-medium text-bad" : "text-ink"
                                     }
                                   >
-                                    {new Date(inst.dueDate).toLocaleDateString("en-GB", {
-                                      day: "2-digit",
-                                      month: "short",
-                                      year: "numeric",
-                                    })}
+                                    {formatDateReadable(inst.dueDate)}
                                   </span>
                                 </td>
-                                <td className="px-4 text-right text-ink tabular-nums">
+                                <td className="px-4 py-2.5 text-right text-ink tabular-nums">
                                   {formatPkr(inst.amount)}
                                 </td>
-                                <td className="px-4 text-right font-medium text-available tabular-nums">
+                                <td className="px-4 py-2.5 text-right font-medium text-available tabular-nums">
                                   {formatPkr(inst.paidAmount)}
                                 </td>
-                                <td className="px-4 text-right font-semibold text-ink tabular-nums">
+                                <td className="px-4 py-2.5 text-right font-semibold text-ink tabular-nums">
                                   {formatPkr(inst.balance)}
                                 </td>
-                                <td className="px-4 text-[11px] text-primary tabular-nums">
+                                <td className="px-4 py-2.5 text-[12px] text-primary tabular-nums">
                                   {inst.receiptNos || "—"}
                                 </td>
-                                <td className="px-4 text-center">
-                                  <Badge
-                                    tone={
-                                      inst.status === "PAID"
-                                        ? "available"
-                                        : inst.status === "PARTIAL"
-                                          ? "accent"
-                                          : inst.status === "OVERDUE"
-                                            ? "sold"
-                                            : "muted"
-                                    }
-                                  >
-                                    {inst.status}
-                                  </Badge>
+                                <td className="px-4 py-2.5">
+                                  {inst.status === "PAID" && (
+                                    <Pill tone="available">Paid</Pill>
+                                  )}
+                                  {inst.status === "PARTIAL" && (
+                                    <Pill tone="warn">Partial</Pill>
+                                  )}
+                                  {inst.status === "OVERDUE" && (
+                                    <Pill tone="bad">Overdue</Pill>
+                                  )}
+                                  {inst.status === "PENDING" && (
+                                    <Pill tone="muted">Upcoming</Pill>
+                                  )}
+                                  {inst.status === "CANCELLED" && (
+                                    <Pill tone="muted">Cancelled</Pill>
+                                  )}
                                 </td>
                               </tr>
                             );
@@ -655,31 +846,33 @@ export function InstallmentsScreen({
                         </tbody>
                       </table>
                     </div>
-                  </Panel>
+                  </div>
                 </TabsContent>
 
                 {/* Payment History Tab */}
                 <TabsContent value="payments" className="m-0">
-                  <Panel className="overflow-hidden p-0">
+                  <div className="overflow-hidden rounded-[12px] border border-border bg-surface shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
                     <div className="overflow-x-auto">
-                      <table className="w-full border-collapse text-left font-sans text-[12.5px]">
-                        <thead>
-                          <tr className="h-[38px] border-b border-line bg-[#FAFBFC] text-[11px] font-medium text-ink-muted uppercase">
+                      <table className="w-full border-collapse text-left text-[13px]">
+                        <thead className="h-[38px] border-b border-line bg-[#FAFBFC] text-[12px] font-medium text-ink-muted select-none">
+                          <tr>
                             <th className="px-4 font-medium">Receipt #</th>
-                            <th className="px-3 font-medium">Paid For</th>
-                            <th className="px-3 font-medium">Payment Date</th>
-                            <th className="px-3 text-right font-medium">Amount</th>
-                            <th className="px-3 font-medium">Method</th>
-                            <th className="px-3 font-medium">Cheque / Bank</th>
-                            <th className="px-3 font-medium">Notes</th>
-                            <th className="px-3 text-center font-medium">Status</th>
+                            <th className="px-4 font-medium">Paid For</th>
+                            <th className="px-4 font-medium">Payment Date</th>
+                            <th className="px-4 text-right font-medium">Amount</th>
+                            <th className="px-4 font-medium">Method</th>
+                            <th className="px-4 font-medium">Cheque / Bank</th>
+                            <th className="px-4 font-medium">Status</th>
                             <th className="px-4 text-right font-medium">Actions</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-line/60">
+                        <tbody className="divide-y divide-line">
                           {currentBooking.payments.length === 0 ? (
                             <tr>
-                              <td colSpan={9} className="p-8 text-center text-ink-muted">
+                              <td
+                                colSpan={8}
+                                className="py-12 text-center text-ink-muted"
+                              >
                                 No payments recorded yet.
                               </td>
                             </tr>
@@ -689,21 +882,22 @@ export function InstallmentsScreen({
                                 key={p.id}
                                 className={cn(
                                   "h-[44px] transition-colors hover:bg-[#F8FAFC]",
-                                  p.isVoided && "bg-sold/5 opacity-60",
+                                  p.isVoided && "bg-bad-soft/40 opacity-60",
                                 )}
                               >
-                                <td className="px-4 text-[11px] font-bold text-primary tabular-nums">
+                                <td className="px-4 py-2.5 font-semibold text-primary tabular-nums">
                                   {p.receiptNo}
                                 </td>
-                                <td className="px-3">
+                                <td className="px-4 py-2.5">
                                   <Badge
                                     tone={
                                       p.category === "DOWN_PAYMENT"
                                         ? "primary"
                                         : p.category === "SURCHARGE"
-                                          ? "sold"
+                                          ? "bad"
                                           : "neutral"
                                     }
+                                    showDot={false}
                                   >
                                     {getPaymentAllocationLabel(
                                       p,
@@ -711,36 +905,29 @@ export function InstallmentsScreen({
                                     )}
                                   </Badge>
                                 </td>
-                                <td className="px-3 text-ink tabular-nums">
-                                  {new Date(p.paidAt).toLocaleDateString("en-GB", {
-                                    day: "2-digit",
-                                    month: "short",
-                                    year: "numeric",
-                                  })}
+                                <td className="px-4 py-2.5 text-ink tabular-nums">
+                                  {formatDateReadable(p.paidAt)}
                                 </td>
-                                <td className="px-3 text-right font-semibold text-available tabular-nums">
+                                <td className="px-4 py-2.5 text-right font-semibold text-available tabular-nums">
                                   {formatPkr(p.amount)}
                                 </td>
-                                <td className="px-3 text-ink">
+                                <td className="px-4 py-2.5 text-ink">
                                   {p.method.replaceAll("_", " ")}
                                 </td>
-                                <td className="px-3 text-ink-muted">
+                                <td className="px-4 py-2.5 text-ink-muted">
                                   {p.bank && `${p.bank}`}
                                   {p.chequeNo && ` (#${p.chequeNo})`}
-                                  {!p.bank && !p.chequeNo && "—"}
+                                  {!p.bank && !p.chequeNo && (p.notes || "—")}
                                 </td>
-                                <td className="max-w-[160px] truncate px-3 text-ink-muted italic">
-                                  {p.notes || "—"}
-                                </td>
-                                <td className="px-3 text-center">
+                                <td className="px-4 py-2.5">
                                   {p.isVoided ? (
-                                    <Badge tone="sold">VOIDED</Badge>
+                                    <Pill tone="bad">Voided</Pill>
                                   ) : (
-                                    <Badge tone="available">VALID</Badge>
+                                    <Pill tone="available">Valid</Pill>
                                   )}
                                 </td>
-                                <td className="px-4 text-right">
-                                  <div className="flex items-center justify-end gap-1.5">
+                                <td className="px-4 py-2.5 text-right">
+                                  <div className="flex items-center justify-end gap-1">
                                     <Button
                                       variant="ghost"
                                       size="sm"
@@ -750,7 +937,7 @@ export function InstallmentsScreen({
                                           "_blank",
                                         )
                                       }
-                                      className="h-7 px-2 text-[11px]"
+                                      className="h-7 px-2"
                                       title="Open PDF Receipt"
                                     >
                                       <FileText
@@ -781,7 +968,7 @@ export function InstallmentsScreen({
                                         });
                                         setReceiptModalOpen(true);
                                       }}
-                                      className="h-7 px-2 text-[11px]"
+                                      className="h-7 px-2"
                                       title="Print Receipt"
                                     >
                                       <Printer weight="light" className="size-3.5" />
@@ -796,7 +983,7 @@ export function InstallmentsScreen({
                                             setActivePaymentForEdit(p);
                                             setEditPaymentModalOpen(true);
                                           }}
-                                          className="h-7 px-2 text-[11px] text-primary"
+                                          className="h-7 px-2 text-primary"
                                           title="Edit Payment"
                                         >
                                           <PencilSimple
@@ -812,7 +999,7 @@ export function InstallmentsScreen({
                                             setActivePaymentForVoid(p);
                                             setVoidPaymentModalOpen(true);
                                           }}
-                                          className="h-7 px-2 text-[11px] text-sold hover:bg-sold/10"
+                                          className="h-7 px-2 text-bad hover:bg-bad-soft"
                                           title="Void Payment"
                                         >
                                           <Prohibit weight="light" className="size-3.5" />
@@ -827,12 +1014,12 @@ export function InstallmentsScreen({
                         </tbody>
                       </table>
                     </div>
-                  </Panel>
+                  </div>
                 </TabsContent>
               </Tabs>
-            </div>
-          ) : null}
-        </div>
+            </>
+          )}
+        </>
       )}
 
       {/* Record Payment Dialog */}

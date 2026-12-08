@@ -54,6 +54,7 @@ export function AgreementsScreen({
   return (
     <div className="flex min-h-0 flex-1 flex-col space-y-5">
       <PageHeader
+        className="mb-0"
         title="Agreements"
         description="Maintain customer-wise Sale & Purchase Agreements linked to bookings and units. View, download, print, and upload signed copies."
         actions={
@@ -67,7 +68,7 @@ export function AgreementsScreen({
       />
 
       {/* KPI StatStrip */}
-      <StatStrip columns={4}>
+      <StatStrip columns={4} className="mb-0">
         <StatCell
           label="Total Agreements"
           value={initialAgreements.length}
@@ -83,7 +84,7 @@ export function AgreementsScreen({
           label="Awaiting Signature"
           value={generatedCount}
           subLine="generated from template"
-          valueClassName="text-accent"
+          valueClassName="text-reserved"
         />
         <StatCell
           label="Eligible Candidates"
@@ -145,10 +146,10 @@ export function AgreementsScreen({
       </div>
 
       {/* Customer-wise Agreements Table */}
-      <div className="overflow-hidden rounded-[8px] border border-[var(--line)] bg-[var(--surface)]">
+      <div className="overflow-hidden rounded-[12px] border border-border bg-surface shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left text-[13px]">
-            <thead className="h-[38px] border-b border-[var(--line)] bg-[#FAFBFC] text-[12px] font-medium text-[var(--ink-muted)] select-none">
+            <thead className="h-[38px] border-b border-line bg-[#FAFBFC] text-[12px] font-medium text-ink-muted select-none">
               <tr>
                 <th className="px-4 font-medium">Agreement #</th>
                 <th className="px-4 font-medium">Customer</th>
@@ -158,7 +159,7 @@ export function AgreementsScreen({
                 <th className="px-4 text-right font-medium">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[var(--line)]">
+            <tbody className="divide-y divide-line">
               {filtered.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-12 text-center text-ink-muted">

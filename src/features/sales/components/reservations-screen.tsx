@@ -1,18 +1,15 @@
-/* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unused-vars */
 "use client";
 
 import * as React from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { Hourglass, MagnifyingGlass, Plus, Receipt } from "@phosphor-icons/react";
+import { MagnifyingGlass, Plus } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/page-header";
 import { StatStrip, StatCell } from "@/components/ui/stat-strip";
 import { SegmentedControl } from "@/components/ui/segmented-control";
-import { Badge, Pill } from "@/components/ui/badge";
-import { Panel } from "@/components/ui/panel";
+import { Pill } from "@/components/ui/badge";
 import { formatUnitDisplayCode } from "@/lib/area";
-import { formatPkr, parseDecimal } from "@/lib/money";
+import { parseDecimal } from "@/lib/money";
 import { cn } from "@/lib/cn";
 
 export function formatCountdown(
@@ -96,9 +93,13 @@ interface ReservationsScreenProps {
 }
 
 export function ReservationsScreen({ initialData }: ReservationsScreenProps) {
-  const router = useRouter();
   const [statusFilter, setStatusFilter] = React.useState<string>("ALL");
   const [search, setSearch] = React.useState("");
+
+  const activeCount = initialData.rows.filter((r) => r.status === "ACTIVE").length;
+  const convertedCount = initialData.rows.filter((r) => r.status === "CONVERTED").length;
+  const cancelledCount = initialData.rows.filter((r) => r.status === "CANCELLED").length;
+  const expiredCount = initialData.rows.filter((r) => r.status === "EXPIRED").length;
 
   const filteredRows = React.useMemo(() => {
     return initialData.rows.filter((r) => {
@@ -117,82 +118,126 @@ export function ReservationsScreen({ initialData }: ReservationsScreenProps) {
   }, [initialData.rows, statusFilter, search]);
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col space-y-6">
+    <div className="flex min-h-0 flex-1 flex-col space-y-5">
       <PageHeader
+        className="mb-0"
         title="Reservations"
-        meta={[
-          `${initialData.kpi.activeCount} active holds`,
-          `${initialData.rows.length} total`,
-        ]}
+        description="Manage temporary unit holds, expiry countdowns, and conversions to bookings."
         actions={
-          <Button variant="primary" size="md" asChild className="gap-1.5">
+          <Button variant="primary" size="md" asChild>
             <Link href={"/reservations/new" as never}>
-              <Plus weight="bold" className="size-4" />
+              <Plus weight="bold" className="mr-1.5 size-4" />
               New reservation
             </Link>
           </Button>
         }
       />
 
-      {/* 4-Cell StatStrip */}
-      <StatStrip columns={4}>
+      {/* KPI StatStrip */}
+      <StatStrip columns={4} className="mb-0">
         <StatCell
-          label="ACTIVE HOLDS"
+          label="Active Holds"
           value={initialData.kpi.activeCount}
           subLine="units reserved"
         />
         <StatCell
-          label="EXPIRING SOON"
+          label="Expiring Soon"
           value={initialData.kpi.expiringSoonCount}
-          valueClassName={initialData.kpi.expiringSoonCount > 0 ? "text-sold" : undefined}
+          valueClassName={
+            initialData.kpi.expiringSoonCount > 0 ? "text-bad" : "text-available"
+          }
           subLine="within next 24 hours"
         />
         <StatCell
-          label="CONVERTED"
+          label="Converted"
           value={initialData.kpi.convertedCount}
+          valueClassName="text-available"
           subLine="converted to bookings"
         />
         <StatCell
-          label="CANCELLED / EXPIRED"
+          label="Cancelled / Expired"
           value={initialData.kpi.cancelledCount}
           subLine="released back"
         />
       </StatStrip>
 
-      {/* Table Panel with Toolbar */}
-      <Panel className="overflow-hidden p-0">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-surface p-3">
-          <div className="relative min-w-[240px] flex-1 sm:max-w-xs">
-            <MagnifyingGlass
-              weight="light"
-              className="absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-ink-muted"
-            />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search unit, buyer, CNIC, phone…"
-              className="h-8.5 w-full rounded-[8px] border border-line bg-subtle/30 pr-3 pl-8 text-[12.5px] text-ink outline-none placeholder:text-ink-faint focus:border-primary focus:bg-surface"
-            />
-          </div>
-
-          <SegmentedControl
-            options={[
-              { value: "ALL", label: "All" },
-              { value: "ACTIVE", label: "Active" },
-              { value: "CONVERTED", label: "Converted" },
-              { value: "CANCELLED", label: "Cancelled" },
-              { value: "EXPIRED", label: "Expired" },
-            ]}
-            value={statusFilter}
-            onValueChange={setStatusFilter}
+      {/* Search & Filter Toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="relative min-w-[260px] flex-1 sm:max-w-sm">
+          <MagnifyingGlass
+            weight="light"
+            className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-ink-muted"
+          />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search unit, buyer, CNIC, phone…"
+            className="h-9 w-full rounded-[8px] border border-line bg-surface pr-3 pl-8 text-[13px] text-ink transition-colors outline-none placeholder:text-ink-faint focus:border-primary"
           />
         </div>
 
+        <SegmentedControl
+          value={statusFilter}
+          onValueChange={setStatusFilter}
+          options={[
+            {
+              value: "ALL",
+              label: (
+                <span>
+                  All{" "}
+                  <span className="ml-1 text-[11px] opacity-70">
+                    ({initialData.rows.length})
+                  </span>
+                </span>
+              ),
+            },
+            {
+              value: "ACTIVE",
+              label: (
+                <span>
+                  Active{" "}
+                  <span className="ml-1 text-[11px] opacity-70">({activeCount})</span>
+                </span>
+              ),
+            },
+            {
+              value: "CONVERTED",
+              label: (
+                <span>
+                  Converted{" "}
+                  <span className="ml-1 text-[11px] opacity-70">({convertedCount})</span>
+                </span>
+              ),
+            },
+            {
+              value: "CANCELLED",
+              label: (
+                <span>
+                  Cancelled{" "}
+                  <span className="ml-1 text-[11px] opacity-70">({cancelledCount})</span>
+                </span>
+              ),
+            },
+            {
+              value: "EXPIRED",
+              label: (
+                <span>
+                  Expired{" "}
+                  <span className="ml-1 text-[11px] opacity-70">({expiredCount})</span>
+                </span>
+              ),
+            },
+          ]}
+        />
+      </div>
+
+      {/* Reservations Table */}
+      <div className="overflow-hidden rounded-[12px] border border-border bg-surface shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left text-[13px]">
-            <thead>
-              <tr className="h-[38px] border-b border-line bg-[#FAFBFC] text-[12px] font-medium text-ink-muted select-none">
+            <thead className="h-[38px] border-b border-line bg-[#FAFBFC] text-[12px] font-medium text-ink-muted select-none">
+              <tr>
                 <th className="px-4 font-medium">Unit</th>
                 <th className="px-4 font-medium">Prospective Buyer</th>
                 <th className="px-4 font-medium">Start Date</th>
@@ -202,27 +247,30 @@ export function ReservationsScreen({ initialData }: ReservationsScreenProps) {
                 <th className="px-4 text-right font-medium">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-line/60">
+            <tbody className="divide-y divide-line">
               {filteredRows.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="p-8 text-center text-ink-muted">
+                  <td colSpan={7} className="py-12 text-center text-ink-muted">
                     No reservations found.
                   </td>
                 </tr>
               ) : (
                 filteredRows.map((row) => {
                   const countdown = formatCountdown(row.expiresAt, row.durationDays);
+                  const hasToken = parseDecimal(row.tokenAmount ?? "0") > 0n;
                   const isRowActive = row.status === "ACTIVE" && !countdown.isExpired;
+                  const isExpiredTokenHold =
+                    row.status === "ACTIVE" && countdown.isExpired && hasToken;
 
                   return (
                     <tr
                       key={row.id}
                       className="h-[44px] transition-colors hover:bg-[#F8FAFC]"
                     >
-                      <td className="px-4 py-2">
+                      <td className="px-4 py-2.5">
                         <Link
                           href={`/reservations/${row.id}`}
-                          className="font-sans text-[13px] font-medium text-ink hover:text-primary"
+                          className="unit-code text-[13px] font-medium text-ink hover:text-primary hover:underline"
                         >
                           {formatUnitDisplayCode(row.unitCode, row.categoryName)}
                         </Link>
@@ -230,34 +278,34 @@ export function ReservationsScreen({ initialData }: ReservationsScreenProps) {
                           {row.floorName} · {row.blockName}
                         </p>
                       </td>
-                      <td className="px-4 py-2">
+                      <td className="px-4 py-2.5">
                         <span className="font-medium text-ink">{row.clientName}</span>
                         <p className="text-[11px] text-ink-muted tabular-nums">
                           {row.clientPhone}
                         </p>
                       </td>
-                      <td className="px-4 py-2 font-sans text-ink tabular-nums">
+                      <td className="px-4 py-2.5 font-sans text-ink tabular-nums">
                         {new Date(row.startAt).toLocaleDateString("en-GB", {
                           day: "2-digit",
                           month: "short",
                         })}
                       </td>
-                      <td className="px-4 py-2 font-sans text-ink tabular-nums">
+                      <td className="px-4 py-2.5 font-sans text-ink tabular-nums">
                         {new Date(row.expiresAt).toLocaleDateString("en-GB", {
                           day: "2-digit",
                           month: "short",
                           year: "numeric",
                         })}
                       </td>
-                      <td className="px-4 py-2">
+                      <td className="px-4 py-2.5">
                         {row.status === "ACTIVE" ? (
                           <div className="flex items-center gap-2">
-                            <div className="h-1 w-16 overflow-hidden rounded-full bg-[#EDF0F3]">
+                            <div className="h-1.5 w-16 overflow-hidden rounded-full bg-[#EDF0F3]">
                               <div
                                 className={cn(
-                                  "h-full transition-all duration-300",
+                                  "h-full rounded-full transition-all duration-300",
                                   countdown.percentRemaining < 15
-                                    ? "bg-sold"
+                                    ? "bg-bad"
                                     : "bg-primary",
                                 )}
                                 style={{
@@ -268,47 +316,45 @@ export function ReservationsScreen({ initialData }: ReservationsScreenProps) {
                             <span
                               className={cn(
                                 "font-sans text-[12px] font-medium tabular-nums",
-                                countdown.isUrgent
-                                  ? "font-semibold text-sold"
+                                countdown.isUrgent || isExpiredTokenHold
+                                  ? "font-semibold text-bad"
                                   : "text-ink",
                               )}
                             >
-                              {countdown.label}
+                              {isExpiredTokenHold ? "Manual cancel" : countdown.label}
                             </span>
                           </div>
                         ) : (
-                          <span className="text-[11px] text-ink-muted">—</span>
+                          <span className="text-[12px] text-ink-muted">—</span>
                         )}
                       </td>
-                      <td className="px-4 py-2">
+                      <td className="px-4 py-2.5">
                         {row.status === "ACTIVE" && (
-                          <Pill tone={countdown.isExpired ? "muted" : "accent"}>
-                            {countdown.isExpired ? "Expired" : "Active Hold"}
+                          <Pill
+                            tone={
+                              countdown.isExpired ? (hasToken ? "bad" : "muted") : "warn"
+                            }
+                          >
+                            {countdown.isExpired
+                              ? hasToken
+                                ? "Expired · Token Held"
+                                : "Expired"
+                              : "Active Hold"}
                           </Pill>
                         )}
                         {row.status === "CONVERTED" && (
                           <Pill tone="available">Converted</Pill>
                         )}
-                        {row.status === "CANCELLED" && <Pill tone="sold">Cancelled</Pill>}
+                        {row.status === "CANCELLED" && <Pill tone="bad">Cancelled</Pill>}
                         {row.status === "EXPIRED" && <Pill tone="muted">Expired</Pill>}
                       </td>
-                      <td className="px-4 py-2 text-right">
+                      <td className="px-4 py-2.5 text-right">
                         {isRowActive ? (
                           <div className="flex items-center justify-end gap-1.5">
-                            <Button
-                              variant="secondary"
-                              size="sm"
-                              asChild
-                              className="h-7 text-[12px]"
-                            >
+                            <Button variant="secondary" size="sm" asChild>
                               <Link href={`/reservations/${row.id}`}>Extend</Link>
                             </Button>
-                            <Button
-                              variant="primary"
-                              size="sm"
-                              asChild
-                              className="h-7 text-[12px]"
-                            >
+                            <Button variant="primary" size="sm" asChild>
                               <Link
                                 href={
                                   `/bookings/new?unitId=${row.unitId}&clientId=${row.clientId}&reservationId=${row.id}` as never
@@ -319,12 +365,7 @@ export function ReservationsScreen({ initialData }: ReservationsScreenProps) {
                             </Button>
                           </div>
                         ) : (
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            asChild
-                            className="h-7 text-[12px]"
-                          >
+                          <Button variant="secondary" size="sm" asChild>
                             <Link href={`/reservations/${row.id}`}>View</Link>
                           </Button>
                         )}
@@ -336,7 +377,7 @@ export function ReservationsScreen({ initialData }: ReservationsScreenProps) {
             </tbody>
           </table>
         </div>
-      </Panel>
+      </div>
     </div>
   );
 }

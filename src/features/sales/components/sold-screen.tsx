@@ -76,6 +76,7 @@ export function SoldScreen({ initialData }: SoldScreenProps) {
   return (
     <div className="flex min-h-0 flex-1 flex-col space-y-5">
       <PageHeader
+        className="mb-0"
         title="Sold Units"
         description="Completed commercial sales, fully paid bookings, and ownership archive."
         actions={
@@ -89,22 +90,23 @@ export function SoldScreen({ initialData }: SoldScreenProps) {
       />
 
       {/* KPI StatStrip */}
-      <StatStrip columns={3}>
+      <StatStrip columns={3} className="mb-0">
         <StatCell
           label="Total Units Sold"
           value={initialData.kpi.totalSold}
           subLine="commercial sales"
-          valueClassName="text-sold"
         />
         <StatCell
           label="Total Realized Volume"
-          value={formatPkrCompact(initialData.kpi.totalVolumePkr)}
+          value={formatPkrCompact(initialData.kpi.totalVolumePkr).replace(/^Rs\s+/, "")}
+          prefixRs
           subLine={formatPkr(initialData.kpi.totalVolumePkr)}
           valueClassName="text-available"
         />
         <StatCell
           label="Average Unit Price"
-          value={formatPkrCompact(initialData.kpi.avgPricePkr)}
+          value={formatPkrCompact(initialData.kpi.avgPricePkr).replace(/^Rs\s+/, "")}
+          prefixRs
           subLine={formatPkr(initialData.kpi.avgPricePkr)}
         />
       </StatStrip>
@@ -163,10 +165,10 @@ export function SoldScreen({ initialData }: SoldScreenProps) {
       </div>
 
       {/* Table */}
-      <div className="overflow-hidden rounded-[8px] border border-[var(--line)] bg-[var(--surface)]">
+      <div className="overflow-hidden rounded-[12px] border border-border bg-surface shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left text-[13px]">
-            <thead className="h-[38px] border-b border-[var(--line)] bg-[#FAFBFC] text-[12px] font-medium text-[var(--ink-muted)] select-none">
+            <thead className="h-[38px] border-b border-line bg-[#FAFBFC] text-[12px] font-medium text-ink-muted select-none">
               <tr>
                 <th className="px-4 font-medium">Unit</th>
                 <th className="px-4 font-medium">Form No</th>
@@ -177,7 +179,7 @@ export function SoldScreen({ initialData }: SoldScreenProps) {
                 <th className="px-4 font-medium">Status</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[var(--line)]">
+            <tbody className="divide-y divide-line">
               {filteredRows.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="p-8 text-center text-ink-muted">

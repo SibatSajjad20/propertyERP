@@ -14,12 +14,16 @@ export interface DueThisWeekRow {
   bookingNo: string;
   clientId: string;
   seq: number;
+  label?: string | null;
+  type?: string | null;
   dueDate: Date;
   amount: string;
   paidAmount: string;
   balance: string;
   status: string;
   unitCode: string;
+  floorName: string;
+  blockName: string;
   clientName: string;
   clientCnic: string;
   clientPhone: string;
@@ -56,11 +60,15 @@ export async function getDueThisWeekInstallments(): Promise<DueThisWeekSummary> 
         bookingNo: bookings.bookingNo,
         clientId: clients.id,
         seq: installments.seq,
+        label: installments.label,
+        type: installments.type,
         dueDate: installments.dueDate,
         amount: installments.amount,
         paidAmount: installments.paidAmount,
         status: installments.status,
         unitCode: units.unitCode,
+        floorName: floors.name,
+        blockName: blocks.name,
         clientName: clients.fullName,
         clientCnic: clients.cnic,
         clientPhone: clients.phone,
@@ -68,6 +76,8 @@ export async function getDueThisWeekInstallments(): Promise<DueThisWeekSummary> 
       .from(installments)
       .innerJoin(bookings, eq(installments.bookingId, bookings.id))
       .innerJoin(units, eq(bookings.unitId, units.id))
+      .innerJoin(floors, eq(units.floorId, floors.id))
+      .innerJoin(blocks, eq(floors.blockId, blocks.id))
       .innerJoin(clients, eq(bookings.clientId, clients.id))
       .where(
         and(
