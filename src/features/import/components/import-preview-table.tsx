@@ -118,7 +118,7 @@ export function ImportPreviewTable({
                   : "border-line bg-surface text-ink hover:bg-subtle"
               }`}
             >
-              <CheckCircle weight="fill" className="size-3 text-available" />
+              <CheckCircle weight="light" className="size-3 text-available" />
               <span>Valid</span>
               <span className="font-sans text-[11px] text-available tabular-nums">
                 {validCount}
@@ -134,7 +134,7 @@ export function ImportPreviewTable({
                   : "border-line bg-surface text-ink hover:bg-subtle"
               }`}
             >
-              <WarningCircle weight="fill" className="size-3 text-primary" />
+              <WarningCircle weight="light" className="size-3 text-primary" />
               <span>Warnings</span>
               <span className="font-sans text-[11px] text-primary tabular-nums">
                 {warningCount}
@@ -161,13 +161,13 @@ export function ImportPreviewTable({
               onClick={() => setFilter("ERROR")}
               className={`flex items-center gap-1.5 rounded-[4px] border px-2.5 py-1 text-[12px] font-medium transition-colors ${
                 filter === "ERROR"
-                  ? "border-sold bg-[color-mix(in_srgb,var(--sold)_10%,transparent)] text-sold"
+                  ? "border-bad bg-bad-soft text-bad"
                   : "border-line bg-surface text-ink hover:bg-subtle"
               }`}
             >
-              <XCircle weight="fill" className="size-3 text-sold" />
+              <XCircle weight="light" className="size-3 text-bad" />
               <span>Errors</span>
-              <span className="font-sans text-[11px] text-sold tabular-nums">
+              <span className="font-sans text-[11px] text-bad tabular-nums">
                 {errorCount}
               </span>
             </button>
@@ -181,7 +181,7 @@ export function ImportPreviewTable({
               type="button"
               variant="outline"
               size="md"
-              leftIcon={<DownloadSimple weight="light" className="size-4 text-sold" />}
+              leftIcon={<DownloadSimple weight="light" className="size-4 text-bad" />}
               onClick={onDownloadErrors}
             >
               Download error rows (.xlsx)
@@ -260,7 +260,7 @@ export function ImportPreviewTable({
                     ref={rowVirtualizer.measureElement}
                     className={`absolute top-0 left-0 grid w-full grid-cols-12 items-center gap-2 border-b border-line px-4 py-2 text-[12px] transition-colors hover:bg-[#F8FAFC] ${
                       item.status === "ERROR"
-                        ? "bg-[color-mix(in_srgb,var(--sold)_3%,transparent)]"
+                        ? "bg-bad-soft/40"
                         : item.status === "WARNING"
                           ? "bg-[color-mix(in_srgb,var(--primary)_3%,transparent)]"
                           : ""
@@ -287,7 +287,7 @@ export function ImportPreviewTable({
                         </Badge>
                       )}
                       {item.status === "ERROR" && (
-                        <Badge tone="sold" showDot={true}>
+                        <Badge tone="bad" showDot={true}>
                           Error
                         </Badge>
                       )}
@@ -302,7 +302,7 @@ export function ImportPreviewTable({
                     <div className="col-span-3 truncate text-[11px] leading-tight">
                       {item.errors.length > 0 ? (
                         <span
-                          className="font-medium text-sold"
+                          className="font-medium text-bad"
                           title={item.errors.join("; ")}
                         >
                           {item.errors[0]}
@@ -387,7 +387,7 @@ export function ImportPreviewTable({
                 {errorCount > 0 ? ` · ${importableCount} can still be imported` : ""}
               </span>
             ) : (
-              <span className="font-medium text-sold">
+              <span className="font-medium text-bad">
                 Counts do not add up to {rows.length} data rows.
               </span>
             )}

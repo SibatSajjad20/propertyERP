@@ -568,7 +568,7 @@ export function UnitForm({
                         <span className="text-muted">Price delta</span>
                         <span
                           className={`font-medium tabular-nums ${
-                            priceDiff > 0 ? "text-good" : "text-bad"
+                            priceDiff > 0 ? "text-ok" : "text-bad"
                           }`}
                         >
                           {priceDiff > 0
@@ -612,7 +612,7 @@ export function UnitForm({
               <Button
                 type="submit"
                 variant="primary"
-                size="lg"
+                size="md"
                 className="w-full"
                 loading={pending}
               >
@@ -631,11 +631,11 @@ export function UnitForm({
               </Button>
 
               {mode === "edit" && onArchive && (
-                <div className="pt-2">
+                <div className="border-t border-line pt-2.5">
                   <Button
                     type="button"
                     variant="danger"
-                    size="lg"
+                    size="md"
                     className="w-full"
                     disabled={pending}
                     onClick={() => void onArchive()}

@@ -491,7 +491,7 @@ export function BookingWizard({
             onClick={prevStep}
             disabled={isSubmitting || isAdvancing}
           >
-            <ArrowLeft weight="light" className="mr-1.5 size-4" />
+            <ArrowLeft weight="light" className="size-4" />
             Previous
           </Button>
         )}
@@ -506,7 +506,7 @@ export function BookingWizard({
             loading={isAdvancing}
           >
             Next: Payment Plan
-            <ArrowRight weight="light" className="ml-1.5 size-4" />
+            <ArrowRight weight="light" className="size-4" />
           </Button>
         )}
 
@@ -520,7 +520,7 @@ export function BookingWizard({
             loading={isAdvancing}
           >
             Next: Client Details
-            <ArrowRight weight="light" className="ml-1.5 size-4" />
+            <ArrowRight weight="light" className="size-4" />
           </Button>
         )}
 
@@ -534,7 +534,7 @@ export function BookingWizard({
             loading={isAdvancing}
           >
             Next: Next of Kin
-            <ArrowRight weight="light" className="ml-1.5 size-4" />
+            <ArrowRight weight="light" className="size-4" />
           </Button>
         )}
 
@@ -548,7 +548,7 @@ export function BookingWizard({
             loading={isAdvancing}
           >
             Next: Review & Confirm
-            <ArrowRight weight="light" className="ml-1.5 size-4" />
+            <ArrowRight weight="light" className="size-4" />
           </Button>
         )}
 
@@ -560,7 +560,7 @@ export function BookingWizard({
             onClick={handleConfirmBooking}
             disabled={isSubmitting}
           >
-            <Check weight="bold" className="mr-1.5 size-4" />
+            <Check weight="light" className="size-4" />
             {isSubmitting ? "Processing Booking..." : "Confirm & Create Booking"}
           </Button>
         )}
@@ -602,7 +602,7 @@ export function BookingWizard({
       />
 
       {/* 5-Step Stepper Panel */}
-      <div className="steps mb-6 flex overflow-x-auto rounded-[12px] border border-line bg-surface p-1">
+      <div className="steps mb-6 flex max-w-full [scrollbar-width:none] overflow-x-auto rounded-[12px] border border-line bg-surface p-1 [&::-webkit-scrollbar]:hidden">
         {STEPS.map((step) => {
           const isDone = currentStep > step.id;
           const isCurrent = currentStep === step.id;
@@ -618,7 +618,7 @@ export function BookingWizard({
                 }
               }}
               className={cn(
-                "step relative flex flex-1 items-center gap-2.5 px-3.5 py-3 text-[13px] font-medium transition-colors select-none",
+                "step relative flex flex-1 shrink-0 items-center gap-2.5 px-3.5 py-3 text-[13px] font-medium whitespace-nowrap transition-colors select-none",
                 isDone && "cursor-pointer text-ink hover:text-primary",
                 isCurrent && "font-semibold text-primary",
                 !isDone && !isCurrent && "cursor-not-allowed text-ink-muted",
@@ -635,7 +635,7 @@ export function BookingWizard({
                     "border border-line-strong bg-surface text-ink-muted",
                 )}
               >
-                {isDone ? <Check weight="bold" className="size-3" /> : step.id}
+                {isDone ? <Check weight="light" className="size-3" /> : step.id}
               </span>
               <span className="truncate">{step.label}</span>
               {isCurrent && (
@@ -980,175 +980,177 @@ export function BookingWizard({
                         Payment Schedule Breakdown
                       </h4>
                     </div>
-                    <table className="w-full border-collapse text-[13px]">
-                      <thead className="border-b border-line bg-surface text-[11.5px] text-ink-muted uppercase">
-                        <tr>
-                          <th className="px-4 py-2 text-left font-medium">
-                            Stage / Milestone
-                          </th>
-                          <th className="px-4 py-2 text-left font-medium">
-                            Timeline / Due Date
-                          </th>
-                          <th className="px-4 py-2 text-right font-medium">
-                            Amount (PKR)
-                          </th>
-                          <th className="px-4 py-2 text-right font-medium">Share</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-line/60">
-                        {/* Down Payment Row */}
-                        <tr>
-                          <td className="px-4 py-2.5 font-medium text-ink">
-                            Down Payment
-                          </td>
-                          <td className="px-4 py-2.5 text-ink-muted">On Booking</td>
-                          <td className="px-4 py-2.5 text-right font-semibold text-primary tabular-nums">
-                            {formatPkr(liveSchedule?.downPaymentPkr || "0")}
-                          </td>
-                          <td className="px-4 py-2.5 text-right text-ink-muted tabular-nums">
-                            {liveSchedule?.downPaymentPercent}%
-                          </td>
-                        </tr>
-
-                        {/* Inst 1 */}
-                        {inst1 && (
+                    <div className="overflow-x-auto">
+                      <table className="w-full border-collapse text-[13px]">
+                        <thead className="border-b border-line bg-surface text-[11.5px] text-ink-muted uppercase">
+                          <tr>
+                            <th className="px-4 py-2 text-left font-medium">
+                              Stage / Milestone
+                            </th>
+                            <th className="px-4 py-2 text-left font-medium">
+                              Timeline / Due Date
+                            </th>
+                            <th className="px-4 py-2 text-right font-medium">
+                              Amount (PKR)
+                            </th>
+                            <th className="px-4 py-2 text-right font-medium">Share</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-line/60">
+                          {/* Down Payment Row */}
                           <tr>
                             <td className="px-4 py-2.5 font-medium text-ink">
-                              Installment #01
+                              Down Payment
                             </td>
-                            <td className="px-4 py-2.5 text-ink-muted">
-                              {inst1.dueDate.toLocaleDateString("en-GB", {
-                                day: "2-digit",
-                                month: "short",
-                                year: "numeric",
-                              })}
-                            </td>
-                            <td className="px-4 py-2.5 text-right font-medium text-ink tabular-nums">
-                              {formatPkr(inst1.amountPkr)}
-                            </td>
-                            <td className="px-4 py-2.5 text-right text-ink-muted">—</td>
-                          </tr>
-                        )}
-
-                        {/* Inst 2 */}
-                        {inst2 && (
-                          <tr>
-                            <td className="px-4 py-2.5 font-medium text-ink">
-                              Installment #02
-                            </td>
-                            <td className="px-4 py-2.5 text-ink-muted">
-                              {inst2.dueDate.toLocaleDateString("en-GB", {
-                                day: "2-digit",
-                                month: "short",
-                                year: "numeric",
-                              })}
-                            </td>
-                            <td className="px-4 py-2.5 text-right font-medium text-ink tabular-nums">
-                              {formatPkr(inst2.amountPkr)}
-                            </td>
-                            <td className="px-4 py-2.5 text-right text-ink-muted">—</td>
-                          </tr>
-                        )}
-
-                        {/* Remaining Regular Installments */}
-                        {remainingRegular.length > 0 && (
-                          <tr>
-                            <td className="px-4 py-2.5 text-ink-muted">
-                              Remaining Installments (#03–{liveSchedule?.installmentCount}
-                              )
-                            </td>
-                            <td className="px-4 py-2.5 text-ink-muted">
-                              {remainingRegular.length} regular payments
-                            </td>
-                            <td className="px-4 py-2.5 text-right font-medium text-ink tabular-nums">
-                              {formatPkr(
-                                remainingRegularTotal.toString().slice(0, -2) +
-                                  "." +
-                                  remainingRegularTotal.toString().slice(-2),
-                              )}
-                            </td>
-                            <td className="px-4 py-2.5 text-right text-ink-muted">—</td>
-                          </tr>
-                        )}
-
-                        {/* Annual Balloons */}
-                        {liveSchedule && liveSchedule.balloonCount > 0 && (
-                          <tr>
-                            <td className="px-4 py-2.5 font-medium text-ink">
-                              Annual Balloons ({liveSchedule.balloonCount} payments)
-                            </td>
-                            <td className="px-4 py-2.5 text-ink-muted">
-                              Every 12 months
-                            </td>
-                            <td className="px-4 py-2.5 text-right font-medium text-ink tabular-nums">
-                              {formatPkr(liveSchedule.balloonTotalAmountPkr)}
+                            <td className="px-4 py-2.5 text-ink-muted">On Booking</td>
+                            <td className="px-4 py-2.5 text-right font-semibold text-primary tabular-nums">
+                              {formatPkr(liveSchedule?.downPaymentPkr || "0")}
                             </td>
                             <td className="px-4 py-2.5 text-right text-ink-muted tabular-nums">
-                              {liveSchedule.balloonPercent}%
+                              {liveSchedule?.downPaymentPercent}%
                             </td>
                           </tr>
-                        )}
 
-                        {/* Possession */}
-                        {liveSchedule &&
-                          parseDecimal(liveSchedule.possessionAmountPkr) > 0n && (
+                          {/* Inst 1 */}
+                          {inst1 && (
                             <tr>
                               <td className="px-4 py-2.5 font-medium text-ink">
-                                On Possession
-                              </td>
-                              <td className="px-4 py-2.5 text-ink-muted">Handover</td>
-                              <td className="px-4 py-2.5 text-right font-medium text-ink tabular-nums">
-                                {formatPkr(liveSchedule.possessionAmountPkr)}
-                              </td>
-                              <td className="px-4 py-2.5 text-right text-ink-muted tabular-nums">
-                                {liveSchedule.possessionPercent}%
-                              </td>
-                            </tr>
-                          )}
-
-                        {/* Post-Possession */}
-                        {liveSchedule &&
-                          parseDecimal(liveSchedule.postPossessionAmountPkr) > 0n && (
-                            <tr>
-                              <td className="px-4 py-2.5 font-medium text-ink">
-                                Post-Possession Payment
+                                Installment #01
                               </td>
                               <td className="px-4 py-2.5 text-ink-muted">
-                                {liveSchedule.postPossessionDueDate
-                                  ? liveSchedule.postPossessionDueDate.toLocaleDateString(
-                                      "en-GB",
-                                      {
-                                        day: "2-digit",
-                                        month: "short",
-                                        year: "numeric",
-                                      },
-                                    )
-                                  : "Post Handover"}
+                                {inst1.dueDate.toLocaleDateString("en-GB", {
+                                  day: "2-digit",
+                                  month: "short",
+                                  year: "numeric",
+                                })}
                               </td>
                               <td className="px-4 py-2.5 text-right font-medium text-ink tabular-nums">
-                                {formatPkr(liveSchedule.postPossessionAmountPkr)}
+                                {formatPkr(inst1.amountPkr)}
+                              </td>
+                              <td className="px-4 py-2.5 text-right text-ink-muted">—</td>
+                            </tr>
+                          )}
+
+                          {/* Inst 2 */}
+                          {inst2 && (
+                            <tr>
+                              <td className="px-4 py-2.5 font-medium text-ink">
+                                Installment #02
+                              </td>
+                              <td className="px-4 py-2.5 text-ink-muted">
+                                {inst2.dueDate.toLocaleDateString("en-GB", {
+                                  day: "2-digit",
+                                  month: "short",
+                                  year: "numeric",
+                                })}
+                              </td>
+                              <td className="px-4 py-2.5 text-right font-medium text-ink tabular-nums">
+                                {formatPkr(inst2.amountPkr)}
+                              </td>
+                              <td className="px-4 py-2.5 text-right text-ink-muted">—</td>
+                            </tr>
+                          )}
+
+                          {/* Remaining Regular Installments */}
+                          {remainingRegular.length > 0 && (
+                            <tr>
+                              <td className="px-4 py-2.5 text-ink-muted">
+                                Remaining Installments (#03–
+                                {liveSchedule?.installmentCount})
+                              </td>
+                              <td className="px-4 py-2.5 text-ink-muted">
+                                {remainingRegular.length} regular payments
+                              </td>
+                              <td className="px-4 py-2.5 text-right font-medium text-ink tabular-nums">
+                                {formatPkr(
+                                  remainingRegularTotal.toString().slice(0, -2) +
+                                    "." +
+                                    remainingRegularTotal.toString().slice(-2),
+                                )}
+                              </td>
+                              <td className="px-4 py-2.5 text-right text-ink-muted">—</td>
+                            </tr>
+                          )}
+
+                          {/* Annual Balloons */}
+                          {liveSchedule && liveSchedule.balloonCount > 0 && (
+                            <tr>
+                              <td className="px-4 py-2.5 font-medium text-ink">
+                                Annual Balloons ({liveSchedule.balloonCount} payments)
+                              </td>
+                              <td className="px-4 py-2.5 text-ink-muted">
+                                Every 12 months
+                              </td>
+                              <td className="px-4 py-2.5 text-right font-medium text-ink tabular-nums">
+                                {formatPkr(liveSchedule.balloonTotalAmountPkr)}
                               </td>
                               <td className="px-4 py-2.5 text-right text-ink-muted tabular-nums">
-                                {liveSchedule.postPossessionPercent}%
+                                {liveSchedule.balloonPercent}%
                               </td>
                             </tr>
                           )}
 
-                        {/* Total Net Price */}
-                        <tr className="border-t-2 border-line bg-subtle/30 font-semibold">
-                          <td className="px-4 py-3 text-ink">Total Net Price</td>
-                          <td className="px-4 py-3 text-ink-muted">
-                            100% of agreed purchase value
-                          </td>
-                          <td className="px-4 py-3 text-right text-[14px] font-bold text-ink tabular-nums">
-                            {formatPkr(liveSchedule?.netPricePkr || "0")}
-                          </td>
-                          <td className="px-4 py-3 text-right font-bold text-ink tabular-nums">
-                            100%
-                          </td>
-                        </tr>
-                      </tbody>
-                    </table>
+                          {/* Possession */}
+                          {liveSchedule &&
+                            parseDecimal(liveSchedule.possessionAmountPkr) > 0n && (
+                              <tr>
+                                <td className="px-4 py-2.5 font-medium text-ink">
+                                  On Possession
+                                </td>
+                                <td className="px-4 py-2.5 text-ink-muted">Handover</td>
+                                <td className="px-4 py-2.5 text-right font-medium text-ink tabular-nums">
+                                  {formatPkr(liveSchedule.possessionAmountPkr)}
+                                </td>
+                                <td className="px-4 py-2.5 text-right text-ink-muted tabular-nums">
+                                  {liveSchedule.possessionPercent}%
+                                </td>
+                              </tr>
+                            )}
+
+                          {/* Post-Possession */}
+                          {liveSchedule &&
+                            parseDecimal(liveSchedule.postPossessionAmountPkr) > 0n && (
+                              <tr>
+                                <td className="px-4 py-2.5 font-medium text-ink">
+                                  Post-Possession Payment
+                                </td>
+                                <td className="px-4 py-2.5 text-ink-muted">
+                                  {liveSchedule.postPossessionDueDate
+                                    ? liveSchedule.postPossessionDueDate.toLocaleDateString(
+                                        "en-GB",
+                                        {
+                                          day: "2-digit",
+                                          month: "short",
+                                          year: "numeric",
+                                        },
+                                      )
+                                    : "Post Handover"}
+                                </td>
+                                <td className="px-4 py-2.5 text-right font-medium text-ink tabular-nums">
+                                  {formatPkr(liveSchedule.postPossessionAmountPkr)}
+                                </td>
+                                <td className="px-4 py-2.5 text-right text-ink-muted tabular-nums">
+                                  {liveSchedule.postPossessionPercent}%
+                                </td>
+                              </tr>
+                            )}
+
+                          {/* Total Net Price */}
+                          <tr className="border-t-2 border-line bg-subtle/30 font-semibold">
+                            <td className="px-4 py-3 text-ink">Total Net Price</td>
+                            <td className="px-4 py-3 text-ink-muted">
+                              100% of agreed purchase value
+                            </td>
+                            <td className="px-4 py-3 text-right text-[14px] font-bold text-ink tabular-nums">
+                              {formatPkr(liveSchedule?.netPricePkr || "0")}
+                            </td>
+                            <td className="px-4 py-3 text-right font-bold text-ink tabular-nums">
+                              100%
+                            </td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
                   </div>
 
                   {/* Payment Collection Details */}
@@ -1202,7 +1204,7 @@ export function BookingWizard({
                   onClick={prevStep}
                   disabled={isSubmitting || isAdvancing}
                 >
-                  <ArrowLeft weight="light" className="mr-1.5 size-4" />
+                  <ArrowLeft weight="light" className="size-4" />
                   Previous
                 </Button>
               ) : selectedUnit ? (

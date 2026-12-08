@@ -11,6 +11,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { MoneyInput } from "@/components/ui/money-input";
 import { DatePicker } from "@/components/ui/date-picker";
 import {
@@ -116,8 +117,8 @@ function EditPaymentDialogForm({
 
       <form onSubmit={handleSubmit} className="flex flex-col gap-4 p-5">
         {error && (
-          <div className="flex items-center gap-2 rounded-[8px] border border-sold/20 bg-sold/10 p-3 text-[12px] text-sold">
-            <Warning weight="fill" className="size-4 shrink-0" />
+          <div className="flex items-center gap-2 rounded-[8px] border border-bad/25 bg-bad-soft p-3 text-[12px] text-bad">
+            <Warning weight="light" className="size-4 shrink-0" />
             <span>{error}</span>
           </div>
         )}
@@ -174,11 +175,11 @@ function EditPaymentDialogForm({
             <label className="text-[11px] font-medium text-ink-muted uppercase">
               Cheque / Ref #
             </label>
-            <input
+            <Input
               type="text"
               value={chequeNo}
               onChange={(e) => setChequeNo(e.target.value)}
-              className="mt-1 h-9 w-full rounded-[8px] border border-line bg-surface px-3 text-[13px] text-ink focus:outline-primary"
+              className="mt-1"
             />
           </div>
 
@@ -186,11 +187,11 @@ function EditPaymentDialogForm({
             <label className="text-[11px] font-medium text-ink-muted uppercase">
               Bank
             </label>
-            <input
+            <Input
               type="text"
               value={bank}
               onChange={(e) => setBank(e.target.value)}
-              className="mt-1 h-9 w-full rounded-[8px] border border-line bg-surface px-3 text-[13px] text-ink focus:outline-primary"
+              className="mt-1"
             />
           </div>
         </div>
@@ -199,12 +200,12 @@ function EditPaymentDialogForm({
           <label className="text-[11px] font-medium text-ink-muted uppercase">
             Notes
           </label>
-          <input
+          <Input
             type="text"
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             placeholder="Optional notes"
-            className="mt-1 h-9 w-full rounded-[8px] border border-line bg-surface px-3 text-[13px] text-ink focus:outline-primary"
+            className="mt-1"
           />
         </div>
 
@@ -212,12 +213,12 @@ function EditPaymentDialogForm({
           <label className="text-[11px] font-medium text-ink-muted uppercase">
             Reason for Edit (Required for Audit Log) *
           </label>
-          <input
+          <Input
             type="text"
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             placeholder="e.g. Correcting cheque clearance amount per bank slip"
-            className="mt-1 h-9 w-full rounded-[8px] border border-line bg-surface px-3 text-[13px] text-ink focus:outline-primary"
+            className="mt-1"
             required
           />
         </div>

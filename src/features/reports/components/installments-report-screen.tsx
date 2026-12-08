@@ -43,7 +43,7 @@ export function InstallmentsReportScreen({
       label: "Overdue Amount",
       value: formatPkrCompact(data.kpi.overduePkr),
       subValue: `${data.kpi.overdueCount} installments past due`,
-      tone: "sold",
+      tone: "bad",
     },
   ];
 
@@ -148,7 +148,7 @@ export function InstallmentsReportScreen({
                       <td className="px-3 py-2 tabular-nums">
                         <div className="flex flex-col">
                           <span
-                            className={isOverdue ? "font-semibold text-sold" : "text-ink"}
+                            className={isOverdue ? "font-semibold text-bad" : "text-ink"}
                           >
                             {new Date(row.dueDate).toLocaleDateString("en-GB", {
                               day: "2-digit",
@@ -157,7 +157,7 @@ export function InstallmentsReportScreen({
                             })}
                           </span>
                           {isOverdue && row.overdueDays && (
-                            <span className="text-[10px] font-semibold text-sold">
+                            <span className="text-[10px] font-semibold text-bad">
                               {row.overdueDays}d overdue
                             </span>
                           )}

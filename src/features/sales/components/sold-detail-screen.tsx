@@ -190,12 +190,12 @@ export function SoldDetailScreen({
           )}`,
         ]}
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {/* More dropdown */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="secondary" size="md" className="gap-1.5">
-                  <DotsThree weight="bold" className="size-4" />
+                  <DotsThree weight="light" className="size-4" />
                   More
                 </Button>
               </DropdownMenuTrigger>
@@ -243,7 +243,7 @@ export function SoldDetailScreen({
                       variant="danger"
                       onClick={() => setBuybackOpen(true)}
                     >
-                      <ArrowUUpLeft weight="light" className="mr-2 size-4 text-sold" />
+                      <ArrowUUpLeft weight="light" className="mr-2 size-4 text-bad" />
                       Unit Buyback
                     </DropdownMenuItem>
                   </>
@@ -262,12 +262,12 @@ export function SoldDetailScreen({
             {/* Buyback button */}
             {!isBoughtBack && isAdmin && (
               <Button
-                variant="secondary"
+                variant="danger"
                 size="md"
                 onClick={() => setBuybackOpen(true)}
-                className="gap-1.5 text-sold hover:bg-sold/10"
+                className="gap-1.5"
               >
-                <ArrowUUpLeft weight="bold" className="size-4" />
+                <ArrowUUpLeft weight="light" className="size-4" />
                 Unit Buyback
               </Button>
             )}
@@ -544,7 +544,7 @@ export function SoldDetailScreen({
 
             <div>
               <Label className="text-[12px]">
-                Agreed Buyback Amount (PKR) <span className="text-sold">*</span>
+                Agreed Buyback Amount (PKR) <span className="text-bad">*</span>
               </Label>
               <MoneyInput
                 value={buybackAmount}
@@ -562,7 +562,7 @@ export function SoldDetailScreen({
                   "flex items-center justify-between rounded-[8px] border p-3",
                   buybackCalc.isGain
                     ? "border-available/30 bg-available/5 text-available"
-                    : "border-sold/30 bg-sold/5 text-sold",
+                    : "border-bad/30 bg-bad-soft/70 text-bad",
                 )}
               >
                 <div>
@@ -630,7 +630,7 @@ export function SoldDetailScreen({
             <div>
               <Label htmlFor="buyback-reason" className="text-[12px]">
                 Buyback Reason &amp; Approval Note{" "}
-                <span className="text-sold">* (min 10 chars)</span>
+                <span className="text-bad">* (min 10 chars)</span>
               </Label>
               <Input
                 id="buyback-reason"

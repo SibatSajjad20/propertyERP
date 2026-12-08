@@ -47,7 +47,7 @@ export function CollectionsChart({
   return (
     <div className={cn("flex h-[262px] flex-col", className)}>
       {/* Chart controls & legend */}
-      <div className="mb-3 flex shrink-0 items-center justify-between gap-3">
+      <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-4 text-[12px] text-muted">
           <span className="flex items-center gap-1.5">
             <span className="size-2 rounded-[2px] bg-primary" aria-hidden="true" />

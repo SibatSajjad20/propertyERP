@@ -149,7 +149,7 @@ function StructurePanelForm({
           </div>
           {error ? (
             <p
-              className="rounded-[4px] border border-sold/30 bg-sold/5 p-2.5 text-[12px] text-sold"
+              className="rounded-[4px] border border-bad/30 bg-bad-soft p-2.5 text-[12px] text-bad"
               role="alert"
             >
               {error}

@@ -170,7 +170,7 @@ export function UnitSelector({
                 {/* Header row: code + radio / check */}
                 <div className="flex items-start justify-between">
                   <div>
-                    <span className="unit-code font-sans tabular-nums text-[15px] font-bold tracking-tight text-ink">
+                    <span className="unit-code font-sans text-[15px] font-bold tracking-tight text-ink tabular-nums">
                       {formatUnitDisplayCode(unit.unitCode, unit.categoryName)}
                     </span>
                     <p className="text-[12px] text-ink-muted">
@@ -180,7 +180,7 @@ export function UnitSelector({
                   <div className="flex items-center gap-1.5">
                     <UnitStatusBadge status={unit.status} />
                     {isSelected && (
-                      <CheckCircle weight="fill" className="size-5 text-primary" />
+                      <CheckCircle weight="light" className="size-5 text-primary" />
                     )}
                   </div>
                 </div>

@@ -19,7 +19,7 @@ export function DueThisWeekCard({ summary, onSelectBooking }: DueThisWeekCardPro
       <div className="flex flex-col gap-3 border-b border-line pb-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-2.5">
           <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
-            <CalendarDots weight="bold" className="size-4" />
+            <CalendarDots weight="light" className="size-4" />
           </div>
           <div>
             <h3 className="text-[14px] font-semibold text-ink">
@@ -42,9 +42,9 @@ export function DueThisWeekCard({ summary, onSelectBooking }: DueThisWeekCardPro
             </p>
           </div>
           {summary.overdueCount > 0 && (
-            <div className="rounded-[8px] border border-sold/20 bg-sold/10 px-3 py-1.5 text-right">
-              <span className="text-[10px] font-medium text-sold uppercase">Overdue</span>
-              <p className="font-sans text-[13px] font-semibold text-sold tabular-nums">
+            <div className="rounded-[8px] border border-bad/25 bg-bad-soft px-3 py-1.5 text-right">
+              <span className="text-[10px] font-medium text-bad uppercase">Overdue</span>
+              <p className="font-sans text-[13px] font-semibold text-bad tabular-nums">
                 {summary.overdueCount} ({formatPkrCompact(summary.overduePkr)})
               </p>
             </div>
@@ -94,9 +94,7 @@ export function DueThisWeekCard({ summary, onSelectBooking }: DueThisWeekCardPro
                     #{row.seq}
                   </td>
                   <td className="px-3 py-2 tabular-nums">
-                    <span
-                      className={row.isOverdue ? "font-medium text-sold" : "text-ink"}
-                    >
+                    <span className={row.isOverdue ? "font-medium text-bad" : "text-ink"}>
                       {new Date(row.dueDate).toISOString().split("T")[0]}
                     </span>
                   </td>
@@ -116,7 +114,7 @@ export function DueThisWeekCard({ summary, onSelectBooking }: DueThisWeekCardPro
                       className="h-7 gap-1 px-2 text-[11px]"
                     >
                       <span>Manage</span>
-                      <ArrowRight weight="bold" className="size-3" />
+                      <ArrowRight weight="light" className="size-3" />
                     </Button>
                   </td>
                 </tr>

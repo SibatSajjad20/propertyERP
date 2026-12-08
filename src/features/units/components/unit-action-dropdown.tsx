@@ -20,13 +20,9 @@ export function UnitActionDropdown({ unitId, className }: UnitActionDropdownProp
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button
-          variant="primary"
-          size="md"
-          className={cn("h-[36px] w-[195px] justify-center", className)}
-        >
+        <Button variant="primary" size="md" className={cn("justify-center", className)}>
           <span>Mark as sold / Action</span>
-          <CaretDown weight="bold" className="ml-1.5 size-3.5" />
+          <CaretDown weight="light" className="size-3.5" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-52">
@@ -35,7 +31,7 @@ export function UnitActionDropdown({ unitId, className }: UnitActionDropdownProp
             href={`/sold/new?unitId=${unitId}`}
             className="flex cursor-pointer items-center gap-2 py-2"
           >
-            <CheckCircle weight="regular" className="size-4 text-bad" />
+            <CheckCircle weight="light" className="size-4 text-bad" />
             <div className="flex flex-col">
               <span className="font-medium text-ink">Mark as sold</span>
               <span className="text-[11px] text-ink-muted">Direct sale settlement</span>
@@ -48,7 +44,7 @@ export function UnitActionDropdown({ unitId, className }: UnitActionDropdownProp
             href={`/bookings/new?unitId=${unitId}`}
             className="flex cursor-pointer items-center gap-2 py-2"
           >
-            <CalendarCheck weight="regular" className="size-4 text-primary" />
+            <CalendarCheck weight="light" className="size-4 text-primary" />
             <div className="flex flex-col">
               <span className="font-medium text-ink">Book unit</span>
               <span className="text-[11px] text-ink-muted">
@@ -63,7 +59,7 @@ export function UnitActionDropdown({ unitId, className }: UnitActionDropdownProp
             href={`/reservations/new?unitId=${unitId}`}
             className="flex cursor-pointer items-center gap-2 py-2"
           >
-            <Clock weight="regular" className="text-accent size-4" />
+            <Clock weight="light" className="size-4 text-reserved" />
             <div className="flex flex-col">
               <span className="font-medium text-ink">Reserve unit</span>
               <span className="text-[11px] text-ink-muted">

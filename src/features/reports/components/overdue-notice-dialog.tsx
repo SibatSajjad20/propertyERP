@@ -22,7 +22,15 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Pill } from "@/components/ui/badge";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { formatPkr } from "@/lib/money";
 import { cn } from "@/lib/cn";
 import type { ClientLedgerReportData, ClientLedgerScheduleRow } from "../queries";
@@ -217,8 +225,8 @@ export function OverdueNoticeDialog({
         <DialogHeader className="border-b border-line bg-subtle/30 px-6 py-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2.5">
-              <div className="flex size-9 items-center justify-center rounded-lg bg-sold/10 text-sold">
-                <Warning weight="bold" className="size-5" />
+              <div className="flex size-9 items-center justify-center rounded-lg bg-bad-soft text-bad">
+                <Warning weight="light" className="size-5" />
               </div>
               <div>
                 <DialogTitle className="text-[16px] font-semibold text-ink">
@@ -242,7 +250,7 @@ export function OverdueNoticeDialog({
                       : "text-ink-muted hover:text-ink",
                   )}
                 >
-                  <Eye weight="bold" className="size-3.5" />
+                  <Eye weight="light" className="size-3.5" />
                   <span>Preview Notice</span>
                 </button>
                 <button
@@ -255,7 +263,7 @@ export function OverdueNoticeDialog({
                       : "text-ink-muted hover:text-ink",
                   )}
                 >
-                  <SlidersHorizontal weight="bold" className="size-3.5" />
+                  <SlidersHorizontal weight="light" className="size-3.5" />
                   <span>Configure</span>
                 </button>
               </div>
@@ -286,36 +294,36 @@ export function OverdueNoticeDialog({
                     <label className="mb-1.5 block text-[11px] font-medium text-ink-muted uppercase">
                       Select Target Installment
                     </label>
-                    <select
-                      value={selectedSeq}
-                      onChange={(e) => setSelectedSeq(e.target.value)}
-                      className="h-9 w-full rounded-[8px] border border-line bg-surface px-3 text-[13px] text-ink focus:outline-primary"
-                    >
-                      {overdueRows.length > 1 && (
-                        <option value="all">
-                          ★ All Overdue Installments Combined ({overdueRows.length}{" "}
-                          milestones)
-                        </option>
-                      )}
-                      {scheduleRows.map((r) => (
-                        <option key={r.seq} value={String(r.seq)}>
-                          Seq {r.seq}: {r.label} — Due: {formatPkr(r.amountPkr)} (
-                          {r.status?.toUpperCase()})
-                        </option>
-                      ))}
-                    </select>
+                    <Select value={selectedSeq} onValueChange={setSelectedSeq}>
+                      <SelectTrigger aria-label="Select target installment">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {overdueRows.length > 1 && (
+                          <SelectItem value="all">
+                            All Overdue Installments Combined ({overdueRows.length}{" "}
+                            milestones)
+                          </SelectItem>
+                        )}
+                        {scheduleRows.map((r) => (
+                          <SelectItem key={r.seq} value={String(r.seq)}>
+                            Seq {r.seq}: {r.label} — Due: {formatPkr(r.amountPkr)} (
+                            {r.status?.toUpperCase()})
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </div>
                   <div>
                     <label className="mb-1.5 block text-[11px] font-medium text-ink-muted uppercase">
                       Custom Overdue Amount (PKR){" "}
                       <span className="text-ink-faint">(Optional Override)</span>
                     </label>
-                    <input
+                    <Input
                       type="text"
                       value={customAmount}
                       onChange={(e) => setCustomAmount(e.target.value)}
                       placeholder={`Default: ${pendingPkrNumber.toLocaleString("en-US")}`}
-                      className="h-9 w-full rounded-[8px] border border-line bg-surface px-3 text-[13px] text-ink placeholder:text-ink-faint focus:outline-primary"
                     />
                   </div>
                 </div>
@@ -491,7 +499,7 @@ export function OverdueNoticeDialog({
               <p className="mb-3 text-justify text-ink">
                 With due respect, we would like to remind you of your pending{" "}
                 <strong className="font-bold text-ink">{milestoneWord}</strong> of{" "}
-                <strong className="font-bold text-sold">
+                <strong className="font-bold text-bad">
                   PKR {finalPendingAmountStr}
                 </strong>{" "}
                 for <strong className="font-bold text-ink">{unit.floorName}</strong>,{" "}
@@ -531,7 +539,7 @@ export function OverdueNoticeDialog({
                   <span className="text-[10px] font-semibold text-amber-800 uppercase">
                     Pending Amount
                   </span>
-                  <span className="block font-bold text-sold">
+                  <span className="block font-bold text-bad">
                     PKR {finalPendingAmountStr}
                   </span>
                 </div>
@@ -540,7 +548,7 @@ export function OverdueNoticeDialog({
                     <span className="text-[10px] font-semibold text-amber-800 uppercase">
                       Surcharge
                     </span>
-                    <span className="block font-semibold text-sold">
+                    <span className="block font-semibold text-bad">
                       PKR {surchargePkr}
                     </span>
                   </div>

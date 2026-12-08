@@ -11,6 +11,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { MoneyInput } from "@/components/ui/money-input";
 import { DatePicker } from "@/components/ui/date-picker";
 import {
@@ -160,14 +161,14 @@ export function RecordPaymentDialog({
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-4 p-5">
           {error && (
-            <div className="flex items-center gap-2 rounded-[8px] border border-sold/20 bg-sold/10 p-3 text-[12px] text-sold">
-              <Warning weight="fill" className="size-4 shrink-0" />
+            <div className="flex items-center gap-2 rounded-[8px] border border-bad/25 bg-bad-soft p-3 text-[12px] text-bad">
+              <Warning weight="light" className="size-4 shrink-0" />
               <span>{error}</span>
             </div>
           )}
 
           {/* Amount & Date */}
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="text-[11px] font-medium text-ink-muted uppercase">
                 Payment Amount (PKR) *
@@ -191,7 +192,7 @@ export function RecordPaymentDialog({
           </div>
 
           {/* Category & Optional Surcharge Collected */}
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="text-[11px] font-medium text-ink-muted uppercase">
                 Payment Category *
@@ -231,7 +232,7 @@ export function RecordPaymentDialog({
           </div>
 
           {/* Method & Bank/Cheque */}
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div>
               <label className="text-[11px] font-medium text-ink-muted uppercase">
                 Method *
@@ -260,12 +261,12 @@ export function RecordPaymentDialog({
               <label className="text-[11px] font-medium text-ink-muted uppercase">
                 Cheque / Ref #
               </label>
-              <input
+              <Input
                 type="text"
                 value={chequeNo}
                 onChange={(e) => setChequeNo(e.target.value)}
                 placeholder="Optional"
-                className="mt-1 h-9 w-full rounded-[6px] border border-line bg-surface px-3 text-[12px] text-ink focus:outline-primary"
+                className="mt-1"
               />
             </div>
 
@@ -273,12 +274,12 @@ export function RecordPaymentDialog({
               <label className="text-[11px] font-medium text-ink-muted uppercase">
                 Bank Name
               </label>
-              <input
+              <Input
                 type="text"
                 value={bank}
                 onChange={(e) => setBank(e.target.value)}
                 placeholder="e.g. HBL"
-                className="mt-1 h-9 w-full rounded-[6px] border border-line bg-surface px-3 text-[12px] text-ink focus:outline-primary"
+                className="mt-1"
               />
             </div>
           </div>
@@ -288,12 +289,12 @@ export function RecordPaymentDialog({
             <label className="text-[11px] font-medium text-ink-muted uppercase">
               Notes / Remarks
             </label>
-            <input
+            <Input
               type="text"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="Optional payment notes..."
-              className="mt-1 h-9 w-full rounded-[6px] border border-line bg-surface px-3 text-[12px] text-ink focus:outline-primary"
+              className="mt-1"
             />
           </div>
 
@@ -336,7 +337,7 @@ export function RecordPaymentDialog({
               {/* Completion Banner */}
               {allocationPreview.isCompleted && (
                 <div className="mt-1 flex items-center gap-2 rounded-[6px] border border-available/30 bg-available/10 p-2 text-[11px] font-medium text-available">
-                  <CheckCircle weight="fill" className="size-4 shrink-0" />
+                  <CheckCircle weight="light" className="size-4 shrink-0" />
                   <span>
                     100% Paid! This payment will complete the booking and automatically
                     move Unit {booking.unit.unitCode} to SOLD.

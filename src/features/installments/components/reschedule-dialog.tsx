@@ -11,6 +11,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { MoneyInput } from "@/components/ui/money-input";
 import { DatePicker } from "@/components/ui/date-picker";
 import { formatPkr, parseDecimal } from "@/lib/money";
@@ -148,7 +149,7 @@ function RescheduleDialogForm({
 
   return (
     <DialogContent className="max-w-2xl overflow-hidden p-0">
-      <DialogHeader className="border-b border-line bg-subtle/30 p-4">
+      <DialogHeader className="border-b border-line bg-subtle/30 p-4 pr-12">
         <div className="flex items-center justify-between">
           <div>
             <DialogTitle className="text-[16px] font-semibold text-ink">
@@ -171,8 +172,8 @@ function RescheduleDialogForm({
 
       <form onSubmit={handleSubmit} className="flex flex-col gap-4 p-5">
         {error && (
-          <div className="flex items-center gap-2 rounded-[8px] border border-sold/20 bg-sold/10 p-3 text-[12px] text-sold">
-            <Warning weight="fill" className="size-4 shrink-0" />
+          <div className="flex items-center gap-2 rounded-[8px] border border-bad/25 bg-bad-soft p-3 text-[12px] text-bad">
+            <Warning weight="light" className="size-4 shrink-0" />
             <span>{error}</span>
           </div>
         )}
@@ -182,14 +183,14 @@ function RescheduleDialogForm({
           className={`flex items-center justify-between rounded-[8px] border p-3 text-[12px] ${
             validation.valid
               ? "border-available/30 bg-available/10 text-available"
-              : "border-sold/30 bg-sold/10 text-sold"
+              : "border-bad/30 bg-bad-soft text-bad"
           }`}
         >
           <div className="flex items-center gap-2">
             {validation.valid ? (
-              <CheckCircle weight="fill" className="size-4 shrink-0" />
+              <CheckCircle weight="light" className="size-4 shrink-0" />
             ) : (
-              <Warning weight="fill" className="size-4 shrink-0" />
+              <Warning weight="light" className="size-4 shrink-0" />
             )}
             <span className="font-medium">
               {validation.valid
@@ -208,9 +209,9 @@ function RescheduleDialogForm({
         </div>
 
         {/* Installments Table Editor */}
-        <div className="max-h-60 overflow-hidden overflow-y-auto rounded-[8px] border border-line">
-          <table className="w-full text-left font-sans text-[12px]">
-            <thead className="sticky top-0 border-b border-line bg-subtle/60 bg-surface text-[11px] font-medium tracking-wider text-ink-muted uppercase">
+        <div className="max-h-60 overflow-auto rounded-[8px] border border-line">
+          <table className="w-full min-w-[440px] text-left font-sans text-[12px]">
+            <thead className="sticky top-0 border-b border-line bg-sidebar-bg text-[11px] font-medium tracking-wider text-ink-muted uppercase">
               <tr>
                 <th className="w-12 px-3 py-2 text-center">#</th>
                 <th className="px-3 py-2">Due Date</th>
@@ -226,9 +227,9 @@ function RescheduleDialogForm({
                   </td>
                   <td className="px-3 py-2">
                     <DatePicker
+                      size="sm"
                       value={row.dueDate}
                       onChange={(val) => handleRowChange(idx, "dueDate", val)}
-                      triggerClassName="h-8 text-[12px]"
                     />
                   </td>
                   <td className="px-3 py-2">
@@ -236,7 +237,6 @@ function RescheduleDialogForm({
                       sizeVariant="sm"
                       value={row.amountPkr}
                       onChange={(e) => handleRowChange(idx, "amountPkr", e.target.value)}
-                      className="h-8 w-full rounded-[6px] px-2 text-[12px]"
                       required
                     />
                   </td>
@@ -245,7 +245,7 @@ function RescheduleDialogForm({
                       type="button"
                       onClick={() => handleRemoveRow(idx)}
                       disabled={draftRows.length <= 1}
-                      className="cursor-pointer p-1 text-ink-muted hover:text-sold disabled:opacity-30"
+                      className="cursor-pointer p-1 text-ink-muted hover:text-bad disabled:opacity-30"
                       title="Remove installment"
                     >
                       <Trash weight="light" className="size-4" />
@@ -259,7 +259,7 @@ function RescheduleDialogForm({
 
         <div className="flex items-center justify-between">
           <Button type="button" variant="secondary" size="sm" onClick={handleAddRow}>
-            <Plus weight="bold" className="size-3.5" />
+            <Plus weight="light" className="size-3.5" />
             <span>Add Installment</span>
           </Button>
         </div>
@@ -268,12 +268,12 @@ function RescheduleDialogForm({
           <label className="text-[11px] font-medium text-ink-muted uppercase">
             Reason for Rescheduling (Required for Audit Log) *
           </label>
-          <input
+          <Input
             type="text"
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             placeholder="e.g. Revised payment plan requested by client per agreement"
-            className="mt-1 h-9 w-full rounded-[8px] border border-line bg-surface px-3 text-[13px] text-ink focus:outline-primary"
+            className="mt-1"
             required
           />
         </div>

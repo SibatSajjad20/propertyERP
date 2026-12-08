@@ -20,7 +20,7 @@ export const Checkbox = React.forwardRef<
     <CheckboxPrimitive.Indicator
       className={cn("flex items-center justify-center text-current")}
     >
-      <Check weight="bold" className="size-3" aria-hidden="true" />
+      <Check weight="light" className="size-3" aria-hidden="true" />
     </CheckboxPrimitive.Indicator>
   </CheckboxPrimitive.Root>
 ));

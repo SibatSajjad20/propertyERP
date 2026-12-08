@@ -43,9 +43,9 @@ export function MergedUnitDetailsCard({
         {mergeInfo.proofUrl && (
           <Button variant="secondary" size="sm" asChild>
             <a href={mergeInfo.proofUrl} target="_blank" rel="noopener noreferrer">
-              <FileText weight="light" className="mr-1.5 size-3.5" />
+              <FileText weight="light" className="size-3.5" />
               {mergeInfo.proofFileName || "View Merge Proof"}
-              <ArrowSquareOut weight="light" className="ml-1.5 size-3.5" />
+              <ArrowSquareOut weight="light" className="size-3.5" />
             </a>
           </Button>
         )}

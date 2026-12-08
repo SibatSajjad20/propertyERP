@@ -22,6 +22,7 @@ export interface DatePickerProps {
   allowClear?: boolean;
   className?: string;
   triggerClassName?: string;
+  size?: "sm" | "md";
   id?: string;
   name?: string;
 }
@@ -83,6 +84,7 @@ export function DatePicker({
   allowClear = false,
   className,
   triggerClassName,
+  size = "md",
   id,
   name,
 }: DatePickerProps) {
@@ -268,8 +270,9 @@ export function DatePicker({
             id={id}
             disabled={disabled}
             className={cn(
-              "flex h-9 w-full cursor-pointer items-center justify-between rounded-[8px] border border-line bg-surface px-3 py-1.5 text-left font-sans text-[13px] text-ink shadow-xs transition-colors",
-              "hover:border-line-hover focus:border-primary focus:outline-none focus-visible:border-primary focus-visible:outline-none",
+              "flex w-full cursor-pointer items-center justify-between rounded-[8px] border border-border bg-surface text-left font-sans text-ink transition-colors",
+              size === "sm" ? "h-8 px-2.5 text-[12.5px]" : "h-9 px-3 text-[13px]",
+              "hover:border-line-strong focus:border-primary focus:outline-none focus-visible:border-primary focus-visible:outline-none",
               disabled && "cursor-not-allowed bg-subtle/50 opacity-60",
               !value && "text-ink-muted",
               triggerClassName,
@@ -290,7 +293,7 @@ export function DatePicker({
                 className="rounded-full p-0.5 text-ink-muted hover:bg-subtle hover:text-ink"
                 title="Clear date"
               >
-                <X weight="bold" className="size-3" />
+                <X weight="light" className="size-3" />
               </span>
             ) : null}
           </button>
@@ -306,7 +309,7 @@ export function DatePicker({
                 className="flex size-7 items-center justify-center rounded-[6px] text-ink-muted hover:bg-subtle hover:text-ink"
                 title="Previous year"
               >
-                <CaretDoubleLeft weight="bold" className="size-3.5" />
+                <CaretDoubleLeft weight="light" className="size-3.5" />
               </button>
               <button
                 type="button"
@@ -314,7 +317,7 @@ export function DatePicker({
                 className="flex size-7 items-center justify-center rounded-[6px] text-ink-muted hover:bg-subtle hover:text-ink"
                 title="Previous month"
               >
-                <CaretLeft weight="bold" className="size-3.5" />
+                <CaretLeft weight="light" className="size-3.5" />
               </button>
             </div>
 
@@ -329,7 +332,7 @@ export function DatePicker({
                 className="flex size-7 items-center justify-center rounded-[6px] text-ink-muted hover:bg-subtle hover:text-ink"
                 title="Next month"
               >
-                <CaretRight weight="bold" className="size-3.5" />
+                <CaretRight weight="light" className="size-3.5" />
               </button>
               <button
                 type="button"
@@ -337,7 +340,7 @@ export function DatePicker({
                 className="flex size-7 items-center justify-center rounded-[6px] text-ink-muted hover:bg-subtle hover:text-ink"
                 title="Next year"
               >
-                <CaretDoubleRight weight="bold" className="size-3.5" />
+                <CaretDoubleRight weight="light" className="size-3.5" />
               </button>
             </div>
           </div>

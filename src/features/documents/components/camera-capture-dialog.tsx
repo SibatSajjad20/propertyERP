@@ -183,7 +183,7 @@ export function CameraCaptureDialog({
             />
           ) : cameraError ? (
             <div className="flex aspect-[4/3] flex-col items-center justify-center gap-2 p-6 text-center text-white/80">
-              <VideoCameraSlash weight="light" className="size-8 text-sold" />
+              <VideoCameraSlash weight="light" className="size-8 text-bad" />
               <p className="text-[13px] font-medium text-white">Camera unavailable</p>
               <p className="max-w-sm text-[12px] text-white/70">{cameraError}</p>
             </div>
@@ -223,7 +223,7 @@ export function CameraCaptureDialog({
                 }
                 disabled={isLoading || Boolean(cameraError)}
               >
-                <ArrowsClockwise weight="light" className="mr-1.5 size-4" />
+                <ArrowsClockwise weight="light" className="size-4" />
                 Switch Camera
               </Button>
               <div className="flex items-center gap-2">
@@ -242,7 +242,7 @@ export function CameraCaptureDialog({
                   onClick={handleSnap}
                   disabled={isLoading || Boolean(cameraError)}
                 >
-                  <Camera weight="bold" className="mr-1.5 size-4" />
+                  <Camera weight="light" className="size-4" />
                   Capture Photo
                 </Button>
               </div>
@@ -250,11 +250,11 @@ export function CameraCaptureDialog({
           ) : (
             <>
               <Button type="button" variant="secondary" size="sm" onClick={handleRetake}>
-                <ArrowsClockwise weight="light" className="mr-1.5 size-4" />
+                <ArrowsClockwise weight="light" className="size-4" />
                 Retake
               </Button>
               <Button type="button" variant="primary" size="sm" onClick={handleConfirm}>
-                <Check weight="bold" className="mr-1.5 size-4" />
+                <Check weight="light" className="size-4" />
                 Use Photo
               </Button>
             </>

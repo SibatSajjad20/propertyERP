@@ -13,6 +13,7 @@ import {
   SlidersHorizontal,
 } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/page-header";
 import { Pill } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -352,21 +353,22 @@ export function AuditScreen({ initialResult }: AuditScreenProps) {
         />
 
         {/* Filters Toolbar */}
-        <div className="flex flex-col gap-3 rounded-[8px] border border-line bg-surface p-3.5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-3 rounded-[12px] border border-border bg-surface p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap items-center gap-2.5">
             {/* Search */}
             <div className="relative w-48">
               <MagnifyingGlass
-                weight="regular"
+                weight="light"
                 className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-ink-muted"
                 aria-hidden="true"
               />
               <Input
                 type="search"
+                sizeVariant="sm"
                 placeholder="Search events…"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="h-8.5 pl-8 text-[12.5px]"
+                className="pl-8"
               />
             </div>
 
@@ -375,10 +377,7 @@ export function AuditScreen({ initialResult }: AuditScreenProps) {
               value={actionFilter || "all"}
               onValueChange={(val) => setActionFilter(val === "all" ? "" : val)}
             >
-              <SelectTrigger
-                className="h-8.5 w-[145px] text-[12.5px]"
-                aria-label="Filter action"
-              >
+              <SelectTrigger size="sm" className="w-[145px]" aria-label="Filter action">
                 <SelectValue placeholder="All actions" />
               </SelectTrigger>
               <SelectContent>
@@ -396,10 +395,7 @@ export function AuditScreen({ initialResult }: AuditScreenProps) {
               value={entityFilter || "all"}
               onValueChange={(val) => setEntityFilter(val === "all" ? "" : val)}
             >
-              <SelectTrigger
-                className="h-8.5 w-[135px] text-[12.5px]"
-                aria-label="Filter entity"
-              >
+              <SelectTrigger size="sm" className="w-[135px]" aria-label="Filter entity">
                 <SelectValue placeholder="All entities" />
               </SelectTrigger>
               <SelectContent>
@@ -417,10 +413,7 @@ export function AuditScreen({ initialResult }: AuditScreenProps) {
               value={userFilter || "all"}
               onValueChange={(val) => setUserFilter(val === "all" ? "" : val)}
             >
-              <SelectTrigger
-                className="h-8.5 w-[140px] text-[12.5px]"
-                aria-label="Filter user"
-              >
+              <SelectTrigger size="sm" className="w-[140px]" aria-label="Filter user">
                 <SelectValue placeholder="All users" />
               </SelectTrigger>
               <SelectContent>
@@ -443,7 +436,6 @@ export function AuditScreen({ initialResult }: AuditScreenProps) {
                   setUserFilter("");
                   setSearchQuery("");
                 }}
-                className="h-8.5 text-[12px]"
               >
                 Reset filters
               </Button>
@@ -457,26 +449,34 @@ export function AuditScreen({ initialResult }: AuditScreenProps) {
         </div>
 
         {/* Audit Log Table */}
-        <div className="overflow-hidden rounded-[8px] border border-line bg-surface">
+        <div className="overflow-hidden rounded-[12px] border border-border bg-surface shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-[13px]">
-              <thead>
-                <tr className="h-[38px] border-b border-line bg-[#FAFBFC] text-left text-[11px] font-semibold tracking-wider text-ink-muted uppercase">
-                  <th className="w-px min-w-28 px-4 whitespace-nowrap">Time</th>
-                  <th className="w-px min-w-36 px-4 whitespace-nowrap">User</th>
-                  <th className="w-px min-w-40 px-4 whitespace-nowrap">Action</th>
-                  <th className="min-w-[260px] px-4">Summary</th>
-                  <th className="w-px px-4 text-right whitespace-nowrap">Details</th>
+              <thead className="h-[38px] border-b border-line bg-[#FAFBFC] text-left text-[12px] font-medium text-ink-muted select-none">
+                <tr>
+                  <th className="w-px min-w-28 px-4 font-medium whitespace-nowrap">
+                    Time
+                  </th>
+                  <th className="w-px min-w-36 px-4 font-medium whitespace-nowrap">
+                    User
+                  </th>
+                  <th className="w-px min-w-40 px-4 font-medium whitespace-nowrap">
+                    Action
+                  </th>
+                  <th className="min-w-[180px] px-4 font-medium">Summary</th>
+                  <th className="w-px px-4 text-right font-medium whitespace-nowrap">
+                    Details
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
                 {filteredRows.length === 0 ? (
                   <tr>
-                    <td
-                      colSpan={5}
-                      className="h-32 text-center text-[13px] text-ink-muted"
-                    >
-                      No audit log entries match these filters.
+                    <td colSpan={5}>
+                      <EmptyState
+                        title="No audit log entries match these filters"
+                        description="Try clearing your search or selecting another action or actor."
+                      />
                     </td>
                   </tr>
                 ) : (
@@ -496,7 +496,7 @@ export function AuditScreen({ initialResult }: AuditScreenProps) {
                               <TooltipTrigger asChild>
                                 <span className="inline-flex items-center gap-1 font-sans text-[12px] text-ink-muted tabular-nums">
                                   <Clock
-                                    weight="regular"
+                                    weight="light"
                                     className="size-3.5 shrink-0 text-ink-muted"
                                   />
                                   {formatRelativeTime(new Date(row.createdAt), nowMs)}
@@ -534,12 +534,12 @@ export function AuditScreen({ initialResult }: AuditScreenProps) {
                                 {expanded ? (
                                   <>
                                     <span>Hide</span>
-                                    <CaretDown weight="bold" className="size-3" />
+                                    <CaretDown weight="light" className="size-3" />
                                   </>
                                 ) : (
                                   <>
                                     <span>Diff</span>
-                                    <CaretRight weight="bold" className="size-3" />
+                                    <CaretRight weight="light" className="size-3" />
                                   </>
                                 )}
                               </button>
@@ -650,7 +650,7 @@ export function AuditScreen({ initialResult }: AuditScreenProps) {
                 disabled={page <= 1}
                 onClick={() => goToPage(page - 1)}
               >
-                <CaretLeft weight="bold" className="mr-1 size-3" />
+                <CaretLeft weight="light" className="size-3" />
                 Previous
               </Button>
               <span className="px-1.5 font-sans text-[11.5px] tabular-nums">
@@ -663,7 +663,7 @@ export function AuditScreen({ initialResult }: AuditScreenProps) {
                 onClick={() => goToPage(page + 1)}
               >
                 Next
-                <CaretRight weight="bold" className="ml-1 size-3" />
+                <CaretRight weight="light" className="size-3" />
               </Button>
             </div>
           </div>

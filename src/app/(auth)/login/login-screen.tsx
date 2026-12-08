@@ -32,10 +32,10 @@ function BrandMark({
   const isDark = variant === "dark";
   return (
     <div
-      className={`relative flex shrink-0 items-center justify-center rounded-lg ${
+      className={`relative flex shrink-0 items-center justify-center rounded-[8px] ${
         isDark
-          ? "size-10 border border-white/20 bg-white/10 p-1.5 shadow-sm backdrop-blur-sm"
-          : "size-9 border border-[#0B558B]/15 bg-[#0B558B]/5 p-1"
+          ? "size-10 border border-white/20 bg-white/10 p-1.5 shadow-sm"
+          : "size-9 border border-primary/15 bg-primary-soft p-1"
       }`}
       aria-hidden="true"
     >
@@ -173,7 +173,7 @@ export function LoginScreen() {
                       className={`px-5 ${index === 0 ? "pl-0" : "border-l border-white/[0.15]"}`}
                     >
                       <Icon
-                        weight="regular"
+                        weight="light"
                         className="size-6 text-[#A3BED2]"
                         aria-hidden="true"
                       />
@@ -200,30 +200,28 @@ export function LoginScreen() {
 
         <main
           id="main"
-          className="relative flex h-dvh min-h-dvh w-full items-center justify-center overflow-y-auto bg-[#F3F5F7] px-6 py-8 lg:w-[45%] lg:overflow-hidden"
+          className="relative flex h-dvh min-h-dvh w-full items-center justify-center overflow-y-auto bg-bg px-6 py-8 lg:w-[45%] lg:overflow-hidden"
         >
           <ArchitectureSketchTop />
           <ArchitectureSketchBottom />
 
           <motion.div
-            className="relative z-10 w-full max-w-[440px] rounded-xl border border-[#E3E7EC] bg-white/80 p-10 shadow-[0_1px_2px_rgba(16,24,40,0.04)] backdrop-blur-sm"
+            className="relative z-10 w-full max-w-[440px] rounded-[16px] border border-border bg-surface p-8 shadow-card sm:p-10"
             {...fadeUp(6, 0.35, 0.1)}
           >
             <div className="flex items-center">
               <BrandMark size={36} />
-              <span className="mx-4 h-7 w-px bg-[#DDE2E8]" aria-hidden="true" />
-              <span className="text-[15px] font-medium text-[#0F172A]">
-                Sardar&apos;s Mall
-              </span>
+              <span className="mx-4 h-7 w-px bg-line" aria-hidden="true" />
+              <span className="text-[15px] font-medium text-ink">Sardar&apos;s Mall</span>
             </div>
 
             <h1
               id="login-title"
-              className="mt-8 text-[26px] font-semibold tracking-tight text-[#0F172A]"
+              className="mt-8 text-[26px] font-semibold tracking-tight text-ink"
             >
               Welcome Back
             </h1>
-            <p className="mt-2 text-[14px] text-[#64748B]">
+            <p className="mt-2 text-[14px] text-muted">
               Sign in to continue to your dashboard
             </p>
 

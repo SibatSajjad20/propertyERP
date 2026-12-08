@@ -31,19 +31,19 @@ export function PageHeader({
   idTitle = false,
 }: PageHeaderProps) {
   return (
-    <div className={cn("mb-5 flex flex-col", className)}>
+    <div className={cn("flex flex-col", className)}>
       {back && (
         <Link
           href={back.href as Route}
           className="mb-2.5 inline-flex items-center gap-1.5 text-[12.5px] font-medium text-muted transition-colors hover:text-ink"
         >
-          <ArrowLeft weight="bold" className="size-3.5" />
+          <ArrowLeft weight="light" className="size-3.5" />
           <span>{back.label}</span>
         </Link>
       )}
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-3">
             <h1
               className={cn(
@@ -77,7 +77,10 @@ export function PageHeader({
         </div>
 
         {actions && (
-          <div data-header-actions="true" className="flex shrink-0 items-center gap-2">
+          <div
+            data-header-actions="true"
+            className="flex flex-wrap items-center gap-2 sm:justify-end"
+          >
             {actions}
           </div>
         )}

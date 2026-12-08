@@ -95,7 +95,7 @@ export function ProfileScreen({ name, email, mustChangePassword }: ProfileScreen
   );
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col space-y-6">
+    <div className="mx-auto flex min-h-0 w-full max-w-2xl flex-1 flex-col space-y-6">
       <PageHeader
         title="Profile"
         description={
@@ -105,7 +105,7 @@ export function ProfileScreen({ name, email, mustChangePassword }: ProfileScreen
         }
       />
 
-      <div className="mx-auto w-full max-w-2xl space-y-6">
+      <div className="w-full space-y-6">
         {/* Display Name Section */}
         <Panel
           title="Display name"
@@ -141,7 +141,7 @@ export function ProfileScreen({ name, email, mustChangePassword }: ProfileScreen
                   className="max-w-md"
                 />
                 {nameForm.formState.errors.name ? (
-                  <p className="text-[11px] text-sold">
+                  <p className="text-[11px] text-bad">
                     {nameForm.formState.errors.name.message}
                   </p>
                 ) : null}
@@ -165,10 +165,10 @@ export function ProfileScreen({ name, email, mustChangePassword }: ProfileScreen
                 </p>
               </div>
 
-              <div className="pt-1">
+              <div className="flex justify-end border-t border-line pt-4">
                 <Button
                   type="submit"
-                  variant="secondary"
+                  variant="primary"
                   size="md"
                   loading={nameForm.formState.isSubmitting}
                 >
@@ -230,7 +230,7 @@ export function ProfileScreen({ name, email, mustChangePassword }: ProfileScreen
                 className="max-w-md"
               />
               {passwordForm.formState.errors.currentPassword ? (
-                <p className="text-[11px] text-sold">
+                <p className="text-[11px] text-bad">
                   {passwordForm.formState.errors.currentPassword.message}
                 </p>
               ) : null}
@@ -248,7 +248,7 @@ export function ProfileScreen({ name, email, mustChangePassword }: ProfileScreen
                 className="max-w-md"
               />
               {passwordForm.formState.errors.newPassword ? (
-                <p className="text-[11px] text-sold">
+                <p className="text-[11px] text-bad">
                   {passwordForm.formState.errors.newPassword.message}
                 </p>
               ) : null}
@@ -333,13 +333,13 @@ export function ProfileScreen({ name, email, mustChangePassword }: ProfileScreen
                 className="max-w-md"
               />
               {passwordForm.formState.errors.confirmPassword ? (
-                <p className="text-[11px] text-sold">
+                <p className="text-[11px] text-bad">
                   {passwordForm.formState.errors.confirmPassword.message}
                 </p>
               ) : null}
             </div>
 
-            <div className="pt-2">
+            <div className="flex justify-end border-t border-line pt-4">
               <Button
                 type="submit"
                 variant="primary"

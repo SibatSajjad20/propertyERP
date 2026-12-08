@@ -139,7 +139,7 @@ export function NewAgreementScreen({
                   onClick={() => setCandidateSearch("")}
                   className="absolute top-1/2 right-3 -translate-y-1/2 text-ink-muted hover:text-ink"
                 >
-                  <X weight="bold" className="size-3.5" />
+                  <X weight="light" className="size-3.5" />
                 </button>
               )}
             </div>
@@ -178,7 +178,7 @@ export function NewAgreementScreen({
                                 : "bg-subtle text-ink-muted"
                             }`}
                           >
-                            <Buildings weight="bold" className="size-4" />
+                            <Buildings weight="light" className="size-4" />
                           </div>
                           <div>
                             <div className="flex items-center gap-2">
@@ -207,7 +207,7 @@ export function NewAgreementScreen({
                           </div>
                           {isSelected && (
                             <span className="flex items-center justify-end gap-1 text-[11px] text-primary">
-                              <CheckCircle weight="bold" className="size-3.5" />
+                              <CheckCircle weight="light" className="size-3.5" />
                               Selected
                             </span>
                           )}
@@ -383,10 +383,10 @@ export function NewAgreementScreen({
         </Panel>
 
         {/* Bottom Actions Bar */}
-        <div className="flex items-center justify-between rounded-[12px] border border-line bg-surface p-4 shadow-xs">
+        <div className="flex flex-wrap items-center justify-end gap-2 rounded-[12px] border border-border bg-surface p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
           <Button variant="secondary" size="md" asChild>
             <Link href="/agreements">
-              <ArrowLeft weight="bold" className="mr-1.5 size-4" />
+              <ArrowLeft weight="light" className="size-4" />
               Cancel
             </Link>
           </Button>
@@ -396,9 +396,8 @@ export function NewAgreementScreen({
             variant="primary"
             size="md"
             disabled={submitting || !selectedCandidateKey}
-            className="gap-2"
           >
-            <FileText weight="bold" className="size-4" />
+            <FileText weight="light" className="size-4" />
             <span>{submitting ? "Generating Agreement..." : "Generate Agreement"}</span>
           </Button>
         </div>

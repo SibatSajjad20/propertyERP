@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { MagnifyingGlass, Plus } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/page-header";
 import { StatStrip, StatCell } from "@/components/ui/stat-strip";
 import { SegmentedControl } from "@/components/ui/segmented-control";
@@ -120,13 +121,12 @@ export function ReservationsScreen({ initialData }: ReservationsScreenProps) {
   return (
     <div className="flex min-h-0 flex-1 flex-col space-y-5">
       <PageHeader
-        className="mb-0"
         title="Reservations"
         description="Manage temporary unit holds, expiry countdowns, and conversions to bookings."
         actions={
           <Button variant="primary" size="md" asChild>
             <Link href={"/reservations/new" as never}>
-              <Plus weight="bold" className="mr-1.5 size-4" />
+              <Plus weight="light" className="size-4" />
               New reservation
             </Link>
           </Button>
@@ -134,7 +134,7 @@ export function ReservationsScreen({ initialData }: ReservationsScreenProps) {
       />
 
       {/* KPI StatStrip */}
-      <StatStrip columns={4} className="mb-0">
+      <StatStrip columns={4}>
         <StatCell
           label="Active Holds"
           value={initialData.kpi.activeCount}
@@ -250,8 +250,11 @@ export function ReservationsScreen({ initialData }: ReservationsScreenProps) {
             <tbody className="divide-y divide-line">
               {filteredRows.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-12 text-center text-ink-muted">
-                    No reservations found.
+                  <td colSpan={7}>
+                    <EmptyState
+                      title="No reservations found"
+                      description="Try adjusting your search or status filter, or create a new reservation."
+                    />
                   </td>
                 </tr>
               ) : (

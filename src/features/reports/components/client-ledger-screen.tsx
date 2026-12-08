@@ -1,8 +1,6 @@
 "use client";
 
 import * as React from "react";
-import type { Route } from "next";
-import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   Printer,
@@ -28,6 +26,7 @@ import { formatPkr } from "@/lib/money";
 import { reportPresets, type ReportPreset } from "../schema";
 import type { ClientLedgerReportData, ClientLedgerScheduleRow } from "../queries";
 import { OverdueNoticeDialog } from "./overdue-notice-dialog";
+import { ReportTabs } from "./report-tabs";
 
 export interface ClientLedgerScreenProps {
   ledgerData: ClientLedgerReportData | null;
@@ -201,7 +200,7 @@ function ClientLedgerScreenInner({
   );
 
   return (
-    <div className="flex flex-col gap-6 select-none print:p-0">
+    <div className="flex flex-col gap-6 print:p-0">
       {/* Screen Page Header */}
       <div className="space-y-4 print:hidden">
         <PageHeader
@@ -209,15 +208,15 @@ function ClientLedgerScreenInner({
           description="Customer debtor statement with running balance, allotment details, and Schedule-B payment plan."
           actions={
             ledgerData ? (
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 {hasOverdueRows && (
                   <Button
                     variant="secondary"
                     size="md"
                     onClick={() => handleOpenNotice(null)}
-                    className="gap-1.5 border-sold/30 text-sold hover:bg-sold/10 hover:text-sold"
+                    className="gap-1.5 border-bad/30 text-bad hover:bg-bad-soft hover:text-bad"
                   >
-                    <Warning weight="bold" className="size-4 text-sold" />
+                    <Warning weight="light" className="size-4 text-bad" />
                     <span>Overdue Notice</span>
                   </Button>
                 )}
@@ -245,34 +244,7 @@ function ClientLedgerScreenInner({
         />
 
         {/* Reports Navigation Tabs */}
-        <div className="flex items-center gap-1 border-b border-line">
-          {[
-            { href: "/reports/summary" as Route, label: "Summary" },
-            { href: "/reports/sold" as Route, label: "Sold" },
-            { href: "/reports/booked" as Route, label: "Booked" },
-            { href: "/reports/reserved" as Route, label: "Reserved" },
-            { href: "/reports/installments" as Route, label: "Collections" },
-            { href: "/reports/client-ledger" as Route, label: "Client ledger" },
-          ].map((tab) => {
-            const active =
-              pathname === tab.href ||
-              (tab.href === "/reports/summary" && pathname === "/reports");
-            return (
-              <Link
-                key={tab.href}
-                href={tab.href}
-                className={cn(
-                  "-mb-px border-b-2 px-3.5 py-2 text-[13px] font-medium transition-colors",
-                  active
-                    ? "border-primary font-semibold text-ink"
-                    : "border-transparent text-ink-muted hover:border-line-strong hover:text-ink",
-                )}
-              >
-                {tab.label}
-              </Link>
-            );
-          })}
-        </div>
+        <ReportTabs pathname={pathname} />
       </div>
 
       {/* Search client input */}
@@ -447,7 +419,7 @@ function ClientLedgerScreenInner({
                       </span>
                       <span className="mt-3 inline-flex items-center gap-1 text-[12px] font-medium text-primary group-hover:underline">
                         <span>Select Unit &amp; View Schedule</span>
-                        <ArrowRight weight="bold" className="size-3" />
+                        <ArrowRight weight="light" className="size-3" />
                       </span>
                     </button>
                   ))}
@@ -546,7 +518,7 @@ function ClientLedgerScreenInner({
                   subLine="penalty / late surcharge"
                   valueClassName={
                     financials?.surchargeAmount && Number(financials.surchargeAmount) > 0
-                      ? "text-sold"
+                      ? "text-bad"
                       : undefined
                   }
                 />
@@ -719,7 +691,7 @@ function ClientLedgerScreenInner({
                           className={
                             financials?.surchargeAmount &&
                             Number(financials.surchargeAmount) > 0
-                              ? "font-semibold text-sold"
+                              ? "font-semibold text-bad"
                               : ""
                           }
                         >
@@ -867,7 +839,7 @@ function ClientLedgerScreenInner({
                               <td className="px-3 py-2 text-center font-sans text-[11px] whitespace-nowrap text-primary tabular-nums">
                                 {row.receiptNo || "—"}
                               </td>
-                              <td className="px-3 py-2 text-right text-sold tabular-nums">
+                              <td className="px-3 py-2 text-right text-bad tabular-nums">
                                 {surchargeStr}
                               </td>
                               <td className="px-3 py-2 text-center">
@@ -876,7 +848,7 @@ function ClientLedgerScreenInner({
                                     isPaid
                                       ? "available"
                                       : isOverdue
-                                        ? "sold"
+                                        ? "bad"
                                         : row.status === "PARTIAL"
                                           ? "primary"
                                           : "muted"
@@ -891,9 +863,9 @@ function ClientLedgerScreenInner({
                                     type="button"
                                     onClick={() => handleOpenNotice(row)}
                                     title="Issue Overdue Installment Payment Reminder Notice"
-                                    className="inline-flex cursor-pointer items-center gap-1 rounded-[5px] border border-sold/30 bg-sold/5 px-2 py-0.5 text-[11px] font-medium text-sold transition-colors hover:bg-sold hover:text-white"
+                                    className="inline-flex cursor-pointer items-center gap-1 rounded-[5px] border border-bad/30 bg-bad-soft px-2 py-0.5 text-[11px] font-medium text-bad transition-colors hover:bg-bad hover:text-white"
                                   >
-                                    <Warning weight="bold" className="size-3" />
+                                    <Warning weight="light" className="size-3" />
                                     <span>Notice</span>
                                   </button>
                                 ) : (

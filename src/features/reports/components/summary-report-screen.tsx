@@ -52,7 +52,7 @@ export function SummaryReportScreen({ data, filterOptions }: SummaryReportScreen
       label: "Overdue Amount",
       value: formatPkrCompact(data.periodMetrics.overdueAmountPkr),
       subValue: `${data.periodMetrics.overdueCount} installments overdue`,
-      tone: "sold",
+      tone: "bad",
     },
   ];
 
@@ -192,10 +192,10 @@ export function SummaryReportScreen({ data, filterOptions }: SummaryReportScreen
                   Refunds on Cancellation
                 </span>
                 <div className="mt-1 flex items-baseline justify-between">
-                  <span className="text-[18px] font-semibold text-sold tabular-nums">
+                  <span className="text-[18px] font-semibold text-bad tabular-nums">
                     {data.periodMetrics.refunds.count}
                   </span>
-                  <span className="text-[13px] font-medium text-sold tabular-nums">
+                  <span className="text-[13px] font-medium text-bad tabular-nums">
                     {formatPkr(data.periodMetrics.refunds.totalPkr)}
                   </span>
                 </div>

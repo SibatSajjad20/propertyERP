@@ -126,7 +126,7 @@ export function DevUiScreen() {
             <div className="flex flex-col gap-1">
               <span className="text-[11px] font-medium text-ink-muted">Icon (36px)</span>
               <Button variant="secondary" size="icon" aria-label="Action">
-                <DotsThree weight="bold" className="size-4" />
+                <DotsThree weight="light" className="size-4" />
               </Button>
             </div>
           </div>
@@ -168,7 +168,7 @@ export function DevUiScreen() {
                 className="flex size-8 items-center justify-center rounded-[8px] border border-line bg-surface text-ink-muted hover:bg-subtle hover:text-ink"
                 aria-label="Row options"
               >
-                <DotsThree weight="bold" className="size-4" />
+                <DotsThree weight="light" className="size-4" />
               </button>
             </div>
 

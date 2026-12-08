@@ -345,7 +345,7 @@ export function DirectSaleScreen({
                     !isCurrent && !isDone && "bg-subtle text-ink-muted",
                   )}
                 >
-                  {isDone ? <Check weight="bold" className="size-3" /> : s.num}
+                  {isDone ? <Check weight="light" className="size-3" /> : s.num}
                 </span>
                 <span>{s.title}</span>
               </div>
@@ -476,7 +476,7 @@ export function DirectSaleScreen({
 
                     <div>
                       <Label htmlFor="sale-p" className="mb-1 block text-[12px]">
-                        Final Sale Price (PKR) <span className="text-sold">*</span>
+                        Final Sale Price (PKR) <span className="text-bad">*</span>
                       </Label>
                       <MoneyInput
                         id="sale-p"
@@ -630,7 +630,7 @@ export function DirectSaleScreen({
                         <span
                           className={
                             concessionDelta > 0
-                              ? "font-semibold text-sold"
+                              ? "font-semibold text-bad"
                               : "font-semibold text-available"
                           }
                         >
@@ -671,7 +671,7 @@ export function DirectSaleScreen({
                         className="w-full justify-center"
                       >
                         Next Step
-                        <ArrowRight weight="light" className="ml-1.5 size-4" />
+                        <ArrowRight weight="light" className="size-4" />
                       </Button>
                     ) : (
                       <Button
@@ -680,9 +680,9 @@ export function DirectSaleScreen({
                         size="md"
                         onClick={handleConfirmSale}
                         disabled={isSubmitting}
-                        className="w-full justify-center bg-sold hover:bg-sold/90"
+                        className="w-full justify-center"
                       >
-                        <Check weight="bold" className="mr-1.5 size-4" />
+                        <Check weight="light" className="size-4" />
                         {isSubmitting ? "Finalizing Sale..." : "Confirm & Mark Unit SOLD"}
                       </Button>
                     )}
@@ -696,7 +696,7 @@ export function DirectSaleScreen({
                         disabled={isAdvancing || isSubmitting}
                         className="w-full justify-center"
                       >
-                        <ArrowLeft weight="light" className="mr-1.5 size-4" />
+                        <ArrowLeft weight="light" className="size-4" />
                         Previous Step
                       </Button>
                     )}

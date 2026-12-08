@@ -168,7 +168,7 @@ export function PaymentReceiptDialog({
               </p>
             </div>
             <div className="flex items-center gap-1.5 font-medium text-available">
-              <CheckCircle weight="fill" className="size-4" />
+              <CheckCircle weight="light" className="size-4" />
               <span>Verified Payment</span>
             </div>
           </div>

@@ -80,21 +80,21 @@ export function ImportBatchHistory({
                   isRolledBack ? "bg-subtle/20 opacity-70" : "hover:bg-[#F8FAFC]"
                 }`}
               >
-                <div className="flex items-start gap-3">
+                <div className="flex min-w-0 items-start gap-3">
                   <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-[4px] border border-line bg-subtle text-primary">
                     <FileXls weight="light" className="size-4" />
                   </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="id text-[13px] font-medium text-ink">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="id truncate text-[13px] font-medium text-ink">
                         {batch.originalFilePath}
                       </span>
                       {isRolledBack ? (
-                        <Badge tone="muted" showDot={true}>
+                        <Badge tone="muted" showDot={true} className="shrink-0">
                           Rolled Back
                         </Badge>
                       ) : (
-                        <Badge tone="available" showDot={true}>
+                        <Badge tone="available" showDot={true} className="shrink-0">
                           Imported
                         </Badge>
                       )}
@@ -108,7 +108,7 @@ export function ImportBatchHistory({
                       {batch.rolledBackAt && (
                         <>
                           <span>•</span>
-                          <span className="text-sold">
+                          <span className="text-bad">
                             Reverted on {formatDateTime(batch.rolledBackAt)}
                           </span>
                         </>
@@ -146,7 +146,7 @@ export function ImportBatchHistory({
                       size="sm"
                       loading={rollingBack}
                       leftIcon={
-                        <ArrowUUpLeft weight="light" className="size-3.5 text-sold" />
+                        <ArrowUUpLeft weight="light" className="size-3.5 text-bad" />
                       }
                       onClick={() => handleOpenRollback(batch)}
                     >

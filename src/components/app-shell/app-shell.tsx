@@ -106,8 +106,6 @@ export function AppShell({
               title={title}
               role={role}
               navLocked={navLocked}
-              collapsed={collapsed}
-              onToggleSidebar={toggleCollapsed}
               onOpenNav={() => setNavOpen(true)}
             />
           </div>
@@ -116,7 +114,7 @@ export function AppShell({
             id="main"
             className="flex min-h-0 flex-1 flex-col overflow-y-auto print:overflow-visible print:p-0"
           >
-            <div className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col px-7 pt-6 pb-7 print:max-w-none print:p-0">
+            <div className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col px-4 pt-5 pb-6 sm:px-6 sm:pt-6 sm:pb-7 lg:px-7 print:max-w-none print:p-0">
               {children}
             </div>
           </main>

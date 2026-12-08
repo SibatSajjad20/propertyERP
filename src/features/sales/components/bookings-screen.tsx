@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { MagnifyingGlass, Plus } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/page-header";
 import { StatStrip, StatCell } from "@/components/ui/stat-strip";
 import { SegmentedControl } from "@/components/ui/segmented-control";
@@ -79,13 +80,12 @@ export function BookingsScreen({ initialData }: BookingsScreenProps) {
   return (
     <div className="flex min-h-0 flex-1 flex-col space-y-5">
       <PageHeader
-        className="mb-0"
         title="Bookings"
         description="Track active commercial bookings, installment progress, and payment collections."
         actions={
           <Button variant="primary" size="md" asChild>
             <Link href={"/bookings/new" as never}>
-              <Plus weight="bold" className="mr-1.5 size-4" />
+              <Plus weight="light" className="size-4" />
               New booking
             </Link>
           </Button>
@@ -93,7 +93,7 @@ export function BookingsScreen({ initialData }: BookingsScreenProps) {
       />
 
       {/* KPI StatStrip */}
-      <StatStrip columns={4} className="mb-0">
+      <StatStrip columns={4}>
         <StatCell
           label="Active Bookings"
           value={initialData.kpi.activeBookings}
@@ -212,8 +212,11 @@ export function BookingsScreen({ initialData }: BookingsScreenProps) {
             <tbody className="divide-y divide-line">
               {filteredRows.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-12 text-center text-ink-muted">
-                    No bookings found.
+                  <td colSpan={6}>
+                    <EmptyState
+                      title="No bookings found"
+                      description="Try adjusting your search or status filter, or create a new booking."
+                    />
                   </td>
                 </tr>
               ) : (

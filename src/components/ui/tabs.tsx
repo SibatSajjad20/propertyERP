@@ -13,7 +13,7 @@ export const TabsList = React.forwardRef<
   <TabsPrimitive.List
     ref={ref}
     className={cn(
-      "mb-4.5 flex [scrollbar-width:none] items-center gap-6 overflow-x-auto overflow-y-hidden border-b border-border text-muted [&::-webkit-scrollbar]:hidden",
+      "mb-4.5 flex max-w-full [scrollbar-width:none] items-center gap-6 overflow-x-auto overflow-y-hidden border-b border-border text-muted [&::-webkit-scrollbar]:hidden",
       className,
     )}
     {...props}
@@ -34,7 +34,7 @@ export const TabsTrigger = React.forwardRef<
   <TabsPrimitive.Trigger
     ref={ref}
     className={cn(
-      "relative inline-flex cursor-pointer items-center justify-center gap-1.5 border-b-2 border-transparent pb-2 text-[13.5px] font-medium whitespace-nowrap text-muted transition-colors duration-[var(--duration-hover)] ease-[var(--ease-ledger)] hover:text-ink focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)] disabled:pointer-events-none disabled:opacity-50 data-[state=active]:border-primary data-[state=active]:text-ink",
+      "relative inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 border-b-2 border-transparent pb-2 text-[13.5px] font-medium whitespace-nowrap text-muted transition-colors duration-[var(--duration-hover)] ease-[var(--ease-ledger)] hover:text-ink focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)] disabled:pointer-events-none disabled:opacity-50 data-[state=active]:border-primary data-[state=active]:text-ink",
       className,
     )}
     {...props}

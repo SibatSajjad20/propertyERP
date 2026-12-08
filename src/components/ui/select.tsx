@@ -33,7 +33,7 @@ export const SelectTrigger = React.forwardRef<
     ref={ref}
     className={cn(
       "flex w-full items-center justify-between rounded-[8px] border border-border bg-surface text-ink transition-all duration-[var(--duration-hover)] ease-[var(--ease-ledger)] select-none hover:border-line-strong focus:border-primary focus:outline-none focus-visible:border-primary focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50",
-      size === "sm" ? "h-[32px] px-2.5 text-[12.5px]" : "h-[38px] px-3 text-[13px]",
+      size === "sm" ? "h-8 px-2.5 text-[12.5px]" : "h-9 px-3 text-[13px]",
       className,
     )}
     {...props}
@@ -41,7 +41,7 @@ export const SelectTrigger = React.forwardRef<
     {children}
     <SelectPrimitive.Icon asChild>
       <CaretDown
-        weight="regular"
+        weight="light"
         className="size-3.5 shrink-0 text-muted opacity-80"
         aria-hidden="true"
       />
@@ -110,7 +110,7 @@ export const SelectItem = React.forwardRef<
   >
     <span className="absolute right-2 flex size-3.5 items-center justify-center">
       <SelectPrimitive.ItemIndicator>
-        <Check weight="bold" className="size-3.5 text-primary" />
+        <Check weight="light" className="size-3.5 text-primary" />
       </SelectPrimitive.ItemIndicator>
     </span>
     <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>

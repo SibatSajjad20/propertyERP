@@ -6,7 +6,7 @@ import { requireSession } from "@/lib/auth";
 import { assertCan } from "@/lib/permissions";
 
 export const metadata = {
-  title: "Client Ledger & Statement — Sardar's Mall ERP",
+  title: "Client Ledger & Statement",
 };
 
 export default async function ClientLedgerPage({

@@ -36,16 +36,18 @@ export function Panel({
             headerClassName,
           )}
         >
-          <div className="flex min-w-0 items-center gap-2">
+          <div className="flex min-w-0 flex-col gap-0.5">
             {typeof title === "string" ? (
-              <h3 className="truncate text-[13.5px] font-semibold tracking-[-0.008em] text-ink">
+              <h3 className="text-[13.5px] leading-snug font-semibold tracking-[-0.008em] text-ink">
                 {title}
               </h3>
             ) : (
               title
             )}
             {hint && (
-              <span className="truncate text-[12px] font-normal text-muted">{hint}</span>
+              <span className="text-[12px] leading-snug font-normal text-muted">
+                {hint}
+              </span>
             )}
           </div>
           {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}

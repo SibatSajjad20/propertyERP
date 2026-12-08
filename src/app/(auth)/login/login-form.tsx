@@ -7,9 +7,9 @@ import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { authClient } from "@/lib/auth-client";
-import { cn } from "@/lib/cn";
 
 const loginSchema = z.object({
   email: z.email("Enter a valid email address"),
@@ -17,9 +17,6 @@ const loginSchema = z.object({
 });
 
 type LoginValues = z.infer<typeof loginSchema>;
-
-const fieldClassName =
-  "h-11 w-full rounded-[8px] border border-line bg-[#F8FAFC] text-[13px] text-ink outline-none placeholder:text-ink-faint focus:border-primary disabled:cursor-not-allowed disabled:opacity-50";
 
 export function LoginForm() {
   const [formError, setFormError] = useState<string | null>(null);
@@ -67,19 +64,16 @@ export function LoginForm() {
       aria-labelledby="login-title"
     >
       <div>
-        <Label
-          htmlFor="email"
-          className="mb-2 block text-[13px] font-medium tracking-normal text-[#334155]"
-        >
+        <Label htmlFor="email" className="mb-1.5 text-[13px] text-text-secondary">
           Email
         </Label>
         <div className="relative">
           <Envelope
-            weight="regular"
-            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-[#64748B]"
+            weight="light"
+            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted"
             aria-hidden="true"
           />
-          <input
+          <Input
             id="email"
             type="email"
             autoComplete="email"
@@ -87,37 +81,34 @@ export function LoginForm() {
             aria-invalid={Boolean(errors.email)}
             aria-describedby={errors.email ? "email-error" : undefined}
             placeholder="you@sardarsmall.com"
-            className={cn(fieldClassName, "pr-3 pl-10")}
+            className="h-10 pr-3 pl-9.5"
             {...register("email")}
           />
         </div>
         {errors.email ? (
-          <p id="email-error" className="mt-1.5 text-[13px] text-[#9B2C2C]" role="alert">
+          <p id="email-error" className="mt-1.5 text-[12.5px] text-bad" role="alert">
             {errors.email.message}
           </p>
         ) : null}
       </div>
 
       <div className="mt-5">
-        <Label
-          htmlFor="password"
-          className="mb-2 block text-[13px] font-medium tracking-normal text-[#334155]"
-        >
+        <Label htmlFor="password" className="mb-1.5 text-[13px] text-text-secondary">
           Password
         </Label>
         <div className="relative">
           <Lock
-            weight="regular"
-            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-[#64748B]"
+            weight="light"
+            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted"
             aria-hidden="true"
           />
-          <input
+          <Input
             id="password"
             type={showPassword ? "text" : "password"}
             autoComplete="current-password"
             aria-invalid={Boolean(errors.password)}
             aria-describedby={errors.password ? "password-error" : undefined}
-            className={cn(fieldClassName, "pr-10 pl-10")}
+            className="h-10 pr-10 pl-9.5"
             {...register("password")}
           />
           <button
@@ -127,61 +118,43 @@ export function LoginForm() {
             aria-label={showPassword ? "Hide characters" : "Show characters"}
           >
             {showPassword ? (
-              <EyeSlash weight="regular" className="size-4" aria-hidden="true" />
+              <EyeSlash weight="light" className="size-4" aria-hidden="true" />
             ) : (
-              <Eye weight="regular" className="size-4" aria-hidden="true" />
+              <Eye weight="light" className="size-4" aria-hidden="true" />
             )}
           </button>
         </div>
         {errors.password ? (
-          <p
-            id="password-error"
-            className="mt-1.5 text-[13px] text-[#9B2C2C]"
-            role="alert"
-          >
+          <p id="password-error" className="mt-1.5 text-[12.5px] text-bad" role="alert">
             {errors.password.message}
           </p>
         ) : null}
       </div>
 
-      <div className="mt-3 flex justify-end">
-        {/* TODO: wire up when a password-reset flow exists */}
-        <a
-          href="#"
-          className="text-[13px] text-primary hover:text-accent-bright hover:underline"
-        >
-          Forgot password?
-        </a>
-      </div>
+      <p className="mt-3 text-right text-[12px] text-muted">
+        Forgot password? Contact your administrator.
+      </p>
 
       <Button
         type="submit"
         variant="primary"
+        size="lg"
         loading={isSubmitting}
-        leftIcon={<SignIn weight="regular" className="size-4" aria-hidden="true" />}
-        className="mt-6 h-11 w-full gap-2 rounded-[8px] text-[14px] font-medium shadow-none"
+        leftIcon={<SignIn weight="light" className="size-4" aria-hidden="true" />}
+        className="mt-5 w-full"
       >
         {isSubmitting ? "Signing in…" : "Sign In"}
       </Button>
 
       {formError ? (
-        <p className="mt-3 text-[13px] text-[#9B2C2C]" role="alert">
+        <p className="mt-3 text-[12.5px] text-bad" role="alert">
           {formError}
         </p>
       ) : null}
 
-      <div className="relative mt-8">
-        <div className="absolute inset-0 flex items-center" aria-hidden="true">
-          <div className="w-full border-t border-[#E3E7EC]" />
-        </div>
-        <div className="relative flex justify-center">
-          <span className="bg-white px-3 text-[12px] text-[#94A3B8]">or</span>
-        </div>
+      <div className="mt-7 border-t border-line pt-4 text-center">
+        <p className="text-[12px] text-ink-faint">Authorized personnel only</p>
       </div>
-
-      <p className="mt-4 text-center text-[12px] text-[#94A3B8]">
-        Authorized personnel only
-      </p>
     </form>
   );
 }

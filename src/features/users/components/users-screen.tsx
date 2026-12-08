@@ -13,6 +13,7 @@ import {
   Users as UsersIcon,
 } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/page-header";
 import { Panel } from "@/components/ui/panel";
 import { Pill } from "@/components/ui/badge";
@@ -178,7 +179,7 @@ export function UsersScreen({ users, currentUserId }: UsersScreenProps) {
         title="Users"
         description="Staff accounts, roles, and sign-in status."
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="rounded-[6px] bg-primary-soft px-2.5 py-1 font-sans text-[12px] font-medium text-primary tabular-nums">
               {activeCount} active
             </span>
@@ -189,7 +190,7 @@ export function UsersScreen({ users, currentUserId }: UsersScreenProps) {
               type="button"
               variant="primary"
               size="md"
-              leftIcon={<Plus weight="regular" className="size-4" />}
+              leftIcon={<Plus weight="light" className="size-4" />}
               onClick={() => {
                 createForm.reset({
                   name: "",
@@ -214,7 +215,7 @@ export function UsersScreen({ users, currentUserId }: UsersScreenProps) {
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="relative w-full max-w-xs">
               <MagnifyingGlass
-                weight="regular"
+                weight="light"
                 className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-muted"
                 aria-hidden="true"
               />
@@ -236,119 +237,123 @@ export function UsersScreen({ users, currentUserId }: UsersScreenProps) {
                 { value: "INVENTORY_MANAGER", label: `Inventory (${inventoryCount})` },
                 { value: "SALES", label: `Sales (${salesCount})` },
               ]}
-              size="sm"
+              size="md"
             />
           </div>
 
           {/* Table */}
-          <div className="overflow-hidden rounded-[8px] border border-line bg-surface">
-            <table className="w-full border-collapse text-[13px]">
-              <thead>
-                <tr className="h-[38px] border-b border-line bg-[#FAFBFC] text-left text-[11px] font-semibold tracking-wider text-ink-muted uppercase">
-                  <th className="px-4">Name</th>
-                  <th className="px-4">Role</th>
-                  <th className="px-4">Status</th>
-                  <th className="px-4 text-right">Last login</th>
-                  <th className="w-12 px-2" />
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-line">
-                {filteredUsers.length === 0 ? (
+          <div className="overflow-hidden rounded-[12px] border border-border bg-surface shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse text-[13px]">
+                <thead className="h-[38px] border-b border-line bg-[#FAFBFC] text-left text-[12px] font-medium text-ink-muted select-none">
                   <tr>
-                    <td
-                      colSpan={5}
-                      className="h-32 text-center text-[13px] text-ink-muted"
-                    >
-                      No users match your filters.
-                    </td>
+                    <th className="px-4 font-medium">Name</th>
+                    <th className="px-4 font-medium">Role</th>
+                    <th className="px-4 font-medium">Status</th>
+                    <th className="px-4 text-right font-medium">Last login</th>
+                    <th className="w-12 px-2" />
                   </tr>
-                ) : (
-                  filteredUsers.map((row) => {
-                    const isSelf = row.id === currentUserId;
-                    return (
-                      <tr
-                        key={row.id}
-                        className="group h-[44px] transition-colors hover:bg-[#F8FAFC]"
-                      >
-                        <td className="px-4 py-2">
-                          <div className="flex items-center gap-2.5">
-                            <div className="flex size-7 shrink-0 items-center justify-center rounded-full border border-line bg-[#F1F5F9] text-[11px] font-semibold text-primary">
-                              {getInitials(row.name)}
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {filteredUsers.length === 0 ? (
+                    <tr>
+                      <td colSpan={5}>
+                        <EmptyState
+                          title="No users match your filters"
+                          description="Try clearing your search query or choosing another role."
+                        />
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredUsers.map((row) => {
+                      const isSelf = row.id === currentUserId;
+                      return (
+                        <tr
+                          key={row.id}
+                          className="group h-[44px] transition-colors hover:bg-[#F8FAFC]"
+                        >
+                          <td className="px-4 py-2">
+                            <div className="flex items-center gap-2.5">
+                              <div className="flex size-7 shrink-0 items-center justify-center rounded-full border border-line bg-[#F1F5F9] text-[11px] font-semibold text-primary">
+                                {getInitials(row.name)}
+                              </div>
+                              <div className="min-w-0">
+                                <span className="block truncate font-medium text-ink">
+                                  {row.name}
+                                  {isSelf && (
+                                    <span className="ml-1.5 rounded-[4px] border border-line bg-[#F1F5F9] px-1.5 py-0.5 text-[10.5px] font-medium text-ink-muted">
+                                      You
+                                    </span>
+                                  )}
+                                </span>
+                                <span className="block truncate font-sans text-[12px] text-ink-muted">
+                                  {row.email}
+                                </span>
+                              </div>
                             </div>
-                            <div className="min-w-0">
-                              <span className="block truncate font-medium text-ink">
-                                {row.name}
-                                {isSelf && (
-                                  <span className="ml-1.5 rounded-[4px] border border-line bg-[#F1F5F9] px-1.5 py-0.5 text-[10.5px] font-medium text-ink-muted">
-                                    You
-                                  </span>
-                                )}
-                              </span>
-                              <span className="block truncate font-sans text-[12px] text-ink-muted">
-                                {row.email}
-                              </span>
-                            </div>
-                          </div>
-                        </td>
-                        <td className="px-4 py-2 whitespace-nowrap">
-                          {roleBadge(row.role)}
-                        </td>
-                        <td className="px-4 py-2 whitespace-nowrap">
-                          {row.disabled ? (
-                            <Pill tone="bad">Disabled</Pill>
-                          ) : (
-                            <Pill tone="ok">Active</Pill>
-                          )}
-                        </td>
-                        <td className="px-4 py-2 text-right font-sans text-[12px] whitespace-nowrap text-ink-muted tabular-nums">
-                          {row.lastLoginAt
-                            ? formatKarachiDateTime(row.lastLoginAt)
-                            : "Never"}
-                        </td>
-                        <td className="px-2 py-2 text-right">
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <button
-                                type="button"
-                                aria-label={`Actions for ${row.name}`}
-                                className="flex size-7 items-center justify-center rounded-[6px] text-ink-muted transition-colors hover:bg-[#F1F3F6] hover:text-ink focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)]"
-                              >
-                                <DotsThree weight="bold" className="size-4" />
-                              </button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end" className="w-44">
-                              <DropdownMenuItem
-                                disabled={isSelf}
-                                onClick={() => {
-                                  setRoleValue(row.role);
-                                  setDialog({ type: "role", user: row });
-                                }}
-                              >
-                                Edit role
-                              </DropdownMenuItem>
-                              <DropdownMenuItem
-                                disabled={isSelf}
-                                onClick={() => setDialog({ type: "disable", user: row })}
-                              >
-                                {row.disabled ? "Enable" : "Disable"}
-                              </DropdownMenuItem>
-                              <DropdownMenuItem
-                                onClick={() => {
-                                  resetForm.reset({ temporaryPassword: "" });
-                                  setDialog({ type: "reset", user: row });
-                                }}
-                              >
-                                Reset password
-                              </DropdownMenuItem>
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
+                          </td>
+                          <td className="px-4 py-2 whitespace-nowrap">
+                            {roleBadge(row.role)}
+                          </td>
+                          <td className="px-4 py-2 whitespace-nowrap">
+                            {row.disabled ? (
+                              <Pill tone="bad">Disabled</Pill>
+                            ) : (
+                              <Pill tone="ok">Active</Pill>
+                            )}
+                          </td>
+                          <td className="px-4 py-2 text-right font-sans text-[12px] whitespace-nowrap text-ink-muted tabular-nums">
+                            {row.lastLoginAt
+                              ? formatKarachiDateTime(row.lastLoginAt)
+                              : "Never"}
+                          </td>
+                          <td className="px-2 py-2 text-right">
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <button
+                                  type="button"
+                                  aria-label={`Actions for ${row.name}`}
+                                  className="flex size-8 items-center justify-center rounded-[8px] text-ink-muted transition-colors hover:bg-[#F1F3F6] hover:text-ink focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)]"
+                                >
+                                  <DotsThree weight="light" className="size-4" />
+                                </button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end" className="w-44">
+                                <DropdownMenuItem
+                                  disabled={isSelf}
+                                  onClick={() => {
+                                    setRoleValue(row.role);
+                                    setDialog({ type: "role", user: row });
+                                  }}
+                                >
+                                  Edit role
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
+                                  disabled={isSelf}
+                                  onClick={() =>
+                                    setDialog({ type: "disable", user: row })
+                                  }
+                                >
+                                  {row.disabled ? "Enable" : "Disable"}
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
+                                  onClick={() => {
+                                    resetForm.reset({ temporaryPassword: "" });
+                                    setDialog({ type: "reset", user: row });
+                                  }}
+                                >
+                                  Reset password
+                                </DropdownMenuItem>
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
 
@@ -359,7 +364,7 @@ export function UsersScreen({ users, currentUserId }: UsersScreenProps) {
               <div className="pb-4">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <ShieldCheck weight="regular" className="size-4 text-primary" />
+                    <ShieldCheck weight="light" className="size-4 text-primary" />
                     <span className="font-semibold text-ink">Administrator</span>
                   </div>
                   <span className="rounded bg-primary-soft px-2 py-0.5 font-sans text-[11px] font-medium text-primary tabular-nums">
@@ -375,7 +380,7 @@ export function UsersScreen({ users, currentUserId }: UsersScreenProps) {
               <div className="py-4">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <UsersIcon weight="regular" className="size-4 text-ink-muted" />
+                    <UsersIcon weight="light" className="size-4 text-ink-muted" />
                     <span className="font-semibold text-ink">Inventory Manager</span>
                   </div>
                   <span className="rounded-[4px] border border-line bg-[#F1F5F9] px-2 py-0.5 font-sans text-[11px] font-medium text-ink-muted tabular-nums">
@@ -391,7 +396,7 @@ export function UsersScreen({ users, currentUserId }: UsersScreenProps) {
               <div className="pt-4">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <UserCheck weight="regular" className="size-4 text-ok" />
+                    <UserCheck weight="light" className="size-4 text-ok" />
                     <span className="font-semibold text-ink">Sales</span>
                   </div>
                   <span className="rounded bg-ok-soft px-2 py-0.5 font-sans text-[11px] font-medium text-ok tabular-nums">
@@ -431,7 +436,7 @@ export function UsersScreen({ users, currentUserId }: UsersScreenProps) {
               <Label htmlFor="user-name">Name</Label>
               <Input id="user-name" autoFocus {...createForm.register("name")} />
               {createForm.formState.errors.name ? (
-                <p className="text-[11px] text-sold">
+                <p className="text-[11px] text-bad">
                   {createForm.formState.errors.name.message}
                 </p>
               ) : null}
@@ -440,7 +445,7 @@ export function UsersScreen({ users, currentUserId }: UsersScreenProps) {
               <Label htmlFor="user-email">Email</Label>
               <Input id="user-email" type="email" {...createForm.register("email")} />
               {createForm.formState.errors.email ? (
-                <p className="text-[11px] text-sold">
+                <p className="text-[11px] text-bad">
                   {createForm.formState.errors.email.message}
                 </p>
               ) : null}
@@ -476,7 +481,7 @@ export function UsersScreen({ users, currentUserId }: UsersScreenProps) {
                 {...createForm.register("temporaryPassword")}
               />
               {createForm.formState.errors.temporaryPassword ? (
-                <p className="text-[11px] text-sold">
+                <p className="text-[11px] text-bad">
                   {createForm.formState.errors.temporaryPassword.message}
                 </p>
               ) : null}
@@ -627,7 +632,7 @@ export function UsersScreen({ users, currentUserId }: UsersScreenProps) {
                 {...resetForm.register("temporaryPassword")}
               />
               {resetForm.formState.errors.temporaryPassword ? (
-                <p className="text-[11px] text-sold">
+                <p className="text-[11px] text-bad">
                   {resetForm.formState.errors.temporaryPassword.message}
                 </p>
               ) : null}

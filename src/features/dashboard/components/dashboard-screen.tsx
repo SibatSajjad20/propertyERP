@@ -248,7 +248,7 @@ export function DashboardScreen({
         title="Dashboard"
         meta={[todayFormatted, filterScope]}
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <DashboardFilters
               options={filterOptions}
               selectedPropertyId={selectedPropertyId}
@@ -267,7 +267,7 @@ export function DashboardScreen({
       />
 
       {/* Row 1: StatStrip, 5 cells */}
-      <StatStrip columns="1.15fr 1.2fr 1fr 1fr 1fr" className="mb-0">
+      <StatStrip columns="1.15fr 1.2fr 1fr 1fr 1fr">
         {/* 1. Collected this month */}
         <StatCell
           label="Collected this month"
@@ -277,7 +277,7 @@ export function DashboardScreen({
             deltaPct !== null ? (
               <span
                 className={`text-[11.5px] font-semibold tabular-nums ${
-                  deltaPct >= 0 ? "text-good" : "text-muted"
+                  deltaPct >= 0 ? "text-ok" : "text-muted"
                 }`}
               >
                 {deltaPct >= 0 ? `+${deltaPct}%` : `${deltaPct}%`}
@@ -286,7 +286,7 @@ export function DashboardScreen({
           }
           subLine={
             hasLastMonthData
-              ? `Rs ${formatPkrCompact(lastMonthCollectedPkr)} in ${lastMonthName}`
+              ? `Rs ${formatPkrCompact(lastMonthCollectedPkr).replace(/^Rs\s+/i, "")} in ${lastMonthName}`
               : undefined
           }
         />
@@ -300,15 +300,15 @@ export function DashboardScreen({
           progress={[
             {
               percent: (stats.sold / totalUnits) * 100,
-              color: "#0B3F66",
+              color: "bg-chart-sold",
             },
             {
               percent: (stats.booked / totalUnits) * 100,
-              color: "#0B558B",
+              color: "bg-chart-booked",
             },
             {
               percent: (stats.reserved / totalUnits) * 100,
-              color: "#7FA6C6",
+              color: "bg-chart-reserved",
             },
           ]}
         />

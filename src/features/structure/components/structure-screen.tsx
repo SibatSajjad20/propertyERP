@@ -235,7 +235,7 @@ export function StructureScreen({
                   size="md"
                   onClick={() => setPanel({ kind: "property", mode: "create" })}
                 >
-                  <Plus weight="light" className="mr-1 size-3.5" />
+                  <Plus weight="light" className="size-3.5" />
                   New property
                 </Button>
                 {selectedProperty && (
@@ -251,7 +251,7 @@ export function StructureScreen({
                       })
                     }
                   >
-                    <PencilSimple weight="light" className="mr-1 size-3.5" />
+                    <PencilSimple weight="light" className="size-3.5" />
                     Edit property
                   </Button>
                 )}
@@ -261,13 +261,13 @@ export function StructureScreen({
                     size="md"
                     onClick={() => setPanel({ kind: "floor", mode: "create" })}
                   >
-                    <Plus weight="light" className="mr-1 size-3.5" />
+                    <Plus weight="light" className="size-3.5" />
                     Add floor
                   </Button>
                 )}
                 <Button variant="primary" size="md" asChild>
                   <Link href="/units/new">
-                    <Plus weight="light" className="mr-1.5 size-4" />
+                    <Plus weight="light" className="size-4" />
                     Add units
                   </Link>
                 </Button>
@@ -291,7 +291,7 @@ export function StructureScreen({
                   size="sm"
                   onClick={() => setPanel({ kind: "block", mode: "create" })}
                 >
-                  <Plus weight="light" className="mr-1 size-3.5" />
+                  <Plus weight="light" className="size-3.5" />
                   New
                 </Button>
               ) : null
@@ -342,9 +342,9 @@ export function StructureScreen({
                               <button
                                 type="button"
                                 aria-label="Block options"
-                                className="flex size-7 items-center justify-center rounded-[6px] text-muted opacity-70 group-hover:opacity-100 hover:bg-[#F1F3F6] hover:text-ink focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)]"
+                                className="flex size-8 items-center justify-center rounded-[8px] text-muted opacity-70 group-hover:opacity-100 hover:bg-[#F1F3F6] hover:text-ink focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)]"
                               >
-                                <DotsThree weight="bold" className="size-3.5" />
+                                <DotsThree weight="light" className="size-4" />
                               </button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end" className="w-36">
@@ -433,7 +433,7 @@ export function StructureScreen({
                             <span className="font-medium">{f.name}</span>
                           </td>
                           <td className="px-3 text-right font-sans text-[12px] tabular-nums">
-                            <span className="text-good font-medium">
+                            <span className="font-medium text-ok">
                               {f.freeCount} free
                             </span>
                             <span className="text-ink-faint"> / </span>
@@ -449,9 +449,9 @@ export function StructureScreen({
                                   <button
                                     type="button"
                                     aria-label="Floor actions"
-                                    className="flex size-7 items-center justify-center rounded-[6px] text-muted opacity-70 group-hover:opacity-100 hover:bg-[#F1F3F6] hover:text-ink focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)]"
+                                    className="flex size-8 items-center justify-center rounded-[8px] text-muted opacity-70 group-hover:opacity-100 hover:bg-[#F1F3F6] hover:text-ink focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)]"
                                   >
-                                    <DotsThree weight="bold" className="size-3.5" />
+                                    <DotsThree weight="light" className="size-4" />
                                   </button>
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent align="end" className="w-40">

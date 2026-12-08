@@ -4,7 +4,6 @@ import * as React from "react";
 import Link from "next/link";
 import {
   DownloadSimple,
-  FileText,
   MagnifyingGlass,
   Plus,
   Printer,
@@ -12,6 +11,7 @@ import {
 } from "@phosphor-icons/react";
 import { Pill } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/page-header";
 import { StatStrip, StatCell } from "@/components/ui/stat-strip";
 import { SegmentedControl } from "@/components/ui/segmented-control";
@@ -54,13 +54,12 @@ export function AgreementsScreen({
   return (
     <div className="flex min-h-0 flex-1 flex-col space-y-5">
       <PageHeader
-        className="mb-0"
         title="Agreements"
         description="Maintain customer-wise Sale & Purchase Agreements linked to bookings and units. View, download, print, and upload signed copies."
         actions={
           <Button variant="primary" size="md" asChild>
             <Link href="/agreements/new">
-              <Plus weight="bold" className="mr-1.5 size-4" />
+              <Plus weight="light" className="size-4" />
               New Agreement
             </Link>
           </Button>
@@ -68,7 +67,7 @@ export function AgreementsScreen({
       />
 
       {/* KPI StatStrip */}
-      <StatStrip columns={4} className="mb-0">
+      <StatStrip columns={4}>
         <StatCell
           label="Total Agreements"
           value={initialAgreements.length}
@@ -162,16 +161,11 @@ export function AgreementsScreen({
             <tbody className="divide-y divide-line">
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-12 text-center text-ink-muted">
-                    <FileText
-                      weight="light"
-                      className="mx-auto mb-2 size-8 text-ink-faint"
+                  <td colSpan={6}>
+                    <EmptyState
+                      title="No agreements found"
+                      description='Click "New Agreement" to generate a Sale & Purchase Agreement from the official template.'
                     />
-                    <p className="font-medium text-ink">No agreements found</p>
-                    <p className="mt-1 text-[12px]">
-                      Click &ldquo;New Agreement&rdquo; to generate a Sale &amp; Purchase
-                      Agreement from the official template.
-                    </p>
                   </td>
                 </tr>
               ) : (
@@ -234,21 +228,22 @@ export function AgreementsScreen({
                             rel="noopener noreferrer"
                             title="View / Print Agreement PDF"
                           >
-                            <Printer weight="light" className="mr-1 size-3.5" />
+                            <Printer weight="light" className="size-3.5" />
                             View / Print
                           </a>
                         </Button>
-                        <Button variant="secondary" size="sm" asChild>
+                        <Button variant="secondary" size="iconSm" asChild>
                           <a
                             href={`/api/documents/agreement/${row.id}/pdf?download=1`}
                             title="Download Agreement PDF"
+                            aria-label={`Download ${row.agreementNo} PDF`}
                           >
                             <DownloadSimple weight="light" className="size-3.5" />
                           </a>
                         </Button>
-                        <Button variant="primary" size="sm" asChild>
+                        <Button variant="secondary" size="sm" asChild>
                           <Link href={`/agreements/${row.id}` as never}>
-                            <UploadSimple weight="light" className="mr-1 size-3.5" />
+                            <UploadSimple weight="light" className="size-3.5" />
                             Manage
                           </Link>
                         </Button>

@@ -177,7 +177,7 @@ export function InventoryTable({
                   aria-label="Actions"
                   className="flex size-8 items-center justify-center rounded-[8px] text-ink-muted opacity-70 transition-colors group-hover:opacity-100 hover:bg-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)]"
                 >
-                  <DotsThree weight="bold" className="size-4" />
+                  <DotsThree weight="light" className="size-4" />
                 </button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-36">
@@ -246,7 +246,7 @@ export function InventoryTable({
         case "unitCode":
           return "w-28 min-w-[7rem] whitespace-nowrap";
         case "unitNumber":
-          return "whitespace-nowrap min-w-[200px]";
+          return "whitespace-nowrap min-w-[140px]";
         case "floorName":
           return "w-16 whitespace-nowrap";
         case "categoryName":

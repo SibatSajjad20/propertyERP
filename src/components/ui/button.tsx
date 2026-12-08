@@ -27,11 +27,11 @@ export const buttonVariants = cva(
           "bg-bad hover:bg-[#9B1C10] text-white border border-transparent shadow-[0_1px_2px_rgba(180,35,24,0.25)] [&_svg]:text-white",
       },
       size: {
-        sm: "h-[28px] px-[10px] text-[12.5px] gap-1.5 rounded-[7px]",
-        md: "h-[34px] px-[13px] text-[13px] gap-1.5 rounded-[8px]",
-        lg: "h-[40px] px-4 text-[13.5px] gap-2 rounded-[8px]",
-        icon: "size-[34px] p-0 rounded-[8px] justify-center",
-        iconSm: "size-[28px] p-0 rounded-[7px] justify-center",
+        sm: "h-8 px-3 text-[12.5px] gap-1.5 rounded-[8px]",
+        md: "h-9 px-3.5 text-[13px] gap-1.5 rounded-[8px]",
+        lg: "h-10 px-4 text-[13.5px] gap-2 rounded-[8px]",
+        icon: "size-9 p-0 rounded-[8px] justify-center",
+        iconSm: "size-8 p-0 rounded-[8px] justify-center",
       },
     },
     defaultVariants: {
@@ -90,7 +90,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       >
         {loading ? (
           <CircleNotch
-            weight="regular"
+            weight="light"
             className="size-3.5 animate-spin text-current"
             aria-hidden="true"
           />

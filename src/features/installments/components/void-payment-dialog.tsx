@@ -11,6 +11,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { formatPkr } from "@/lib/money";
 import { voidPayment } from "../actions";
 
@@ -68,9 +69,9 @@ function VoidPaymentDialogForm({
 
   return (
     <DialogContent className="max-w-md overflow-hidden p-0">
-      <DialogHeader className="border-b border-line bg-sold/10 p-4">
-        <div className="flex items-center gap-2 text-sold">
-          <Prohibit weight="bold" className="size-5" />
+      <DialogHeader className="border-b border-line bg-bad-soft p-4">
+        <div className="flex items-center gap-2 text-bad">
+          <Prohibit weight="light" className="size-5" />
           <DialogTitle className="text-[16px] font-semibold text-ink">
             Void Payment Receipt
           </DialogTitle>
@@ -82,14 +83,14 @@ function VoidPaymentDialogForm({
 
       <form onSubmit={handleSubmit} className="flex flex-col gap-4 p-5">
         {error && (
-          <div className="flex items-center gap-2 rounded-[8px] border border-sold/20 bg-sold/10 p-3 text-[12px] text-sold">
-            <Warning weight="fill" className="size-4 shrink-0" />
+          <div className="flex items-center gap-2 rounded-[8px] border border-bad/25 bg-bad-soft p-3 text-[12px] text-bad">
+            <Warning weight="light" className="size-4 shrink-0" />
             <span>{error}</span>
           </div>
         )}
 
-        <div className="rounded-[8px] border border-sold/30 bg-sold/5 p-3 text-[12px] text-ink">
-          <p className="font-semibold text-sold">Audit Log Policy</p>
+        <div className="rounded-[8px] border border-bad/25 bg-bad-soft/70 p-3 text-[12px] text-ink">
+          <p className="font-semibold text-bad">Audit Log Policy</p>
           <p className="mt-1 leading-relaxed text-ink-muted">
             Payments are never hard-deleted. Voiding will record an official audit log,
             revoke this receipt, and automatically recalculate installment waterfall
@@ -101,12 +102,12 @@ function VoidPaymentDialogForm({
           <label className="text-[11px] font-medium text-ink-muted uppercase">
             Reason for Voiding (Required) *
           </label>
-          <input
+          <Input
             type="text"
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             placeholder="e.g. Cheque returned by bank / Entry created in error"
-            className="mt-1 h-9 w-full rounded-[8px] border border-line bg-surface px-3 text-[13px] text-ink focus:outline-primary"
+            className="mt-1"
             required
             autoFocus
           />
@@ -121,7 +122,7 @@ function VoidPaymentDialogForm({
           >
             Cancel
           </Button>
-          <Button type="submit" variant="danger" disabled={submitting}>
+          <Button type="submit" variant="dangerSolid" disabled={submitting}>
             {submitting ? "Voiding..." : "Confirm & Void Payment"}
           </Button>
         </DialogFooter>

@@ -10,8 +10,16 @@ import {
   DownloadSimple,
   GitMerge,
   ArrowSquareOut,
+  DotsThree,
 } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { PageHeader } from "@/components/page-header";
 import { StatStrip, StatCell } from "@/components/ui/stat-strip";
 import {
@@ -226,45 +234,71 @@ export function InventoryScreen({
         meta={[`${totals.count} units across ${options.floors.length} floors`]}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            {canManage && (
-              <>
-                <Button variant="secondary" size="md" asChild>
-                  <Link href={"/inventory/merges" as Route}>
-                    <GitMerge weight="light" className="mr-1.5 size-4" />
-                    Merge Requests
-                    {pendingMergeCount > 0 && (
-                      <span className="ml-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-white">
-                        {pendingMergeCount}
-                      </span>
-                    )}
-                  </Link>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="secondary" size="md">
+                  <DotsThree weight="light" className="size-4" />
+                  <span>More</span>
+                  {canManage && pendingMergeCount > 0 && (
+                    <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-white">
+                      {pendingMergeCount}
+                    </span>
+                  )}
                 </Button>
-                <Button variant="secondary" size="md" asChild>
-                  <Link href={"/inventory/merge" as never}>
-                    <GitMerge weight="light" className="mr-1.5 size-4" />
-                    Merge Units
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-52">
+                {canManage && (
+                  <>
+                    <DropdownMenuItem asChild>
+                      <Link
+                        href={"/inventory/merges" as Route}
+                        className="flex items-center justify-between"
+                      >
+                        <span className="flex items-center gap-2">
+                          <GitMerge weight="light" className="size-4 text-ink-muted" />
+                          Merge Requests
+                        </span>
+                        {pendingMergeCount > 0 && (
+                          <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-white">
+                            {pendingMergeCount}
+                          </span>
+                        )}
+                      </Link>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem asChild>
+                      <Link href={"/inventory/merge" as never}>
+                        <GitMerge weight="light" className="mr-2 size-4 text-ink-muted" />
+                        Merge Units
+                      </Link>
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                  </>
+                )}
+                <DropdownMenuItem asChild>
+                  <Link href="/import">
+                    <ArrowSquareOut
+                      weight="light"
+                      className="mr-2 size-4 text-ink-muted"
+                    />
+                    Import
                   </Link>
-                </Button>
-              </>
-            )}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+
             <Button variant="secondary" size="md" asChild>
               <a
                 href={`/api/export/inventory${inventoryQueryString(query) ? `?${inventoryQueryString(query)}` : ""}`}
               >
-                <DownloadSimple weight="light" className="mr-1.5 size-4" />
+                <DownloadSimple weight="light" className="size-4" />
                 Export
               </a>
             </Button>
-            <Button variant="secondary" size="md" asChild>
-              <Link href="/import">
-                <ArrowSquareOut weight="light" className="mr-1.5 size-4" />
-                Import
-              </Link>
-            </Button>
+
             {canManage && (
               <Button variant="primary" size="md" asChild>
                 <Link href="/units/new">
-                  <Plus weight="light" className="mr-1.5 size-4" />
+                  <Plus weight="light" className="size-4" />
                   New unit
                 </Link>
               </Button>
@@ -277,14 +311,14 @@ export function InventoryScreen({
       <div
         role="tablist"
         aria-label="Inventory sections"
-        className="flex flex-wrap items-center gap-1.5 border-b border-line pb-3"
+        className="flex [scrollbar-width:none] items-center gap-1.5 overflow-x-auto border-b border-line pb-3 sm:flex-wrap [&::-webkit-scrollbar]:hidden"
       >
         <button
           type="button"
           role="tab"
           aria-selected={!query.section}
           onClick={() => handleSelectSection(undefined)}
-          className={`h-8 cursor-pointer rounded-[8px] border px-3 text-[12px] font-medium transition-colors ${
+          className={`h-8 shrink-0 cursor-pointer rounded-[8px] border px-3 text-[12px] font-medium whitespace-nowrap transition-colors ${
             !query.section
               ? "border-primary bg-primary text-white shadow-xs"
               : "border-line bg-surface text-ink-muted hover:border-line-strong hover:text-ink"
@@ -301,7 +335,7 @@ export function InventoryScreen({
               role="tab"
               aria-selected={active}
               onClick={() => handleSelectSection(sec.key)}
-              className={`h-8 cursor-pointer rounded-[8px] border px-3 text-[12px] font-medium transition-colors ${
+              className={`h-8 shrink-0 cursor-pointer rounded-[8px] border px-3 text-[12px] font-medium whitespace-nowrap transition-colors ${
                 active
                   ? "border-primary bg-primary text-white shadow-xs"
                   : "border-line bg-surface text-ink-muted hover:border-line-strong hover:text-ink"
@@ -314,7 +348,7 @@ export function InventoryScreen({
       </div>
 
       {/* 4 Overview StatCells above the table */}
-      <StatStrip columns="1.2fr 1.2fr 1fr 1fr" className="mb-0">
+      <StatStrip columns="1.2fr 1.2fr 1fr 1fr">
         <StatCell
           label="Total matching"
           value={totals.count}
@@ -349,7 +383,7 @@ export function InventoryScreen({
           subLine="Finalized / sold"
           progress={
             totals.count > 0
-              ? [{ percent: (soldCount / totals.count) * 100, color: "#0B3F66" }]
+              ? [{ percent: (soldCount / totals.count) * 100, color: "bg-chart-sold" }]
               : 0
           }
         />
@@ -378,7 +412,7 @@ export function InventoryScreen({
               }}
               placeholder="Code, number, owner…"
               aria-label="Search units"
-              className="h-9 w-full rounded-[8px] border border-line bg-surface pr-2.5 pl-8 text-[12px] text-ink outline-none placeholder:text-ink-faint hover:border-line-strong focus:border-primary"
+              className="h-9 w-full rounded-[8px] border border-border bg-surface pr-2.5 pl-8 text-[13px] text-ink outline-none placeholder:text-ink-faint hover:border-line-strong focus:border-primary"
             />
           </div>
 
@@ -479,7 +513,7 @@ export function InventoryScreen({
           {hasActiveFilters && (
             <Button
               variant="ghost"
-              size="sm"
+              size="md"
               onClick={handleClearAllFilters}
               className="text-ink-muted hover:text-ink"
             >

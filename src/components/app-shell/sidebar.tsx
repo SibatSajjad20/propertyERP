@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import type { Route } from "next";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
@@ -47,6 +46,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import type { NavCounts } from "@/features/dashboard/queries";
+import { REPORT_TABS } from "@/features/reports/components/report-tabs";
 
 const navIcons: Record<
   string,
@@ -68,15 +68,6 @@ const navIcons: Record<
   "/reports": ChartPie,
   "/reports/client-ledger": ClipboardText,
 };
-
-const reportSubTabs: Array<{ href: Route; label: string }> = [
-  { href: "/reports/summary" as Route, label: "Summary" },
-  { href: "/reports/sold" as Route, label: "Sold" },
-  { href: "/reports/booked" as Route, label: "Booked" },
-  { href: "/reports/reserved" as Route, label: "Reserved" },
-  { href: "/reports/installments" as Route, label: "Installment Logistics" },
-  { href: "/reports/client-ledger" as Route, label: "Client ledger" },
-];
 
 function getInitials(name: string): string {
   if (!name) return "U";
@@ -264,7 +255,7 @@ export function Sidebar({
                       </div>
                     </div>
                     <CaretUpDown
-                      weight="regular"
+                      weight="light"
                       className="size-3.5 shrink-0 text-ink-faint"
                     />
                   </>
@@ -279,14 +270,14 @@ export function Sidebar({
               {role === "ADMIN" && (
                 <DropdownMenuItem asChild>
                   <Link href="/settings/company" className="cursor-pointer">
-                    <Bank weight="regular" className="mr-2 size-4 text-muted" />
+                    <Bank weight="light" className="mr-2 size-4 text-muted" />
                     Company Settings
                   </Link>
                 </DropdownMenuItem>
               )}
               <DropdownMenuItem asChild>
                 <Link href="/settings/profile" className="cursor-pointer">
-                  <UserCircle weight="regular" className="mr-2 size-4 text-muted" />
+                  <UserCircle weight="light" className="mr-2 size-4 text-muted" />
                   Profile
                 </Link>
               </DropdownMenuItem>
@@ -296,7 +287,7 @@ export function Sidebar({
                 disabled={isSigningOut}
                 className="cursor-pointer text-bad focus:text-bad disabled:cursor-not-allowed disabled:opacity-50"
               >
-                <SignOut weight="regular" className="mr-2 size-4 text-bad" />
+                <SignOut weight="light" className="mr-2 size-4 text-bad" />
                 {isSigningOut ? "Signing out…" : "Sign out"}
               </DropdownMenuItem>
             </DropdownMenuContent>
@@ -349,7 +340,7 @@ export function Sidebar({
                               )}
                             >
                               <Icon
-                                weight="regular"
+                                weight="light"
                                 className={cn(
                                   "size-4 shrink-0 transition-colors",
                                   active
@@ -369,7 +360,7 @@ export function Sidebar({
                               Reports
                             </DropdownMenuLabel>
                             <DropdownMenuSeparator />
-                            {reportSubTabs.map((subTab) => {
+                            {REPORT_TABS.map((subTab) => {
                               const isSubActive =
                                 pathname === subTab.href ||
                                 (subTab.href === "/reports/summary" &&
@@ -420,7 +411,7 @@ export function Sidebar({
                             className="flex min-w-0 flex-1 items-center gap-2.5"
                           >
                             <Icon
-                              weight="regular"
+                              weight="light"
                               className={cn(
                                 "size-4 shrink-0 transition-colors",
                                 active
@@ -442,19 +433,19 @@ export function Sidebar({
                                 ? "Collapse reports sub-menu"
                                 : "Expand reports sub-menu"
                             }
-                            className="hover:bg-wash/60 flex size-5 items-center justify-center rounded text-[#8391A2] transition-colors hover:text-ink"
+                            className="flex size-5 items-center justify-center rounded text-[#8391A2] transition-colors hover:bg-subtle/60 hover:text-ink"
                           >
                             {reportsOpen ? (
-                              <CaretDown weight="bold" className="size-3" />
+                              <CaretDown weight="light" className="size-3" />
                             ) : (
-                              <CaretRight weight="bold" className="size-3" />
+                              <CaretRight weight="light" className="size-3" />
                             )}
                           </button>
                         </div>
 
                         {reportsOpen && (
                           <div className="mt-1 ml-4 flex flex-col gap-0.5 border-l border-border/80 pl-3">
-                            {reportSubTabs.map((subTab) => {
+                            {REPORT_TABS.map((subTab) => {
                               const isSubActive =
                                 pathname === subTab.href ||
                                 (subTab.href === "/reports/summary" &&
@@ -506,7 +497,7 @@ export function Sidebar({
                       )}
                     >
                       <Icon
-                        weight="regular"
+                        weight="light"
                         className={cn(
                           "size-4 shrink-0 transition-colors",
                           active ? "text-primary" : "text-[#8391A2] group-hover:text-ink",
@@ -567,7 +558,7 @@ export function Sidebar({
               )}
               aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
             >
-              <SidebarSimple weight="regular" className="size-4 text-[#8391A2]" />
+              <SidebarSimple weight="light" className="size-4 text-[#8391A2]" />
               {!collapsed && (
                 <>
                   <span>Collapse</span>
@@ -604,7 +595,7 @@ export function Sidebar({
                       </div>
                     </div>
                     <DotsThreeVertical
-                      weight="bold"
+                      weight="light"
                       className="ml-auto size-4 shrink-0 text-ink-faint"
                     />
                   </>
@@ -621,7 +612,7 @@ export function Sidebar({
               <DropdownMenuSeparator />
               <DropdownMenuItem asChild>
                 <Link href="/settings/profile" className="cursor-pointer">
-                  <UserCircle weight="regular" className="mr-2 size-4 text-muted" />
+                  <UserCircle weight="light" className="mr-2 size-4 text-muted" />
                   Profile settings
                 </Link>
               </DropdownMenuItem>
@@ -631,7 +622,7 @@ export function Sidebar({
                 disabled={isSigningOut}
                 className="cursor-pointer text-bad focus:text-bad disabled:cursor-not-allowed disabled:opacity-50"
               >
-                <SignOut weight="regular" className="mr-2 size-4 text-bad" />
+                <SignOut weight="light" className="mr-2 size-4 text-bad" />
                 {isSigningOut ? "Signing out…" : "Sign out"}
               </DropdownMenuItem>
             </DropdownMenuContent>

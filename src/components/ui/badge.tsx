@@ -89,10 +89,14 @@ export interface StatusDotProps extends React.HTMLAttributes<HTMLSpanElement> {
 
 const statusDotMap: Record<string, { dot: string; text?: string; defaultLabel: string }> =
   {
-    AVAILABLE: { dot: "bg-ok", text: "text-ink2", defaultLabel: "Available" },
-    RESERVED: { dot: "bg-warn-dot", text: "text-ink2", defaultLabel: "Reserved" },
-    BOOKED: { dot: "bg-primary", text: "text-ink2", defaultLabel: "Booked" },
-    SOLD: { dot: "bg-[#475569]", text: "text-ink2", defaultLabel: "Sold" },
+    AVAILABLE: { dot: "bg-ok", text: "text-text-secondary", defaultLabel: "Available" },
+    RESERVED: {
+      dot: "bg-warn-dot",
+      text: "text-text-secondary",
+      defaultLabel: "Reserved",
+    },
+    BOOKED: { dot: "bg-primary", text: "text-text-secondary", defaultLabel: "Booked" },
+    SOLD: { dot: "bg-[#475569]", text: "text-text-secondary", defaultLabel: "Sold" },
     PENDING: { dot: "bg-[#CBD2DA]", text: "text-muted", defaultLabel: "Pending" },
     UPCOMING: { dot: "bg-[#CBD2DA]", text: "text-muted", defaultLabel: "Upcoming" },
   };
@@ -115,7 +119,7 @@ export function StatusDot({
     <span
       className={cn(
         "inline-flex items-center gap-[7px] text-[12.5px] font-normal whitespace-nowrap",
-        textColor || meta.text || "text-ink2",
+        textColor || meta.text || "text-text-secondary",
         className,
       )}
       {...props}

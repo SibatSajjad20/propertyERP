@@ -83,9 +83,7 @@ export const DropdownMenuItem = React.forwardRef<
     ref={ref}
     className={cn(
       "relative flex cursor-pointer items-center gap-2 rounded-[6px] px-2.5 py-1.5 text-[13px] transition-colors duration-[var(--duration-hover)] ease-[var(--ease-ledger)] outline-none select-none hover:bg-primary-soft focus:bg-primary-soft data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
-      variant === "danger"
-        ? "text-sold hover:bg-[color-mix(in_srgb,var(--sold)_8%,transparent)] focus:bg-[color-mix(in_srgb,var(--sold)_8%,transparent)]"
-        : "text-ink",
+      variant === "danger" ? "text-bad hover:bg-bad-soft focus:bg-bad-soft" : "text-ink",
       inset && "pl-8",
       className,
     )}
@@ -109,7 +107,7 @@ export const DropdownMenuCheckboxItem = React.forwardRef<
   >
     <span className="absolute left-2 flex size-3.5 items-center justify-center">
       <DropdownMenuPrimitive.ItemIndicator>
-        <Check weight="bold" className="size-3 text-primary" />
+        <Check weight="light" className="size-3 text-primary" />
       </DropdownMenuPrimitive.ItemIndicator>
     </span>
     {children}

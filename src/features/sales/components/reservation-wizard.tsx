@@ -210,7 +210,7 @@ export function ReservationWizard({
             onClick={() => setCurrentStep((p) => Math.max(1, p - 1))}
             disabled={isSubmitting}
           >
-            <ArrowLeft weight="light" className="mr-1.5 size-4" />
+            <ArrowLeft weight="light" className="size-4" />
             Previous
           </Button>
         )}
@@ -224,7 +224,7 @@ export function ReservationWizard({
             disabled={!canProceedStep1}
           >
             Next: Client Details
-            <ArrowRight weight="light" className="ml-1.5 size-4" />
+            <ArrowRight weight="light" className="size-4" />
           </Button>
         )}
 
@@ -237,7 +237,7 @@ export function ReservationWizard({
             disabled={!canProceedStep2}
           >
             Next: Duration & Notes
-            <ArrowRight weight="light" className="ml-1.5 size-4" />
+            <ArrowRight weight="light" className="size-4" />
           </Button>
         )}
 
@@ -249,7 +249,7 @@ export function ReservationWizard({
             onClick={handleConfirmReservation}
             disabled={isSubmitting}
           >
-            <Check weight="bold" className="mr-1.5 size-4" />
+            <Check weight="light" className="size-4" />
             {isSubmitting ? "Holding Unit..." : "Confirm Reservation"}
           </Button>
         )}
@@ -289,7 +289,7 @@ export function ReservationWizard({
       />
 
       {/* 3-Step Stepper Panel */}
-      <div className="steps mb-6 flex rounded-[12px] border border-line bg-surface p-1">
+      <div className="steps mb-6 flex max-w-full [scrollbar-width:none] overflow-x-auto rounded-[12px] border border-line bg-surface p-1 [&::-webkit-scrollbar]:hidden">
         {[
           { id: 1, label: "Select Unit" },
           { id: 2, label: "Client & Nominee" },
@@ -307,7 +307,7 @@ export function ReservationWizard({
                 if (isDone) setCurrentStep(step.id);
               }}
               className={cn(
-                "step relative flex flex-1 items-center gap-2.5 px-3.5 py-3 text-[13px] font-medium transition-colors select-none",
+                "step relative flex flex-1 shrink-0 items-center gap-2.5 px-3.5 py-3 text-[13px] font-medium whitespace-nowrap transition-colors select-none",
                 isDone && "cursor-pointer text-ink hover:text-primary",
                 isCurrent && "font-semibold text-primary",
                 !isDone && !isCurrent && "cursor-not-allowed text-ink-muted",
@@ -324,7 +324,7 @@ export function ReservationWizard({
                     "border border-line-strong bg-surface text-ink-muted",
                 )}
               >
-                {isDone ? <Check weight="bold" className="size-3" /> : step.id}
+                {isDone ? <Check weight="light" className="size-3" /> : step.id}
               </span>
               <span className="truncate">{step.label}</span>
               {isCurrent && (

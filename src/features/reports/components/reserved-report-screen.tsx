@@ -126,7 +126,7 @@ export function ReservedReportScreen({ data, filterOptions }: ReservedReportScre
                     </td>
                     <td className="px-3 py-2">
                       {row.isExpired ? (
-                        <span className="font-semibold text-sold">Expired</span>
+                        <span className="font-semibold text-bad">Expired</span>
                       ) : (
                         <span className="text-ink tabular-nums">{row.timeLeft}</span>
                       )}

@@ -90,7 +90,7 @@ export function DashboardInstallmentsPanel({
                   <div className="flex min-w-0 items-center gap-2.5">
                     <span
                       className={`size-2 shrink-0 rounded-full ${
-                        isOverdue ? "bg-bad" : "bg-accent"
+                        isOverdue ? "bg-bad" : "bg-reserved"
                       }`}
                       aria-hidden="true"
                     />

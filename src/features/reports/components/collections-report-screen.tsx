@@ -332,7 +332,7 @@ export function CollectionsReportScreen({
                     className="h-8 w-8 p-0"
                     title="More options"
                   >
-                    <DotsThreeVertical weight="bold" className="size-4" />
+                    <DotsThreeVertical weight="light" className="size-4" />
                     <span className="sr-only">More options</span>
                   </Button>
                 </DropdownMenuTrigger>
@@ -448,7 +448,7 @@ export function CollectionsReportScreen({
                                 year: "numeric",
                               })}
                             </td>
-                            <td className="px-4 py-2 text-right font-semibold text-sold tabular-nums">
+                            <td className="px-4 py-2 text-right font-semibold text-bad tabular-nums">
                               {s.chargeableDays}d
                             </td>
                             <td className="px-4 py-2 text-right text-ink tabular-nums">
@@ -457,12 +457,12 @@ export function CollectionsReportScreen({
                             <td className="px-4 py-2 text-right text-available tabular-nums">
                               {s.waivedPkr !== "0.00" ? formatPkr(s.waivedPkr) : "—"}
                             </td>
-                            <td className="px-4 py-2 text-right font-bold text-sold tabular-nums">
+                            <td className="px-4 py-2 text-right font-bold text-bad tabular-nums">
                               {formatPkr(s.netDuePkr)}
                             </td>
                             <td className="px-4 py-2 text-center">
                               <Pill
-                                tone={isPaid ? "available" : isWaived ? "muted" : "sold"}
+                                tone={isPaid ? "available" : isWaived ? "muted" : "bad"}
                               >
                                 {isPaid ? "Paid" : isWaived ? "Waived" : "Outstanding"}
                               </Pill>

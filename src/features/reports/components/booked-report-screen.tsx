@@ -39,7 +39,7 @@ export function BookedReportScreen({ data, filterOptions }: BookedReportScreenPr
     {
       label: "Total Overdue",
       value: formatPkrCompact(data.kpi.totalOverduePkr),
-      tone: "sold",
+      tone: "bad",
     },
   ];
 
@@ -145,7 +145,7 @@ export function BookedReportScreen({ data, filterOptions }: BookedReportScreenPr
                     </td>
                     <td className="px-3 py-2 text-right tabular-nums">
                       {row.overdueAmount !== "0.00" ? (
-                        <span className="font-semibold text-sold">
+                        <span className="font-semibold text-bad">
                           {formatPkr(row.overdueAmount)}
                         </span>
                       ) : (

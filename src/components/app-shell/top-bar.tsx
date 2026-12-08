@@ -1,8 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import type { Route } from "next";
+import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { List, MagnifyingGlass, SidebarSimple } from "@phosphor-icons/react";
+import { List, MagnifyingGlass } from "@phosphor-icons/react";
 import type { UserRole } from "@/db/schema/enums";
 import { CommandMenu } from "./command-menu";
 import { useBreadcrumbOverride } from "./breadcrumb-context";
@@ -13,10 +15,17 @@ export interface TopBarProps {
   title?: string;
   role: UserRole;
   navLocked?: boolean;
-  collapsed?: boolean;
-  onToggleSidebar?: () => void;
   onOpenNav?: () => void;
 }
+
+const BREADCRUMB_ROUTES: Record<string, Route> = {
+  Units: "/inventory" as Route,
+  Bookings: "/bookings" as Route,
+  Reservations: "/reservations" as Route,
+  Agreements: "/agreements" as Route,
+  Sold: "/sold" as Route,
+  Reports: "/reports/summary" as Route,
+};
 
 function getBreadcrumbSegments(pathname: string): { parents: string[]; current: string } {
   if (
@@ -93,7 +102,7 @@ function getBreadcrumbSegments(pathname: string): { parents: string[]; current: 
     return { parents: ["Reports"], current: "Reserved" };
   }
   if (pathname === "/reports/installments") {
-    return { parents: ["Reports"], current: "Installments" };
+    return { parents: ["Reports"], current: "Installment Logistics" };
   }
   if (pathname === "/reports/collections") {
     return { parents: ["Reports"], current: "Collections" };
@@ -119,13 +128,7 @@ function getBreadcrumbSegments(pathname: string): { parents: string[]; current: 
   return { parents: [], current: "Dashboard" };
 }
 
-export function TopBar({
-  role,
-  navLocked = false,
-  collapsed = false,
-  onToggleSidebar,
-  onOpenNav,
-}: TopBarProps) {
+export function TopBar({ role, navLocked = false, onOpenNav }: TopBarProps) {
   const pathname = usePathname();
   const [commandOpen, setCommandOpen] = useState(false);
   const [modKey] = useState(() => {
@@ -158,27 +161,16 @@ export function TopBar({
   parents = parents.map((p) => (p === "Inventory" ? "Units" : p));
 
   return (
-    <header className="sticky top-0 z-30 flex h-[56px] shrink-0 items-center justify-between border-b border-border bg-surface px-5 select-none sm:px-7">
+    <header className="sticky top-0 z-30 flex h-[56px] shrink-0 items-center justify-between gap-3 border-b border-border bg-surface px-4 select-none sm:px-6 lg:px-7">
       <div className="flex min-w-0 items-center gap-2">
         {onOpenNav && (
           <button
             type="button"
-            className="flex size-8 items-center justify-center rounded-[6px] border border-border bg-surface text-muted hover:text-ink lg:hidden"
+            className="flex size-8 shrink-0 items-center justify-center rounded-[8px] border border-border bg-surface text-muted hover:text-ink lg:hidden"
             aria-label="Open navigation"
             onClick={onOpenNav}
           >
-            <List weight="regular" className="size-4" />
-          </button>
-        )}
-
-        {onToggleSidebar && (
-          <button
-            type="button"
-            onClick={onToggleSidebar}
-            className="mr-2 hidden size-7 cursor-pointer items-center justify-center rounded-[6px] border border-border bg-surface text-ink-faint transition-colors hover:border-line-strong hover:text-ink lg:flex"
-            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-          >
-            <SidebarSimple weight="regular" className="size-3.5" />
+            <List weight="light" className="size-4" />
           </button>
         )}
 
@@ -186,14 +178,23 @@ export function TopBar({
           aria-label="Breadcrumb"
           className="flex min-w-0 items-center gap-2 text-[13px] text-muted"
         >
-          {parents.map((p, idx) => (
-            <span key={idx} className="flex shrink-0 items-center gap-2">
-              <span className="transition-colors hover:text-ink">{p}</span>
-              <span className="text-[#CBD2DA] select-none" aria-hidden="true">
-                /
+          {parents.map((p, idx) => {
+            const href = !navLocked ? BREADCRUMB_ROUTES[p] : undefined;
+            return (
+              <span key={idx} className="flex shrink-0 items-center gap-2">
+                {href ? (
+                  <Link href={href} className="transition-colors hover:text-ink">
+                    {p}
+                  </Link>
+                ) : (
+                  <span>{p}</span>
+                )}
+                <span className="text-[#CBD2DA] select-none" aria-hidden="true">
+                  /
+                </span>
               </span>
-            </span>
-          ))}
+            );
+          })}
           <span className="truncate font-medium text-ink">{currentTitle}</span>
         </nav>
       </div>
@@ -209,13 +210,13 @@ export function TopBar({
             setCommandOpen(true);
           }}
           className={cn(
-            "flex h-[34px] w-10 cursor-pointer items-center justify-center rounded-[8px] border border-border bg-sidebar-bg px-2.5 text-[13px] text-ink-faint transition-colors duration-[var(--duration-hover)] ease-[var(--ease-ledger)] hover:border-line-strong focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)] sm:w-[280px] sm:justify-between md:w-[340px]",
+            "flex h-9 w-10 cursor-pointer items-center justify-center rounded-[8px] border border-border bg-sidebar-bg px-2.5 text-[13px] text-ink-faint transition-colors duration-[var(--duration-hover)] ease-[var(--ease-ledger)] hover:border-line-strong focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)] sm:w-[280px] sm:justify-between md:w-[340px]",
           )}
           aria-label="Search units, clients, bookings"
         >
           <div className="flex min-w-0 items-center gap-2">
             <MagnifyingGlass
-              weight="regular"
+              weight="light"
               className="size-3.5 shrink-0 text-ink-faint"
             />
             <span className="hidden truncate text-ink-faint sm:inline">

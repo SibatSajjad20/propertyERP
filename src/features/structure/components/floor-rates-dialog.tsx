@@ -326,7 +326,7 @@ function FloorRatesForm({ floorId, floorName, onClose, onSuccess }: FloorRatesFo
         {/* Protection Notice */}
         <div className="rounded-[6px] border border-line bg-subtle/40 p-3 text-[12px]">
           <div className="flex items-start gap-2">
-            <ShieldCheck weight="fill" className="text-success mt-0.5 size-4 shrink-0" />
+            <ShieldCheck weight="light" className="mt-0.5 size-4 shrink-0 text-ok" />
             <div className="space-y-1 text-ink-muted">
               <p className="font-medium text-ink">Strict Status Protection Active</p>
               <p className="text-[11.5px] leading-relaxed">
@@ -397,7 +397,7 @@ export function FloorRatesDialog({
         <DialogHeader className="border-b border-line px-5 py-4">
           <div className="flex items-center gap-2">
             <div className="flex size-7 items-center justify-center rounded-[6px] bg-primary/10 text-primary">
-              <CurrencyDollar weight="bold" className="size-4" />
+              <CurrencyDollar weight="light" className="size-4" />
             </div>
             <div>
               <DialogTitle className="text-[15px] font-semibold text-ink">

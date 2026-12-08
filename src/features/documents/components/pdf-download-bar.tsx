@@ -21,23 +21,12 @@ export function PdfDownloadBar({
   return (
     <>
       {onPrint ? (
-        <Button
-          type="button"
-          variant="secondary"
-          size="md"
-          onClick={onPrint}
-          className="h-9 gap-1.5 text-[13px] font-medium"
-        >
+        <Button type="button" variant="secondary" size="md" onClick={onPrint}>
           <Printer weight="light" className="size-4" />
           {printLabel}
         </Button>
       ) : (
-        <Button
-          variant="secondary"
-          size="md"
-          asChild
-          className="h-9 gap-1.5 text-[13px] font-medium"
-        >
+        <Button variant="secondary" size="md" asChild>
           <a href={viewUrl} target="_blank" rel="noopener noreferrer">
             <Printer weight="light" className="size-4" />
             {printLabel}
@@ -45,12 +34,7 @@ export function PdfDownloadBar({
         </Button>
       )}
 
-      <Button
-        variant="secondary"
-        size="md"
-        asChild
-        className="h-9 gap-1.5 text-[13px] font-medium"
-      >
+      <Button variant="secondary" size="md" asChild>
         <a href={downloadUrl} download>
           <DownloadSimple weight="light" className="size-4" />
           Download PDF

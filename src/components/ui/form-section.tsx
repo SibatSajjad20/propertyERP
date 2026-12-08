@@ -17,7 +17,7 @@ export function FormSection({
   return (
     <div
       className={cn(
-        "grid grid-cols-1 gap-6 border-t border-line py-[22px] first:border-t-0 md:grid-cols-[280px_1fr] md:gap-10",
+        "grid grid-cols-1 gap-5 border-t border-line py-[22px] first:border-t-0 xl:grid-cols-[240px_1fr] xl:gap-8",
         className,
       )}
     >

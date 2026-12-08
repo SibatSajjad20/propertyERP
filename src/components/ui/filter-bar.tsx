@@ -36,7 +36,7 @@ export function FilterChip({
         <button
           type="button"
           className={cn(
-            "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-[6px] border px-2.5 text-[12px] font-medium transition-colors duration-[var(--duration-hover)] ease-[var(--ease-ledger)] outline-none select-none focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)]",
+            "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[8px] border px-2.5 text-[12.5px] font-medium transition-colors duration-[var(--duration-hover)] ease-[var(--ease-ledger)] outline-none select-none focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)]",
             isActive
               ? "border-primary/40 bg-primary-soft text-primary"
               : "border-line bg-surface text-ink-muted hover:border-line-strong hover:text-ink",
@@ -116,7 +116,7 @@ export function FilterBar({
           onClick={onClearAll}
           className="text-ink-muted hover:text-ink"
         >
-          <X weight="light" className="mr-1 size-3" />
+          <X weight="light" className="size-3" />
           Clear all ({activeCount})
         </Button>
       )}

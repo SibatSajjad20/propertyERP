@@ -462,12 +462,12 @@ export function BookingDetailScreen({
           })}`,
         ]}
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {/* More dropdown */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="secondary" size="md" className="gap-1.5">
-                  <DotsThree weight="bold" className="size-4" />
+                  <DotsThree weight="light" className="size-4" />
                   More
                 </Button>
               </DropdownMenuTrigger>
@@ -511,7 +511,7 @@ export function BookingDetailScreen({
                       variant="danger"
                       onClick={() => setReturnBookingOpen(true)}
                     >
-                      <ArrowUUpLeft weight="light" className="mr-2 size-4 text-sold" />
+                      <ArrowUUpLeft weight="light" className="mr-2 size-4 text-bad" />
                       Return Booking
                     </DropdownMenuItem>
                   </>
@@ -535,7 +535,7 @@ export function BookingDetailScreen({
                 onClick={() => setRecordPaymentOpen(true)}
                 className="gap-1.5"
               >
-                <Plus weight="bold" className="size-4" />
+                <Plus weight="light" className="size-4" />
                 Record payment
               </Button>
             )}
@@ -547,26 +547,26 @@ export function BookingDetailScreen({
       <StatStrip columns="1.05fr 1.05fr 1.15fr 1.05fr 1.15fr">
         {/* Cell 1: Total Price */}
         <StatCell
-          label="TOTAL PRICE"
+          label="Total price"
           value={formatPkr(booking.netPrice)}
-          valueClassName="whitespace-nowrap text-[22px] xl:text-[24px] 2xl:text-[26px]"
+          valueClassName="whitespace-nowrap text-[20px] xl:text-[22px] 2xl:text-[24px]"
           subLine={`${booking.categoryName} ${booking.unitCode} · ${effectivePricingArea(booking.grossAreaSqft, booking.netAreaSqft)} sq ft`}
         />
 
         {/* Cell 2: Paid So Far */}
         <StatCell
-          label="PAID SO FAR"
+          label="Paid so far"
           value={formatPkr(booking.paidTotal)}
-          valueClassName="whitespace-nowrap text-[22px] xl:text-[24px] 2xl:text-[26px]"
+          valueClassName="whitespace-nowrap text-[20px] xl:text-[22px] 2xl:text-[24px]"
           subLine={`${booking.paidPercent}% paid`}
           progress={Number(booking.paidPercent) || 0}
         />
 
         {/* Cell 3: Remaining */}
         <StatCell
-          label="REMAINING"
+          label="Remaining"
           value={formatPkr(booking.remainingBalancePkr)}
-          valueClassName="whitespace-nowrap text-[21px] xl:text-[23px] 2xl:text-[25px]"
+          valueClassName="whitespace-nowrap text-[20px] xl:text-[22px] 2xl:text-[24px]"
           subLine={
             [
               parseDecimal(booking.possessionAmount || "0") > 0n
@@ -583,23 +583,23 @@ export function BookingDetailScreen({
 
         {/* Cell 4: Next Installment */}
         <StatCell
-          label="NEXT INSTALLMENT"
+          label="Next installment"
           value={nextInstallment ? formatPkr(nextInstallment.amount) : "Fully Settled"}
-          valueClassName="whitespace-nowrap text-[22px] xl:text-[24px] 2xl:text-[26px]"
+          valueClassName="whitespace-nowrap text-[20px] xl:text-[22px] 2xl:text-[24px]"
           subLine={nextInstSubline}
         />
 
         {/* Cell 5: Overdue */}
         <StatCell
-          label="OVERDUE"
+          label="Overdue"
           valueClassName="whitespace-nowrap"
           value={
             overdueSummary.sumPaisa > 0n ? (
-              <span className="text-[21px] whitespace-nowrap text-sold xl:text-[23px] 2xl:text-[25px]">
+              <span className="text-[20px] whitespace-nowrap text-bad xl:text-[22px] 2xl:text-[24px]">
                 {formatPkr(overdueSummary.sumPkr)}
               </span>
             ) : (
-              <span className="text-[19px] whitespace-nowrap text-available xl:text-[21px] 2xl:text-[23px]">
+              <span className="text-[18px] whitespace-nowrap text-available xl:text-[20px] 2xl:text-[22px]">
                 Nothing overdue
               </span>
             )
@@ -881,7 +881,7 @@ export function BookingDetailScreen({
                         key={inst.id}
                         className={cn(
                           "transition-colors",
-                          isOverdue && "bg-sold/5 text-sold",
+                          isOverdue && "bg-bad-soft/60 text-bad",
                           !isOverdue && "hover:bg-[#F8FAFC]",
                         )}
                       >
@@ -922,7 +922,7 @@ export function BookingDetailScreen({
                         <td className="px-5 py-2.5 text-right tabular-nums">
                           {hasSurchargeDue ? (
                             <div>
-                              <span className="font-semibold text-sold">
+                              <span className="font-semibold text-bad">
                                 {formatPkr(sc.netDuePkr)}
                               </span>
                               <p className="text-[10px] text-ink-muted">
@@ -1098,9 +1098,9 @@ export function BookingDetailScreen({
 
           {/* Refunds & Reversals Card */}
           {refunds && refunds.length > 0 && (
-            <div className="card overflow-hidden border-sold/20">
-              <div className="border-b border-sold/20 bg-sold/5 px-5 py-3">
-                <h3 className="text-[14px] font-semibold text-sold">
+            <div className="card overflow-hidden border-bad/20">
+              <div className="border-b border-bad/20 bg-bad-soft/60 px-5 py-3">
+                <h3 className="text-[14px] font-semibold text-bad">
                   Refunds & Reversals
                 </h3>
               </div>
@@ -1197,7 +1197,7 @@ export function BookingDetailScreen({
                 href={`/api/documents/booking/${booking.id}/receipt.pdf?signatory=${encodeURIComponent(selectedSignatoryId || signatories[0]?.id || "")}`}
                 download
               >
-                <DownloadSimple weight="light" className="mr-1.5 size-4" />
+                <DownloadSimple weight="light" className="size-4" />
                 Download
               </a>
             </Button>
@@ -1216,7 +1216,7 @@ export function BookingDetailScreen({
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <Label htmlFor="payment-amount" className="text-[12px]">
-                  Amount (PKR) <span className="text-sold">*</span>
+                  Amount (PKR) <span className="text-bad">*</span>
                 </Label>
                 <MoneyInput
                   id="payment-amount"
@@ -1464,7 +1464,7 @@ export function BookingDetailScreen({
 
             <div>
               <Label className="text-[12px]">
-                Cancellation Reason <span className="text-sold">* (min 10 chars)</span>
+                Cancellation Reason <span className="text-bad">* (min 10 chars)</span>
               </Label>
               <Input
                 value={returnReason}
@@ -1483,10 +1483,9 @@ export function BookingDetailScreen({
               Cancel
             </Button>
             <Button
-              variant="primary"
+              variant="dangerSolid"
               onClick={handleReturnBooking}
               disabled={isSubmittingReturn || returnReason.trim().length < 10}
-              className="bg-sold hover:bg-sold/90"
             >
               {isSubmittingReturn ? "Processing..." : "Approve Return & Release Unit"}
             </Button>

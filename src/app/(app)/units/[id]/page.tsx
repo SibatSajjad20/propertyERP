@@ -105,7 +105,6 @@ export default async function UnitDetailPage({
     <div className="flex min-h-0 flex-1 flex-col space-y-6">
       {/* Header */}
       <PageHeader
-        className="mb-1"
         title={formatUnitDisplayCode(row.unit.unitCode, row.categoryName)}
         idTitle
         back={{ href: "/inventory", label: "Units" }}
@@ -119,30 +118,18 @@ export default async function UnitDetailPage({
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {canManage && (
-              <Button
-                asChild
-                variant="secondary"
-                size="md"
-                className="h-[36px] w-[195px] justify-center"
-              >
+              <Button asChild variant="secondary" size="md">
                 <Link href={editHref}>
-                  <PencilSimple weight="light" className="mr-1.5 size-4" />
+                  <PencilSimple weight="light" className="size-4" />
                   Edit unit
                 </Link>
               </Button>
             )}
 
-            {unit.status === "AVAILABLE" && (
-              <UnitActionDropdown unitId={unit.id} className="h-[36px] w-[195px]" />
-            )}
+            {unit.status === "AVAILABLE" && <UnitActionDropdown unitId={unit.id} />}
 
             {unit.status === "BOOKED" || activeBooking ? (
-              <Button
-                asChild
-                variant="primary"
-                size="md"
-                className="h-[36px] w-[195px] justify-center"
-              >
+              <Button asChild variant="primary" size="md">
                 <Link
                   href={
                     activeBooking
@@ -154,21 +141,11 @@ export default async function UnitDetailPage({
                 </Link>
               </Button>
             ) : unit.status === "SOLD" ? (
-              <Button
-                asChild
-                variant="primary"
-                size="md"
-                className="h-[36px] w-[195px] justify-center"
-              >
+              <Button asChild variant="primary" size="md">
                 <Link href={`/sold?q=${unit.unitCode}` as Route}>View sold record</Link>
               </Button>
             ) : unit.status === "RESERVED" ? (
-              <Button
-                asChild
-                variant="primary"
-                size="md"
-                className="h-[36px] w-[195px] justify-center"
-              >
+              <Button asChild variant="primary" size="md">
                 <Link href={`/reservations?q=${unit.unitCode}` as Route}>
                   View reservation
                 </Link>
@@ -179,7 +156,7 @@ export default async function UnitDetailPage({
       />
 
       {/* StatStrip: 3 or 4 cells */}
-      <StatStrip columns={activeBooking ? 4 : 3} className="mb-2">
+      <StatStrip columns={activeBooking ? 4 : 3}>
         <StatCell
           label={isSold ? "Sold Price" : "Total Asking Price"}
           value={formatPkrCompact(displayPrice)}

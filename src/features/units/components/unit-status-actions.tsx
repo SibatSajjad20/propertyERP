@@ -302,7 +302,7 @@ function SellConfirm({
 
         {error ? (
           <p
-            className="rounded-[6px] border border-sold/30 bg-sold/5 p-2.5 text-[12px] text-sold"
+            className="rounded-[6px] border border-bad/30 bg-bad-soft p-2.5 text-[12px] text-bad"
             role="alert"
           >
             {error}
@@ -359,11 +359,11 @@ function ReverseConfirm({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex flex-1 flex-col gap-4 overflow-y-auto px-5 py-4">
-        <p className="border-b border-line pb-1 text-[11px] font-semibold tracking-wider text-sold uppercase">
+        <p className="border-b border-line pb-1 text-[11px] font-semibold tracking-wider text-bad uppercase">
           Reverse unit sale
         </p>
 
-        <div className="space-y-1 rounded-[8px] border border-sold/20 bg-sold/5 p-4">
+        <div className="space-y-1 rounded-[8px] border border-bad/20 bg-bad-soft/70 p-4">
           <p className="unit-code font-sans text-[13px] font-medium text-ink tabular-nums">
             {unit.unitCode}
           </p>
@@ -388,7 +388,7 @@ function ReverseConfirm({
             placeholder={`Minimum ${REVERSE_REASON_MIN} characters justification…`}
           />
           {tooShort ? (
-            <p className="text-[12px] text-sold" role="alert">
+            <p className="text-[12px] text-bad" role="alert">
               Enter at least {REVERSE_REASON_MIN} characters.
             </p>
           ) : null}
@@ -396,7 +396,7 @@ function ReverseConfirm({
 
         {error ? (
           <p
-            className="rounded-[6px] border border-sold/30 bg-sold/5 p-2.5 text-[12px] text-sold"
+            className="rounded-[6px] border border-bad/30 bg-bad-soft p-2.5 text-[12px] text-bad"
             role="alert"
           >
             {error}

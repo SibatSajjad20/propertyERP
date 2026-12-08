@@ -65,7 +65,7 @@ export function UnitPanel({
           <div className="flex items-center gap-2">
             <SheetTitle>{titleFor(mode, unit)}</SheetTitle>
             {mode === "view" && unit && (
-              <span className="font-sans tabular-nums text-[11px] text-ink-muted">
+              <span className="font-sans text-[11px] text-ink-muted tabular-nums">
                 #{unit.unitNumber}
               </span>
             )}
@@ -73,7 +73,7 @@ export function UnitPanel({
           <div className="mr-6 flex items-center gap-2">
             {mode === "view" && canManage && unit ? (
               <Button variant="secondary" size="sm" onClick={onEdit}>
-                <PencilSimple weight="light" className="mr-1 size-3.5" />
+                <PencilSimple weight="light" className="size-3.5" />
                 Edit
               </Button>
             ) : null}

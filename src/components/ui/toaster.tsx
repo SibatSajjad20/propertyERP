@@ -18,7 +18,7 @@ export function Toaster() {
             "rounded-[4px] bg-primary text-surface px-2.5 py-1 text-[12px] font-medium hover:bg-primary-hover",
           cancelButton:
             "rounded-[4px] bg-subtle text-ink-muted px-2.5 py-1 text-[12px] font-medium hover:text-ink",
-          error: "!border-[color-mix(in_srgb,var(--sold)_30%,transparent)] !text-sold",
+          error: "!border-[color-mix(in_srgb,var(--bad)_30%,transparent)] !text-bad",
           success:
             "!border-[color-mix(in_srgb,var(--available)_30%,transparent)] !text-available",
         },

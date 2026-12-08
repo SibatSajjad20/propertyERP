@@ -139,13 +139,13 @@ export function AgreementDetailScreen({ data }: { data: AgreementDetailData }) {
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="secondary" size="md" asChild>
               <a href={pdfViewUrl} target="_blank" rel="noopener noreferrer">
-                <Printer weight="light" className="mr-1.5 size-4" />
+                <Printer weight="light" className="size-4" />
                 View / Print PDF
               </a>
             </Button>
             <Button variant="primary" size="md" asChild>
               <a href={pdfDownloadUrl}>
-                <DownloadSimple weight="light" className="mr-1.5 size-4" />
+                <DownloadSimple weight="light" className="size-4" />
                 Download Agreement PDF
               </a>
             </Button>
@@ -255,7 +255,7 @@ export function AgreementDetailScreen({ data }: { data: AgreementDetailData }) {
               </div>
 
               <Button type="submit" variant="primary" size="md" disabled={saving}>
-                <Check weight="bold" className="mr-1.5 size-4" />
+                <Check weight="light" className="size-4" />
                 {saving ? "Saving…" : "Save Changes & Refresh PDF"}
               </Button>
             </form>
@@ -269,7 +269,7 @@ export function AgreementDetailScreen({ data }: { data: AgreementDetailData }) {
             hint="Wet-signed / stamped copy (PDF or image, max 5 MB)"
             actions={
               <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-[8px] border border-primary bg-primary px-3 py-1.5 text-[12px] font-medium text-white transition-opacity hover:bg-primary/90">
-                <UploadSimple weight="bold" className="size-3.5" />
+                <UploadSimple weight="light" className="size-3.5" />
                 <span>
                   {uploading
                     ? "Uploading…"
@@ -316,7 +316,7 @@ export function AgreementDetailScreen({ data }: { data: AgreementDetailData }) {
                   <Button variant="secondary" size="sm" asChild>
                     <a href={signedDownloadUrl} target="_blank" rel="noopener noreferrer">
                       View / Print
-                      <ArrowSquareOut weight="light" className="ml-1 size-3.5" />
+                      <ArrowSquareOut weight="light" className="size-3.5" />
                     </a>
                   </Button>
                 </div>

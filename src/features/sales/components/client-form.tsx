@@ -156,7 +156,7 @@ export function ClientForm({
           </div>
           {foundClient && (
             <span className="inline-flex items-center gap-1 rounded bg-[color-mix(in_srgb,var(--available)_10%,transparent)] px-2 py-0.5 text-[11px] font-medium text-available">
-              <UserCheck weight="bold" className="size-3.5" />
+              <UserCheck weight="light" className="size-3.5" />
               Existing Client Loaded
             </span>
           )}
@@ -166,7 +166,7 @@ export function ClientForm({
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
             <Label htmlFor="client-cnic" className="mb-1 block text-[12px]">
-              CNIC <span className="text-sold">*</span>
+              CNIC <span className="text-bad">*</span>
             </Label>
             <div className="flex gap-2">
               <Input
@@ -191,7 +191,7 @@ export function ClientForm({
                 onClick={handleSearchCnic}
                 disabled={isSearching || !client.cnic.trim()}
               >
-                <MagnifyingGlass weight="light" className="mr-1 size-3.5" />
+                <MagnifyingGlass weight="light" className="size-3.5" />
                 {isSearching ? "..." : "Lookup"}
               </Button>
             </div>
@@ -200,7 +200,7 @@ export function ClientForm({
                 className={
                   clientCnicDigits === 13
                     ? "mt-1 text-[11px] font-medium text-available"
-                    : "mt-1 text-[11px] font-medium text-sold"
+                    : "mt-1 text-[11px] font-medium text-bad"
                 }
               >
                 {clientCnicDigits === 13
@@ -216,7 +216,7 @@ export function ClientForm({
 
           <div>
             <Label className="mb-1 block text-[12px]">
-              Title / Salutation <span className="text-sold">*</span>
+              Title / Salutation <span className="text-bad">*</span>
             </Label>
             <SegmentedControl
               value={client.title || "Mr"}
@@ -243,7 +243,7 @@ export function ClientForm({
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
             <Label htmlFor="client-name" className="mb-1 block text-[12px]">
-              Full Name <span className="text-sold">*</span>
+              Full Name <span className="text-bad">*</span>
             </Label>
             <Input
               id="client-name"
@@ -255,7 +255,7 @@ export function ClientForm({
 
           <div>
             <Label className="mb-1 block text-[12px]">
-              Relation <span className="text-sold">*</span>
+              Relation <span className="text-bad">*</span>
             </Label>
             <div className="flex items-center gap-2">
               <SegmentedControl
@@ -285,7 +285,7 @@ export function ClientForm({
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
             <Label htmlFor="client-phone" className="mb-1 block text-[12px]">
-              Mobile <span className="text-sold">*</span>
+              Mobile <span className="text-bad">*</span>
             </Label>
             <Input
               id="client-phone"
@@ -353,7 +353,7 @@ export function ClientForm({
         <div className="grid grid-cols-1 gap-4">
           <div>
             <Label htmlFor="client-home-address" className="mb-1 block text-[12px]">
-              Home Address <span className="text-sold">*</span>
+              Home Address <span className="text-bad">*</span>
             </Label>
             <Input
               id="client-home-address"
@@ -366,7 +366,7 @@ export function ClientForm({
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
               <Label htmlFor="client-postal-address" className="text-[12px]">
-                Postal / Correspondence Address <span className="text-sold">*</span>
+                Postal / Correspondence Address <span className="text-bad">*</span>
               </Label>
               <label className="flex cursor-pointer items-center gap-1.5 text-[12px] text-ink-muted">
                 <Checkbox
@@ -403,7 +403,7 @@ export function ClientForm({
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <Label htmlFor="kin-name" className="mb-1 block text-[12px]">
-                Nominee Name <span className="text-sold">*</span>
+                Nominee Name <span className="text-bad">*</span>
               </Label>
               <Input
                 id="kin-name"
@@ -417,7 +417,7 @@ export function ClientForm({
 
             <div>
               <Label className="mb-1 block text-[12px]">
-                Relation <span className="text-sold">*</span>
+                Relation <span className="text-bad">*</span>
               </Label>
               <div className="flex items-center gap-2">
                 <SegmentedControl
@@ -444,7 +444,7 @@ export function ClientForm({
 
             <div>
               <Label htmlFor="kin-relation" className="mb-1 block text-[12px]">
-                Relationship <span className="text-sold">*</span>
+                Relationship <span className="text-bad">*</span>
               </Label>
               <Input
                 id="kin-relation"
@@ -460,7 +460,7 @@ export function ClientForm({
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <Label htmlFor="kin-phone" className="mb-1 block text-[12px]">
-                Nominee Phone <span className="text-sold">*</span>
+                Nominee Phone <span className="text-bad">*</span>
               </Label>
               <Input
                 id="kin-phone"
@@ -476,7 +476,7 @@ export function ClientForm({
             <div>
               <Label htmlFor="kin-cnic" className="mb-1 block text-[12px]">
                 Nominee CNIC{" "}
-                {kinCnicRequired ? <span className="text-sold">*</span> : "(Optional)"}
+                {kinCnicRequired ? <span className="text-bad">*</span> : "(Optional)"}
               </Label>
               <Input
                 id="kin-cnic"
@@ -494,7 +494,7 @@ export function ClientForm({
                   className={
                     kinCnicDigits === 13
                       ? "mt-1 text-[11px] font-medium text-available"
-                      : "mt-1 text-[11px] font-medium text-sold"
+                      : "mt-1 text-[11px] font-medium text-bad"
                   }
                 >
                   {kinCnicDigits === 13

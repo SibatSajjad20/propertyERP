@@ -340,15 +340,15 @@ export function MergeUnitsDialog({
                       className="rounded p-0.5 text-ink-muted hover:bg-subtle hover:text-ink"
                       aria-label={`Remove ${u.unitCode}`}
                     >
-                      <X weight="bold" className="size-3.5" />
+                      <X weight="light" className="size-3.5" />
                     </button>
                   </div>
                 ))}
               </div>
             )}
 
-            <div className="max-h-44 overflow-y-auto rounded-[8px] border border-line">
-              <table className="w-full text-left text-[12px]">
+            <div className="max-h-44 overflow-auto rounded-[8px] border border-line">
+              <table className="w-full min-w-[480px] text-left text-[12px]">
                 <thead className="sticky top-0 border-b border-line bg-[#F4F6F8] text-[11px] font-medium text-ink-muted">
                   <tr>
                     <th className="w-8 px-2.5 py-2" />
@@ -621,7 +621,7 @@ export function MergeUnitsDialog({
               variant="primary"
               disabled={submitting || selectedIds.length < 2}
             >
-              <Check weight="bold" className="mr-1.5 size-4" />
+              <Check weight="light" className="size-4" />
               {submitting
                 ? "Submitting…"
                 : isAdmin && approveImmediately

@@ -344,7 +344,7 @@ export function PrintableBookingFormDialog({
               Number(booking.overdueSurchargeDuePkr) > 0 ? (
                 <p>
                   <span className="text-ink-muted">Surcharge Due:</span>{" "}
-                  <span className="font-medium text-sold">
+                  <span className="font-medium text-bad">
                     {formatPkr(booking.overdueSurchargeDuePkr)}
                   </span>
                 </p>
@@ -357,55 +357,57 @@ export function PrintableBookingFormDialog({
             <h3 className="mb-2 text-[13px] font-bold text-ink">
               Approved Installment Schedule
             </h3>
-            <table className="w-full border-collapse border border-line text-[11px]">
-              <thead className="bg-subtle font-semibold text-ink">
-                <tr>
-                  <th className="border border-line px-2 py-1 text-left">
-                    Milestone / Item
-                  </th>
-                  <th className="border border-line px-2 py-1 text-left">Due Date</th>
-                  <th className="border border-line px-2 py-1 text-right">
-                    Amount (PKR)
-                  </th>
-                  <th className="border border-line px-2 py-1 text-left">Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {installments.map((inst: any) => (
-                  <tr key={inst.seq}>
-                    <td className="border border-line px-2 py-1 font-medium">
-                      {inst.label ||
-                        (inst.type === "BALLOON"
-                          ? `Balloon ${inst.seq}`
-                          : inst.type === "POSSESSION"
-                            ? "Possession"
-                            : inst.type === "POST_POSSESSION"
-                              ? "Post-Possession"
-                              : `Inst. ${inst.seq}`)}
-                    </td>
-                    <td className="border border-line px-2 py-1">
-                      {new Date(inst.dueDate).toLocaleDateString("en-GB", {
-                        day: "2-digit",
-                        month: "short",
-                        year: "numeric",
-                      })}
-                    </td>
-                    <td className="border border-line px-2 py-1 text-right font-sans font-semibold tabular-nums">
-                      {formatPkr(inst.amount)}
-                    </td>
-                    <td className="border border-line px-2 py-1">
-                      {inst.status}
-                      {inst.surchargePaidAmount &&
-                      Number(inst.surchargePaidAmount) > 0 ? (
-                        <span className="ml-1 text-[10px] text-sold">
-                          (+{formatPkr(inst.surchargePaidAmount)} surch.)
-                        </span>
-                      ) : null}
-                    </td>
+            <div className="overflow-x-auto print:overflow-visible">
+              <table className="w-full border-collapse border border-line text-[11px]">
+                <thead className="bg-subtle font-semibold text-ink">
+                  <tr>
+                    <th className="border border-line px-2 py-1 text-left">
+                      Milestone / Item
+                    </th>
+                    <th className="border border-line px-2 py-1 text-left">Due Date</th>
+                    <th className="border border-line px-2 py-1 text-right">
+                      Amount (PKR)
+                    </th>
+                    <th className="border border-line px-2 py-1 text-left">Status</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {installments.map((inst: any) => (
+                    <tr key={inst.seq}>
+                      <td className="border border-line px-2 py-1 font-medium">
+                        {inst.label ||
+                          (inst.type === "BALLOON"
+                            ? `Balloon ${inst.seq}`
+                            : inst.type === "POSSESSION"
+                              ? "Possession"
+                              : inst.type === "POST_POSSESSION"
+                                ? "Post-Possession"
+                                : `Inst. ${inst.seq}`)}
+                      </td>
+                      <td className="border border-line px-2 py-1">
+                        {new Date(inst.dueDate).toLocaleDateString("en-GB", {
+                          day: "2-digit",
+                          month: "short",
+                          year: "numeric",
+                        })}
+                      </td>
+                      <td className="border border-line px-2 py-1 text-right font-sans font-semibold tabular-nums">
+                        {formatPkr(inst.amount)}
+                      </td>
+                      <td className="border border-line px-2 py-1">
+                        {inst.status}
+                        {inst.surchargePaidAmount &&
+                        Number(inst.surchargePaidAmount) > 0 ? (
+                          <span className="ml-1 text-[10px] text-bad">
+                            (+{formatPkr(inst.surchargePaidAmount)} surch.)
+                          </span>
+                        ) : null}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
 
           {/* Terms & Signatures */}

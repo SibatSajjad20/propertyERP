@@ -1,8 +1,6 @@
 "use client";
 
 import * as React from "react";
-import type { Route } from "next";
-import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Printer, MagnifyingGlass, ArrowClockwise, X } from "@phosphor-icons/react";
 import { PageHeader } from "@/components/page-header";
@@ -18,12 +16,13 @@ import {
 } from "@/components/ui/select";
 import { cn } from "@/lib/cn";
 import { reportPresets, type ReportPreset } from "../schema";
+import { ReportTabs } from "./report-tabs";
 
 export interface ReportStatCard {
   label: string;
   value: string;
   subValue?: string;
-  tone?: "primary" | "accent" | "sold" | "available" | "neutral";
+  tone?: "primary" | "accent" | "sold" | "available" | "bad" | "neutral";
 }
 
 export interface ReportFilterConfig {
@@ -67,41 +66,6 @@ const PRESET_LABELS: Record<ReportPreset, string> = {
   all: "All Time",
 };
 
-function ReportTabs({ pathname }: { pathname: string }) {
-  return (
-    <div className="flex items-center gap-1 border-b border-line">
-      {(
-        [
-          { href: "/reports/summary" as Route, label: "Summary" },
-          { href: "/reports/sold" as Route, label: "Sold" },
-          { href: "/reports/booked" as Route, label: "Booked" },
-          { href: "/reports/reserved" as Route, label: "Reserved" },
-          { href: "/reports/installments" as Route, label: "Installment Logistics" },
-          { href: "/reports/client-ledger" as Route, label: "Client ledger" },
-        ] as const
-      ).map((tab) => {
-        const active =
-          pathname === tab.href ||
-          (tab.href === "/reports/summary" && pathname === "/reports");
-        return (
-          <Link
-            key={tab.href}
-            href={tab.href}
-            className={cn(
-              "-mb-px border-b-2 px-3.5 py-2 text-[13px] font-medium transition-colors",
-              active
-                ? "border-primary font-semibold text-ink"
-                : "border-transparent text-ink-muted hover:border-line-strong hover:text-ink",
-            )}
-          >
-            {tab.label}
-          </Link>
-        );
-      })}
-    </div>
-  );
-}
-
 function ReportStatCards({ stats }: { stats: ReportStatCard[] }) {
   if (stats.length === 0) return null;
   return (
@@ -115,13 +79,15 @@ function ReportStatCards({ stats }: { stats: ReportStatCard[] }) {
           valueClassName={
             stat.tone === "available"
               ? "text-available"
-              : stat.tone === "sold"
-                ? "text-sold"
-                : stat.tone === "accent"
-                  ? "text-accent"
-                  : stat.tone === "primary"
-                    ? "text-primary"
-                    : undefined
+              : stat.tone === "bad"
+                ? "text-bad"
+                : stat.tone === "sold"
+                  ? "text-sold"
+                  : stat.tone === "accent"
+                    ? "text-reserved"
+                    : stat.tone === "primary"
+                      ? "text-primary"
+                      : undefined
           }
         />
       ))}
@@ -145,7 +111,7 @@ export function ReportShell({
   const pathname = usePathname();
 
   return (
-    <div className="flex flex-col gap-5 select-none print:p-0">
+    <div className="flex flex-col gap-5 print:p-0">
       <div className="space-y-4 print:hidden">
         <PageHeader
           title={title}
@@ -317,10 +283,10 @@ function ReportFilterBar({
                   type="button"
                   onClick={() => handlePresetChange(preset)}
                   className={cn(
-                    "cursor-pointer rounded-[6px] px-2.5 py-1 text-[12px] font-medium transition-colors",
+                    "cursor-pointer rounded-[8px] border px-2.5 py-1 text-[12px] font-medium transition-colors",
                     active
-                      ? "bg-primary text-white shadow-xs"
-                      : "border border-border bg-surface text-ink-muted hover:border-line-strong hover:bg-[#F1F3F6] hover:text-ink",
+                      ? "border-primary bg-primary text-white shadow-xs"
+                      : "border-border bg-surface text-ink-muted hover:border-line-strong hover:bg-[#F1F3F6] hover:text-ink",
                   )}
                 >
                   {PRESET_LABELS[preset]}
@@ -340,10 +306,10 @@ function ReportFilterBar({
                     type="button"
                     onClick={() => updateParams({ quickFilter: qf.value })}
                     className={cn(
-                      "cursor-pointer rounded-[6px] px-2.5 py-1 text-[12px] font-medium transition-colors",
+                      "cursor-pointer rounded-[8px] border px-2.5 py-1 text-[12px] font-medium transition-colors",
                       active
-                        ? "bg-primary text-white shadow-xs"
-                        : "border border-border bg-surface text-ink-muted hover:border-line-strong hover:bg-[#F1F3F6] hover:text-ink",
+                        ? "border-primary bg-primary text-white shadow-xs"
+                        : "border-border bg-surface text-ink-muted hover:border-line-strong hover:bg-[#F1F3F6] hover:text-ink",
                     )}
                   >
                     {qf.label}
@@ -477,7 +443,7 @@ function ReportFilterBar({
                   value={searchVal}
                   onChange={(e) => setSearchVal(e.target.value)}
                   placeholder={filterConfig.searchPlaceholder || "Search..."}
-                  className="h-9 w-full rounded-[8px] border border-line bg-surface pr-8 pl-8 text-[13px] text-ink placeholder:text-ink-faint focus:outline-primary"
+                  className="h-8 w-full rounded-[8px] border border-border bg-surface pr-8 pl-8 text-[12.5px] text-ink placeholder:text-ink-faint focus:border-primary focus:outline-none"
                 />
                 {searchVal && (
                   <button
@@ -489,7 +455,7 @@ function ReportFilterBar({
                     className="absolute top-1/2 right-2.5 -translate-y-1/2 text-ink-muted hover:text-ink"
                     title="Clear search"
                   >
-                    <X weight="bold" className="size-3" />
+                    <X weight="light" className="size-3" />
                   </button>
                 )}
               </div>
@@ -507,7 +473,7 @@ function ReportFilterBar({
             className="text-ink-muted hover:text-ink"
             title="Reset filters"
           >
-            <ArrowClockwise weight="light" className="mr-1 size-3.5" />
+            <ArrowClockwise weight="light" className="size-3.5" />
             Reset
           </Button>
         </div>

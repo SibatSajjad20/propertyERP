@@ -100,70 +100,72 @@ export function SchedulePreviewCards({
         title="Schedule Preview"
         hint={`${schedule.installmentCount} ${schedule.installmentCount === 1 ? "installment" : "installments"}`}
       >
-        <table className="w-full border-collapse text-[12.5px]">
-          <tbody className="divide-y divide-line/60">
-            <tr>
-              <td className="py-2 text-ink-muted">On Booking (Down Payment)</td>
-              <td className="py-2 text-right font-semibold text-primary tabular-nums">
-                {formatPkr(schedule.downPaymentPkr)}
-              </td>
-            </tr>
-
-            {hasRegularTotal && (
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse text-[12.5px]">
+            <tbody className="divide-y divide-line/60">
               <tr>
-                <td className="py-2 text-ink-muted">
-                  {planLabel} Installments ({regularInsts.length}{" "}
-                  {regularInsts.length === 1 ? "payment" : "payments"})
-                </td>
-                <td className="py-2 text-right font-medium text-ink tabular-nums">
-                  {formatPkr(schedule.totalInstallmentsPkr)}
+                <td className="py-2 text-ink-muted">On Booking (Down Payment)</td>
+                <td className="py-2 text-right font-semibold text-primary tabular-nums">
+                  {formatPkr(schedule.downPaymentPkr)}
                 </td>
               </tr>
-            )}
 
-            {schedule.balloonCount > 0 && (
-              <tr>
-                <td className="py-2 text-ink-muted">
-                  Annual Balloons ({schedule.balloonCount}{" "}
-                  {schedule.balloonCount === 1 ? "payment" : "payments"})
-                </td>
-                <td className="py-2 text-right font-medium text-ink tabular-nums">
-                  {formatPkr(schedule.balloonTotalAmountPkr)}
+              {hasRegularTotal && (
+                <tr>
+                  <td className="py-2 text-ink-muted">
+                    {planLabel} Installments ({regularInsts.length}{" "}
+                    {regularInsts.length === 1 ? "payment" : "payments"})
+                  </td>
+                  <td className="py-2 text-right font-medium text-ink tabular-nums">
+                    {formatPkr(schedule.totalInstallmentsPkr)}
+                  </td>
+                </tr>
+              )}
+
+              {schedule.balloonCount > 0 && (
+                <tr>
+                  <td className="py-2 text-ink-muted">
+                    Annual Balloons ({schedule.balloonCount}{" "}
+                    {schedule.balloonCount === 1 ? "payment" : "payments"})
+                  </td>
+                  <td className="py-2 text-right font-medium text-ink tabular-nums">
+                    {formatPkr(schedule.balloonTotalAmountPkr)}
+                  </td>
+                </tr>
+              )}
+
+              {hasPossession && (
+                <tr>
+                  <td className="py-2 text-ink-muted">On Possession</td>
+                  <td className="py-2 text-right font-medium text-ink tabular-nums">
+                    {formatPkr(schedule.possessionAmountPkr)}
+                  </td>
+                </tr>
+              )}
+
+              {hasPostPossession && (
+                <tr>
+                  <td className="py-2 text-ink-muted">
+                    Post-Possession
+                    {schedule.postPossessionDueDate
+                      ? ` (${formatShortDate(schedule.postPossessionDueDate)})`
+                      : ""}
+                  </td>
+                  <td className="py-2 text-right font-medium text-ink tabular-nums">
+                    {formatPkr(schedule.postPossessionAmountPkr)}
+                  </td>
+                </tr>
+              )}
+
+              <tr className="border-t border-line font-semibold">
+                <td className="py-2.5 text-ink">Total Net Price</td>
+                <td className="py-2.5 text-right font-bold text-ink tabular-nums">
+                  {formatPkr(schedule.netPricePkr)}
                 </td>
               </tr>
-            )}
-
-            {hasPossession && (
-              <tr>
-                <td className="py-2 text-ink-muted">On Possession</td>
-                <td className="py-2 text-right font-medium text-ink tabular-nums">
-                  {formatPkr(schedule.possessionAmountPkr)}
-                </td>
-              </tr>
-            )}
-
-            {hasPostPossession && (
-              <tr>
-                <td className="py-2 text-ink-muted">
-                  Post-Possession
-                  {schedule.postPossessionDueDate
-                    ? ` (${formatShortDate(schedule.postPossessionDueDate)})`
-                    : ""}
-                </td>
-                <td className="py-2 text-right font-medium text-ink tabular-nums">
-                  {formatPkr(schedule.postPossessionAmountPkr)}
-                </td>
-              </tr>
-            )}
-
-            <tr className="border-t border-line font-semibold">
-              <td className="py-2.5 text-ink">Total Net Price</td>
-              <td className="py-2.5 text-right font-bold text-ink tabular-nums">
-                {formatPkr(schedule.netPricePkr)}
-              </td>
-            </tr>
-          </tbody>
-        </table>
+            </tbody>
+          </table>
+        </div>
       </Panel>
 
       {/* Expandable Full Schedule Preview Card */}
@@ -208,7 +210,7 @@ export function SchedulePreviewCards({
 
         {isExpanded && (
           <div id="full-schedule-preview-content">
-            <div className="max-h-[420px] overflow-y-auto">
+            <div className="max-h-[420px] overflow-auto">
               <table className="w-full border-collapse text-[12px]">
                 <thead className="sticky top-0 z-10 border-b border-line bg-subtle/95 text-[11px] font-medium tracking-wide text-ink-muted uppercase backdrop-blur-xs">
                   <tr>

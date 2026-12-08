@@ -21,6 +21,7 @@ import { StatStrip, StatCell } from "@/components/ui/stat-strip";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Badge, Pill } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/cn";
 import { formatPkr, formatPkrCompact, parseDecimal } from "@/lib/money";
@@ -317,7 +318,7 @@ export function InstallmentsScreen({
           aria-label="Clear search"
           className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-0.5 text-ink-muted hover:bg-subtle hover:text-ink"
         >
-          <X weight="bold" className="size-3.5" />
+          <X weight="light" className="size-3.5" />
         </button>
       )}
 
@@ -342,7 +343,7 @@ export function InstallmentsScreen({
               >
                 <div className="flex min-w-0 items-center gap-2.5">
                   <div className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary-soft text-primary">
-                    <User weight="bold" className="size-3.5" />
+                    <User weight="light" className="size-3.5" />
                   </div>
                   <div className="min-w-0">
                     <p className="truncate text-[13px] font-medium text-ink">
@@ -369,7 +370,7 @@ export function InstallmentsScreen({
                       +{result.bookings.length - 2}
                     </span>
                   )}
-                  <ArrowRight weight="bold" className="size-3.5 text-ink-muted" />
+                  <ArrowRight weight="light" className="size-3.5 text-ink-muted" />
                 </div>
               </button>
             ))}
@@ -385,12 +386,12 @@ export function InstallmentsScreen({
       {!selectedClientId && (
         <>
           <PageHeader
-            className="mb-0 print:hidden"
+            className="print:hidden"
             title="Installments"
             description="Track upcoming dues, overdue balances, and customer payment schedules."
           />
 
-          <StatStrip columns={4} className="mb-0">
+          <StatStrip columns={4}>
             <StatCell
               label="Overdue Balance"
               value={compactWithoutRs(initialSummary.overduePkr)}
@@ -495,21 +496,19 @@ export function InstallmentsScreen({
                 <tbody className="divide-y divide-line">
                   {filteredRows.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="py-12 text-center text-ink-muted">
-                        <CalendarDots
-                          weight="light"
-                          className="mx-auto mb-2 size-8 text-ink-faint"
+                      <td colSpan={7}>
+                        <EmptyState
+                          title={
+                            searchVal.trim()
+                              ? "No matching due installments"
+                              : "No installments requiring action"
+                          }
+                          description={
+                            searchVal.trim()
+                              ? "Select a customer from the search results above to view their full schedule."
+                              : "All upcoming schedules are current. Use the search bar to look up any customer."
+                          }
                         />
-                        <p className="font-medium text-ink">
-                          {searchVal.trim()
-                            ? "No matching due installments"
-                            : "No installments requiring action"}
-                        </p>
-                        <p className="mt-1 text-[12px]">
-                          {searchVal.trim()
-                            ? "Select a customer from the search results above to view their full schedule."
-                            : "All upcoming schedules are current. Use the search bar to look up any customer."}
-                        </p>
                       </td>
                     </tr>
                   ) : (
@@ -594,7 +593,7 @@ export function InstallmentsScreen({
                               }}
                             >
                               Manage
-                              <ArrowRight weight="bold" className="ml-1 size-3.5" />
+                              <ArrowRight weight="light" className="size-3.5" />
                             </Button>
                           </td>
                         </tr>
@@ -623,12 +622,11 @@ export function InstallmentsScreen({
               onClick={handleClearSelection}
               className="inline-flex w-fit cursor-pointer items-center gap-1.5 text-[12.5px] font-medium text-muted transition-colors hover:text-ink"
             >
-              <ArrowLeft weight="bold" className="size-3.5" />
+              <ArrowLeft weight="light" className="size-3.5" />
               <span>All installments</span>
             </button>
 
             <PageHeader
-              className="mb-0"
               title={clientProfile.client.fullName}
               description={`${clientProfile.client.cnic} · ${clientProfile.client.phone}${
                 clientProfile.client.homeAddress
@@ -644,7 +642,7 @@ export function InstallmentsScreen({
                         size="md"
                         onClick={() => setRescheduleModalOpen(true)}
                       >
-                        <CalendarDots weight="light" className="mr-1.5 size-4" />
+                        <CalendarDots weight="light" className="size-4" />
                         Reschedule
                       </Button>
                     )}
@@ -653,7 +651,7 @@ export function InstallmentsScreen({
                       size="md"
                       onClick={() => setRecordModalOpen(true)}
                     >
-                      <Coins weight="bold" className="mr-1.5 size-4" />
+                      <Coins weight="light" className="size-4" />
                       Record Payment
                     </Button>
                   </>
@@ -664,7 +662,7 @@ export function InstallmentsScreen({
 
           {currentBooking && (
             <>
-              <StatStrip columns={4} className="mb-0">
+              <StatStrip columns={4}>
                 <StatCell
                   label="Contract Price"
                   value={compactWithoutRs(currentBooking.netPrice)}

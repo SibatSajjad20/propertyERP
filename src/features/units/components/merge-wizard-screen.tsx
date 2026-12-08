@@ -287,7 +287,7 @@ export function MergeWizardScreen({
             <div className="space-y-3">
               <div className="relative">
                 <MagnifyingGlass
-                  weight="regular"
+                  weight="light"
                   className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-muted"
                 />
                 <Input
@@ -299,8 +299,8 @@ export function MergeWizardScreen({
                 />
               </div>
 
-              <div className="max-h-72 overflow-y-auto rounded-[8px] border border-line bg-surface">
-                <table className="w-full border-collapse text-[12.5px]">
+              <div className="max-h-72 overflow-auto rounded-[8px] border border-line bg-surface">
+                <table className="w-full min-w-[520px] border-collapse text-[12.5px]">
                   <thead>
                     <tr className="h-9 border-b border-line bg-[#FAFBFC] text-left text-[11px] font-semibold tracking-wider text-ink-muted uppercase">
                       <th className="w-10 px-3 text-center" />
@@ -559,7 +559,7 @@ export function MergeWizardScreen({
                     htmlFor="proof-upload"
                     className="flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-[8px] border border-dashed border-line-strong bg-subtle/40 p-4 text-[13px] text-ink-muted transition-colors hover:border-primary hover:bg-primary-soft/20"
                   >
-                    <UploadSimple weight="regular" className="size-5 text-primary" />
+                    <UploadSimple weight="light" className="size-5 text-primary" />
                     <span>
                       {proofFile
                         ? proofFile.name
@@ -591,7 +591,7 @@ export function MergeWizardScreen({
                       className="text-bad"
                       title="Remove file"
                     >
-                      <Trash weight="regular" className="size-4" />
+                      <Trash weight="light" className="size-4" />
                     </Button>
                   )}
                 </div>
@@ -686,7 +686,7 @@ export function MergeWizardScreen({
                 size="md"
                 disabled={selectedIds.length < 2 || submitting}
                 loading={submitting}
-                leftIcon={<GitMerge weight="regular" className="size-4" />}
+                leftIcon={<GitMerge weight="light" className="size-4" />}
                 className="w-full"
               >
                 {isAdmin && approveImmediately

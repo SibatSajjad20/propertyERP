@@ -262,7 +262,7 @@ export function ImportScreen({ initialBatches }: ImportScreenProps) {
       />
 
       {/* 4-Step Stepper */}
-      <div className="flex items-center gap-6 border-b border-line pb-3">
+      <div className="flex max-w-full [scrollbar-width:none] items-center gap-6 overflow-x-auto border-b border-line pb-3 [&::-webkit-scrollbar]:hidden">
         {stepperItems.map((s, idx) => {
           const isDone = idx < currentStepIdx;
           const isActive = idx === currentStepIdx;
@@ -271,7 +271,7 @@ export function ImportScreen({ initialBatches }: ImportScreenProps) {
             <div
               key={s.id}
               className={cn(
-                "relative flex items-center gap-2 pb-2 text-[13px] transition-colors select-none",
+                "relative flex shrink-0 items-center gap-2 pb-2 text-[13px] whitespace-nowrap transition-colors select-none",
                 isActive
                   ? "font-semibold text-primary after:absolute after:inset-x-0 after:bottom-[-13px] after:h-[2px] after:bg-primary"
                   : isDone
@@ -289,7 +289,7 @@ export function ImportScreen({ initialBatches }: ImportScreenProps) {
                       : "border border-line text-muted",
                 )}
               >
-                {isDone ? <Check weight="bold" className="size-3" /> : idx + 1}
+                {isDone ? <Check weight="light" className="size-3" /> : idx + 1}
               </span>
               <span>{s.label}</span>
             </div>

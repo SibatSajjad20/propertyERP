@@ -235,13 +235,13 @@ export function ReservationDetailScreen({ data, role }: ReservationDetailScreenP
           `${reservation.floorName} · ${reservation.blockName}`,
         ]}
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {isDbActive && canCancel && (
               <Button
-                variant="secondary"
+                variant="danger"
                 size="md"
                 onClick={() => setCancelOpen(true)}
-                className="gap-1.5 text-sold hover:bg-sold/10"
+                className="gap-1.5"
               >
                 <XCircle weight="light" className="size-4" />
                 {isOverdueActive ? "Cancel & release unit" : "Cancel reservation"}
@@ -284,11 +284,11 @@ export function ReservationDetailScreen({ data, role }: ReservationDetailScreenP
       {isOverdueActive && (
         <div
           role="status"
-          className="rounded-[10px] border border-sold/25 bg-sold/5 px-4 py-3 text-[13px] text-ink"
+          className="rounded-[10px] border border-bad/25 bg-bad-soft/70 px-4 py-3 text-[13px] text-ink"
         >
           {hasToken ? (
             <p>
-              <strong className="font-semibold text-sold">
+              <strong className="font-semibold text-bad">
                 Hold expired — manual cancellation required.
               </strong>{" "}
               A token payment of{" "}
@@ -319,7 +319,7 @@ export function ReservationDetailScreen({ data, role }: ReservationDetailScreenP
           label="TIME REMAINING"
           value={
             <span
-              className={cn(countdown.isUrgent ? "font-semibold text-sold" : "text-ink")}
+              className={cn(countdown.isUrgent ? "font-semibold text-bad" : "text-ink")}
             >
               {countdown.label}
             </span>
@@ -518,11 +518,11 @@ export function ReservationDetailScreen({ data, role }: ReservationDetailScreenP
                 >
                   <span className="text-ink">{item.label}</span>
                   {item.ok ? (
-                    <span className="bg-available-soft flex size-4 items-center justify-center rounded-full text-available">
-                      <Check weight="bold" className="size-2.5" />
+                    <span className="flex size-4 items-center justify-center rounded-full bg-ok-soft text-available">
+                      <Check weight="light" className="size-2.5" />
                     </span>
                   ) : (
-                    <span className="rounded-[4px] border border-sold/30 bg-sold/10 px-1.5 py-0.5 text-[10.5px] font-medium text-sold">
+                    <span className="rounded-[4px] border border-bad/30 bg-bad-soft px-1.5 py-0.5 text-[10.5px] font-medium text-bad">
                       Missing
                     </span>
                   )}
@@ -564,7 +564,7 @@ export function ReservationDetailScreen({ data, role }: ReservationDetailScreenP
               be immediately released back to <strong>AVAILABLE</strong>.
             </p>
             {hasToken && (
-              <p className="border-accent/30 bg-accent/10 rounded-[8px] border p-2.5 text-[12px] text-ink">
+              <p className="rounded-[8px] border border-reserved/30 bg-reserved/10 p-2.5 text-[12px] text-ink">
                 A token payment of{" "}
                 <strong className="tabular-nums">
                   {formatPkr(reservation.tokenAmount)}
@@ -594,10 +594,9 @@ export function ReservationDetailScreen({ data, role }: ReservationDetailScreenP
               Keep Hold
             </Button>
             <Button
-              variant="primary"
+              variant="dangerSolid"
               onClick={handleCancel}
               disabled={isSubmitting || cancelReason.trim().length < 5}
-              className="bg-sold hover:bg-sold/90"
             >
               {isSubmitting ? "Cancelling…" : "Confirm Cancellation"}
             </Button>

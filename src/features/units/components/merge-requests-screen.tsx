@@ -165,7 +165,7 @@ export function MergeRequestsScreen({
       <div>
         <Button variant="ghost" size="sm" asChild>
           <Link href="/inventory" className="text-ink-muted hover:text-ink">
-            <ArrowLeft weight="light" className="mr-1 size-3.5" />
+            <ArrowLeft weight="light" className="size-3.5" />
             Back to Inventory
           </Link>
         </Button>
@@ -177,7 +177,7 @@ export function MergeRequestsScreen({
         actions={
           <Button variant="primary" size="md" asChild>
             <Link href={"/inventory/merge" as never}>
-              <GitMerge weight="regular" className="mr-1.5 size-4" />
+              <GitMerge weight="light" className="size-4" />
               New Merge
             </Link>
           </Button>
@@ -276,7 +276,7 @@ export function MergeRequestsScreen({
                         : ""}
                     </p>
                     {req.rejectionReason && (
-                      <p className="mt-1 text-[12px] text-sold">
+                      <p className="mt-1 text-[12px] text-bad">
                         Rejection reason: {req.rejectionReason}
                       </p>
                     )}
@@ -286,9 +286,9 @@ export function MergeRequestsScreen({
                     {req.proofUrl && (
                       <Button variant="secondary" size="sm" asChild>
                         <a href={req.proofUrl} target="_blank" rel="noopener noreferrer">
-                          <FileText weight="light" className="mr-1.5 size-3.5" />
+                          <FileText weight="light" className="size-3.5" />
                           {req.proofFileName || "Proof Document"}
-                          <ArrowSquareOut weight="light" className="ml-1 size-3.5" />
+                          <ArrowSquareOut weight="light" className="size-3.5" />
                         </a>
                       </Button>
                     )}
@@ -309,7 +309,7 @@ export function MergeRequestsScreen({
                             setRejectReason("");
                           }}
                         >
-                          <X weight="bold" className="mr-1 size-3.5 text-sold" />
+                          <X weight="light" className="size-3.5 text-bad" />
                           Reject
                         </Button>
                         <Button
@@ -317,7 +317,7 @@ export function MergeRequestsScreen({
                           size="sm"
                           onClick={() => openApproveDialog(req)}
                         >
-                          <Check weight="bold" className="mr-1 size-3.5" />
+                          <Check weight="light" className="size-3.5" />
                           Review &amp; Approve
                         </Button>
                       </>
@@ -521,7 +521,7 @@ export function MergeRequestsScreen({
               Cancel
             </Button>
             <Button variant="primary" onClick={handleConfirmApprove} disabled={busy}>
-              <Check weight="bold" className="mr-1.5 size-4" />
+              <Check weight="light" className="size-4" />
               {busy ? "Approving…" : "Approve & Execute Merge"}
             </Button>
           </DialogFooter>

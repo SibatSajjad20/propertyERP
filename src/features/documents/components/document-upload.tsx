@@ -219,7 +219,7 @@ export function DocumentUpload({
         {isOptional ? (
           <span className="font-normal text-ink-muted">(Optional)</span>
         ) : (
-          <span className="text-sold">*</span>
+          <span className="text-bad">*</span>
         )}
       </p>
       <div
@@ -230,7 +230,7 @@ export function DocumentUpload({
           isThumbImpression &&
             "focus:border-primary focus:ring-2 focus:ring-primary/20 focus:outline-none",
           dragOver && "border-primary bg-primary-soft",
-          displayError && "border-sold",
+          displayError && "border-bad",
         )}
         onDragOver={(e) => {
           e.preventDefault();
@@ -281,7 +281,7 @@ export function DocumentUpload({
                     variant="secondary"
                     onClick={() => setLiveCamOpen(true)}
                   >
-                    <Camera weight="light" className="mr-1 size-3.5" />
+                    <Camera weight="light" className="size-3.5" />
                     Retake
                   </Button>
                 ) : isThumbImpression ? (
@@ -291,7 +291,7 @@ export function DocumentUpload({
                     variant="secondary"
                     onClick={() => void handlePasteClipboardButton()}
                   >
-                    <Clipboard weight="light" className="mr-1 size-3.5" />
+                    <Clipboard weight="light" className="size-3.5" />
                     Paste new
                   </Button>
                 ) : (
@@ -329,7 +329,7 @@ export function DocumentUpload({
                 variant="primary"
                 onClick={() => setLiveCamOpen(true)}
               >
-                <Camera weight="light" className="mr-1 size-4" />
+                <Camera weight="light" className="size-4" />
                 Open Camera
               </Button>
               <Button
@@ -362,7 +362,7 @@ export function DocumentUpload({
                 variant="primary"
                 onClick={() => void handlePasteClipboardButton()}
               >
-                <Clipboard weight="light" className="mr-1 size-4" />
+                <Clipboard weight="light" className="size-4" />
                 Paste Fingerprint
               </Button>
               <Button
@@ -433,7 +433,7 @@ export function DocumentUpload({
         />
       </div>
       {displayError ? (
-        <p className="text-[11px] font-medium text-sold">{displayError}</p>
+        <p className="text-[11px] font-medium text-bad">{displayError}</p>
       ) : null}
       <PhotoCropDialog
         open={Boolean(cropSrc)}

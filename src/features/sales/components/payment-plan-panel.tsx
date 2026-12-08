@@ -445,7 +445,7 @@ export function PaymentPlanPanel({
           {discountCalc.requiresAdmin && (
             <div className="rounded-[8px] border border-amber-200 bg-amber-50 p-3.5 text-amber-900">
               <div className="flex items-center gap-2 text-[13px] font-medium">
-                <Warning weight="fill" className="size-4 shrink-0 text-amber-600" />
+                <Warning weight="light" className="size-4 shrink-0 text-amber-600" />
                 <span>
                   High Discount Warning: {discountCalc.effectivePercent}% discount exceeds
                   the {MAX_SALES_DISCOUNT_PERCENT}% sales limit.
@@ -457,7 +457,7 @@ export function PaymentPlanPanel({
                   htmlFor="discount-reason"
                   className="text-[12px] font-medium text-amber-950"
                 >
-                  Discount Approval Reason <span className="text-sold">*</span>
+                  Discount Approval Reason <span className="text-bad">*</span>
                 </Label>
                 <Input
                   id="discount-reason"
@@ -516,7 +516,7 @@ export function PaymentPlanPanel({
                   htmlFor="down-type"
                   className="mb-1.5 block text-[12px] font-medium text-ink"
                 >
-                  Down Payment Type <span className="text-sold">*</span>
+                  Down Payment Type <span className="text-bad">*</span>
                 </Label>
                 <Select
                   value={downPaymentType}
@@ -546,7 +546,7 @@ export function PaymentPlanPanel({
                   className="mb-1.5 block text-[12px] font-medium text-ink"
                 >
                   Down Payment {downPaymentType === "PERCENT" ? "(%)" : "(PKR)"}{" "}
-                  <span className="text-sold">*</span>
+                  <span className="text-bad">*</span>
                 </Label>
                 {downPaymentType === "AMOUNT" ? (
                   <MoneyInput
@@ -588,7 +588,7 @@ export function PaymentPlanPanel({
                   htmlFor="poss-type"
                   className="mb-1.5 block text-[12px] font-medium text-ink"
                 >
-                  Possession Payment Type <span className="text-sold">*</span>
+                  Possession Payment Type <span className="text-bad">*</span>
                 </Label>
                 <Select
                   value={possessionType}
@@ -618,7 +618,7 @@ export function PaymentPlanPanel({
                   className="mb-1.5 block text-[12px] font-medium text-ink"
                 >
                   Possession {possessionType === "PERCENT" ? "(%)" : "(PKR)"}{" "}
-                  <span className="text-sold">*</span>
+                  <span className="text-bad">*</span>
                 </Label>
                 {possessionType === "AMOUNT" ? (
                   <MoneyInput
@@ -938,7 +938,7 @@ export function PaymentPlanPanel({
                     htmlFor="post-poss-due-date"
                     className="mb-1.5 block text-[12px] font-medium text-ink"
                   >
-                    Post Possession Due Date <span className="text-sold">*</span>
+                    Post Possession Due Date <span className="text-bad">*</span>
                   </Label>
                   <DatePicker
                     id="post-poss-due-date"
@@ -965,8 +965,8 @@ export function PaymentPlanPanel({
           )}
 
           {!schedule.isValid && schedule.validationError && (
-            <div className="flex items-center gap-2 rounded-[8px] border border-sold/30 bg-sold/10 p-3 text-[12px] font-medium text-sold">
-              <Warning weight="fill" className="size-4 shrink-0" />
+            <div className="flex items-center gap-2 rounded-[8px] border border-bad/30 bg-bad-soft p-3 text-[12px] font-medium text-bad">
+              <Warning weight="light" className="size-4 shrink-0" />
               <span>{schedule.validationError}</span>
             </div>
           )}

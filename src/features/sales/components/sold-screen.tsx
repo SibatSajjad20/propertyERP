@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { MagnifyingGlass, Plus } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/page-header";
 import { StatStrip, StatCell } from "@/components/ui/stat-strip";
 import { SegmentedControl } from "@/components/ui/segmented-control";
@@ -76,13 +77,12 @@ export function SoldScreen({ initialData }: SoldScreenProps) {
   return (
     <div className="flex min-h-0 flex-1 flex-col space-y-5">
       <PageHeader
-        className="mb-0"
         title="Sold Units"
         description="Completed commercial sales, fully paid bookings, and ownership archive."
         actions={
           <Button variant="primary" size="md" asChild>
             <Link href={"/sold/new" as never}>
-              <Plus weight="bold" className="mr-1.5 size-4" />
+              <Plus weight="light" className="size-4" />
               New direct sale
             </Link>
           </Button>
@@ -90,7 +90,7 @@ export function SoldScreen({ initialData }: SoldScreenProps) {
       />
 
       {/* KPI StatStrip */}
-      <StatStrip columns={3} className="mb-0">
+      <StatStrip columns={3}>
         <StatCell
           label="Total Units Sold"
           value={initialData.kpi.totalSold}
@@ -182,8 +182,11 @@ export function SoldScreen({ initialData }: SoldScreenProps) {
             <tbody className="divide-y divide-line">
               {filteredRows.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="p-8 text-center text-ink-muted">
-                    No sold units found.
+                  <td colSpan={7}>
+                    <EmptyState
+                      title="No sold units found"
+                      description="Completed bookings and direct sales will appear here."
+                    />
                   </td>
                 </tr>
               ) : (

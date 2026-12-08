@@ -279,7 +279,7 @@ export function ImportMappingStep({
                       {field.label}
                     </span>
                     {field.required ? (
-                      <span className="text-[11px] font-medium text-sold">*required</span>
+                      <span className="text-[11px] font-medium text-bad">*required</span>
                     ) : (
                       <span className="text-[11px] text-ink-faint">optional</span>
                     )}
