@@ -378,7 +378,7 @@ export function InventoryScreen({
               }}
               placeholder="Code, number, owner…"
               aria-label="Search units"
-              className="h-9 w-full rounded-[8px] border border-line bg-surface pr-2.5 pl-8 text-[12px] text-ink placeholder:text-ink-faint hover:border-line-strong focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)]"
+              className="h-9 w-full rounded-[8px] border border-line bg-surface pr-2.5 pl-8 text-[12px] text-ink outline-none placeholder:text-ink-faint hover:border-line-strong focus:border-primary"
             />
           </div>
 

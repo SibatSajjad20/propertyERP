@@ -16,7 +16,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
       return (
         <div
           className={cn(
-            "flex w-full items-center overflow-hidden rounded-[8px] border border-border bg-surface transition-all duration-[var(--duration-hover)] ease-[var(--ease-ledger)] focus-within:border-primary focus-within:shadow-[0_0_0_3px_rgba(11,85,139,0.12)]",
+            "flex w-full items-center overflow-hidden rounded-[8px] border border-border bg-surface transition-all duration-[var(--duration-hover)] ease-[var(--ease-ledger)] focus-within:border-primary",
             sizeVariant === "sm" ? "h-[32px] text-[12.5px]" : "h-[38px] text-[13px]",
             className,
           )}
@@ -46,7 +46,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
         ref={ref}
         type={type}
         className={cn(
-          "w-full rounded-[8px] border border-border bg-surface text-ink transition-all duration-[var(--duration-hover)] ease-[var(--ease-ledger)] placeholder:text-ink-faint hover:border-line-strong focus:border-primary focus:shadow-[0_0_0_3px_rgba(11,85,139,0.12)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-50",
+          "w-full rounded-[8px] border border-border bg-surface text-ink transition-all duration-[var(--duration-hover)] ease-[var(--ease-ledger)] placeholder:text-ink-faint hover:border-line-strong focus:border-primary focus:outline-none disabled:cursor-not-allowed disabled:opacity-50",
           sizeVariant === "sm"
             ? "h-[32px] px-2.5 text-[12.5px]"
             : "h-[38px] px-3 text-[13px]",

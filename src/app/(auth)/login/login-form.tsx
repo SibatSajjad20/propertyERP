@@ -19,7 +19,7 @@ const loginSchema = z.object({
 type LoginValues = z.infer<typeof loginSchema>;
 
 const fieldClassName =
-  "h-11 w-full rounded-[8px] border border-line bg-[#F8FAFC] text-[13px] text-ink outline-none placeholder:text-ink-faint focus-visible:border-primary focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)] disabled:cursor-not-allowed disabled:opacity-50";
+  "h-11 w-full rounded-[8px] border border-line bg-[#F8FAFC] text-[13px] text-ink outline-none placeholder:text-ink-faint focus:border-primary disabled:cursor-not-allowed disabled:opacity-50";
 
 export function LoginForm() {
   const [formError, setFormError] = useState<string | null>(null);

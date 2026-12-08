@@ -307,7 +307,7 @@ export function MergeUnitsDialog({
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Search available units…"
-                  className="h-8 w-full rounded-[8px] border border-line bg-surface pr-2.5 pl-8 text-[12px] text-ink placeholder:text-ink-faint focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)]"
+                  className="h-8 w-full rounded-[8px] border border-line bg-surface pr-2.5 pl-8 text-[12px] text-ink outline-none placeholder:text-ink-faint focus:border-primary"
                 />
               </div>
             </div>

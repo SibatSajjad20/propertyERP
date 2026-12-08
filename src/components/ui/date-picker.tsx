@@ -269,7 +269,7 @@ export function DatePicker({
             disabled={disabled}
             className={cn(
               "flex h-9 w-full cursor-pointer items-center justify-between rounded-[8px] border border-line bg-surface px-3 py-1.5 text-left font-sans text-[13px] text-ink shadow-xs transition-colors",
-              "hover:border-line-hover focus:border-primary focus:ring-1 focus:ring-primary/20 focus:outline-none",
+              "hover:border-line-hover focus:border-primary focus:outline-none focus-visible:border-primary focus-visible:outline-none",
               disabled && "cursor-not-allowed bg-subtle/50 opacity-60",
               !value && "text-ink-muted",
               triggerClassName,

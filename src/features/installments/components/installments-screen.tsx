@@ -734,7 +734,7 @@ export function InstallmentsScreen({
               {/* Schedule & Payment History Tabs */}
               <Tabs defaultValue="schedule" className="w-full space-y-4">
                 <div className="flex items-center justify-between border-b border-line">
-                  <TabsList>
+                  <TabsList className="mb-0 border-b-0">
                     <TabsTrigger value="schedule">
                       Installment Schedule ({currentBooking.schedule.length})
                     </TabsTrigger>

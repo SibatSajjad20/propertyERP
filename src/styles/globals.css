@@ -190,11 +190,24 @@ input[type="number"],
   font-family: var(--font-sans);
 }
 
-/* Focus ring: 2px primary at 30% + primary border */
-:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: var(--focus-ring-offset);
-  border-color: var(--primary);
+@layer base {
+  /* Focus ring for non-input interactive elements */
+  :focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: var(--focus-ring-offset);
+    border-color: var(--primary);
+  }
+
+  /* Inputs, textareas, and selects use border-color focus without an outer ring */
+  input:not([type="checkbox"]):not([type="radio"]):focus,
+  input:not([type="checkbox"]):not([type="radio"]):focus-visible,
+  textarea:focus,
+  textarea:focus-visible,
+  select:focus,
+  select:focus-visible {
+    outline: none;
+    border-color: var(--primary);
+  }
 }
 
 ::selection {

@@ -32,7 +32,7 @@ export const SelectTrigger = React.forwardRef<
   <SelectPrimitive.Trigger
     ref={ref}
     className={cn(
-      "flex w-full items-center justify-between rounded-[8px] border border-border bg-surface text-ink transition-all duration-[var(--duration-hover)] ease-[var(--ease-ledger)] select-none hover:border-line-strong focus:outline-none focus-visible:border-primary focus-visible:shadow-[0_0_0_3px_rgba(11,85,139,0.12)] disabled:cursor-not-allowed disabled:opacity-50",
+      "flex w-full items-center justify-between rounded-[8px] border border-border bg-surface text-ink transition-all duration-[var(--duration-hover)] ease-[var(--ease-ledger)] select-none hover:border-line-strong focus:border-primary focus:outline-none focus-visible:border-primary focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50",
       size === "sm" ? "h-[32px] px-2.5 text-[12.5px]" : "h-[38px] px-3 text-[13px]",
       className,
     )}
