@@ -14,6 +14,7 @@ import {
   nextOfKin,
   payments,
   refunds,
+  reservationPayments,
   reservations,
   sales,
 } from "@/db/schema/sales";
@@ -568,6 +569,7 @@ export const getReservationDetail = cache(async function getReservationDetail(
         expiresAt: reservations.expiresAt,
         durationDays: reservations.durationDays,
         tokenAmount: reservations.tokenAmount,
+        targetDownPayment: reservations.targetDownPayment,
         tokenPaymentMethod: reservations.tokenPaymentMethod,
         tokenChequeNo: reservations.tokenChequeNo,
         tokenBank: reservations.tokenBank,
@@ -633,15 +635,34 @@ export const getReservationDetail = cache(async function getReservationDetail(
       }
     }
 
-    const [kin] = await db
-      .select()
-      .from(nextOfKin)
-      .where(eq(nextOfKin.clientId, res.clientId))
-      .limit(1);
+    const [[kin], tokenPayments] = await Promise.all([
+      db.select().from(nextOfKin).where(eq(nextOfKin.clientId, res.clientId)).limit(1),
+      db
+        .select({
+          id: reservationPayments.id,
+          receiptNo: reservationPayments.receiptNo,
+          amount: reservationPayments.amount,
+          method: reservationPayments.method,
+          chequeNo: reservationPayments.chequeNo,
+          bank: reservationPayments.bank,
+          reference: reservationPayments.reference,
+          paidAt: reservationPayments.paidAt,
+          notes: reservationPayments.notes,
+          isVoided: reservationPayments.isVoided,
+          voidedAt: reservationPayments.voidedAt,
+          voidedReason: reservationPayments.voidedReason,
+          receivedByName: user.name,
+        })
+        .from(reservationPayments)
+        .leftJoin(user, eq(reservationPayments.receivedBy, user.id))
+        .where(eq(reservationPayments.reservationId, res.id))
+        .orderBy(asc(reservationPayments.paidAt)),
+    ]);
 
     return {
       reservation: res,
       nextOfKin: kin ?? null,
+      tokenPayments,
     };
   });
 });

@@ -96,6 +96,29 @@ export const agreementStatuses = ["DRAFT", "GENERATED", "SIGNED_UPLOADED"] as co
 export type AgreementStatus = (typeof agreementStatuses)[number];
 export const agreementStatusEnum = pgEnum("agreement_status", agreementStatuses);
 
+export const invoiceStatuses = [
+  "UNPAID",
+  "PARTIAL",
+  "PAID",
+  "OVERDUE",
+  "CANCELLED",
+] as const;
+export type InvoiceStatus = (typeof invoiceStatuses)[number];
+export const invoiceStatusEnum = pgEnum("invoice_status", invoiceStatuses);
+
+export const invoiceCategories = [
+  "TOKEN",
+  "DOWN_PAYMENT",
+  "INSTALLMENT",
+  "BALLOON",
+  "POSSESSION",
+  "POST_POSSESSION",
+  "SURCHARGE",
+  "CONSOLIDATED",
+] as const;
+export type InvoiceCategory = (typeof invoiceCategories)[number];
+export const invoiceCategoryEnum = pgEnum("invoice_category", invoiceCategories);
+
 export const auditActions = [
   "CREATE",
   "UPDATE",
@@ -123,6 +146,11 @@ export const auditActions = [
   "SURCHARGE_EXEMPT",
   "AGREEMENT_CREATE",
   "AGREEMENT_UPLOAD",
+  "INVOICE_CREATE",
+  "INVOICE_CANCEL",
+  "RESERVATION_PAYMENT_RECORD",
+  "RESERVATION_PAYMENT_VOID",
+  "DOWN_PAYMENT_ADJUST",
 ] as const;
 export type AuditAction = (typeof auditActions)[number];
 export const auditActionEnum = pgEnum("audit_action", auditActions);

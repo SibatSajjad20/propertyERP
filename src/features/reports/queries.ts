@@ -28,6 +28,7 @@ import {
   nextOfKin,
   payments,
   refunds,
+  reservationPayments,
   reservations,
   sales,
 } from "@/db/schema/sales";
@@ -1668,9 +1669,47 @@ export async function getClientLedgerReport(
     // 2. Build Raw Ledger Entries for all time
     const rawEntries: LedgerRawEntry[] = [];
 
-    // Credits: Reservation Token Payments
+    // Credits: Reservation Token Payments (per-tranche from reservation_payments, with safe legacy fallback)
+    const clientResIds = clientReservations.map((r) => r.id);
+    const clientTokenTranches =
+      clientResIds.length > 0
+        ? await db
+            .select({
+              reservationId: reservationPayments.reservationId,
+              receiptNo: reservationPayments.receiptNo,
+              amount: reservationPayments.amount,
+              paidAt: reservationPayments.paidAt,
+            })
+            .from(reservationPayments)
+            .where(
+              and(
+                inArray(reservationPayments.reservationId, clientResIds),
+                eq(reservationPayments.isVoided, false),
+              ),
+            )
+            .orderBy(asc(reservationPayments.paidAt))
+        : [];
+
+    const tranchesByRes = new Map<string, typeof clientTokenTranches>();
+    for (const tp of clientTokenTranches) {
+      const list = tranchesByRes.get(tp.reservationId) ?? [];
+      list.push(tp);
+      tranchesByRes.set(tp.reservationId, list);
+    }
+
     for (const r of clientReservations) {
-      if (parseDecimal(r.tokenAmount || "0") > 0n) {
+      const tranches = tranchesByRes.get(r.id);
+      if (tranches && tranches.length > 0) {
+        for (const tp of tranches) {
+          rawEntries.push({
+            date: tp.paidAt,
+            description: `Reservation Token (${formatUnitDisplayCode(r.unitCode, r.categoryName)})`,
+            receiptNo: tp.receiptNo,
+            debitPkr: "0.00",
+            creditPkr: tp.amount,
+          });
+        }
+      } else if (parseDecimal(r.tokenAmount || "0") > 0n) {
         rawEntries.push({
           date: r.tokenPaidAt ?? r.startAt,
           description: `Reservation Token (${formatUnitDisplayCode(r.unitCode, r.categoryName)})`,
@@ -1921,9 +1960,10 @@ export async function getDetailedCollectionsReport(
     }
 
     const tokenConditions = [
-      sql`${reservations.tokenAmount} > 0`,
-      sql`coalesce(${reservations.tokenPaidAt}, ${reservations.startAt}) >= ${startIso}::timestamptz`,
-      sql`coalesce(${reservations.tokenPaidAt}, ${reservations.startAt}) <= ${endIso}::timestamptz`,
+      eq(reservationPayments.isVoided, false),
+      sql`${reservationPayments.amount} > 0`,
+      sql`${reservationPayments.paidAt} >= ${startIso}::timestamptz`,
+      sql`${reservationPayments.paidAt} <= ${endIso}::timestamptz`,
     ];
     if (floorFilter) tokenConditions.push(floorFilter);
     if (catFilter) tokenConditions.push(catFilter);
@@ -1933,6 +1973,7 @@ export async function getDetailedCollectionsReport(
           ilike(clients.fullName, searchTerm),
           ilike(clients.cnic, searchTerm),
           ilike(units.unitCode, searchTerm),
+          ilike(reservationPayments.receiptNo, searchTerm),
         )!,
       );
     }
@@ -1975,27 +2016,28 @@ export async function getDetailedCollectionsReport(
     const [tokenRows, paymentRows, overdueInstRows, directSaleRows] = await Promise.all([
       db
         .select({
-          id: reservations.id,
-          date: sql<Date>`coalesce(${reservations.tokenPaidAt}, ${reservations.startAt})`,
-          receiptNo: reservations.tokenReceiptNo,
+          id: reservationPayments.id,
+          date: reservationPayments.paidAt,
+          receiptNo: reservationPayments.receiptNo,
           clientName: clients.fullName,
           clientCnic: clients.cnic,
           clientPhone: clients.phone,
           unitCode: units.unitCode,
           floorName: floors.name,
           categoryName: categories.name,
-          method: reservations.tokenPaymentMethod,
-          amountPkr: reservations.tokenAmount,
-          notes: reservations.notes,
+          method: reservationPayments.method,
+          amountPkr: reservationPayments.amount,
+          notes: reservationPayments.notes,
           tokenAdjustedToBookingId: reservations.tokenAdjustedToBookingId,
         })
-        .from(reservations)
+        .from(reservationPayments)
+        .innerJoin(reservations, eq(reservationPayments.reservationId, reservations.id))
         .innerJoin(units, eq(reservations.unitId, units.id))
         .innerJoin(floors, eq(units.floorId, floors.id))
         .innerJoin(categories, eq(units.categoryId, categories.id))
         .innerJoin(clients, eq(reservations.clientId, clients.id))
         .where(and(...tokenConditions))
-        .orderBy(desc(reservations.startAt)),
+        .orderBy(desc(reservationPayments.paidAt)),
       db
         .select({
           id: payments.id,

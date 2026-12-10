@@ -96,7 +96,7 @@ export function BookingWizard({
     return units.find((u) => u.id === preselectedUnitId) ?? null;
   });
 
-  const [paymentState, setPaymentState] = React.useState({
+  const [paymentState, setPaymentState] = React.useState(() => ({
     discountType: "" as DiscountType | "",
     discountValue: "",
     discountReason: "",
@@ -111,6 +111,8 @@ export function BookingWizard({
     postPossessionValue: "0",
     postPossessionDueDate: "",
     adjustTokenAmount: true,
+    partialDownPayment: false,
+    amountReceivedNowPkr: "",
     plan: "MONTHLY" as PaymentPlan,
     installmentCount: 36,
     installmentRounding: "NEAREST_100" as InstallmentRoundingMode,
@@ -119,7 +121,7 @@ export function BookingWizard({
     chequeNo: "",
     bank: "",
     notes: "",
-  });
+  }));
 
   const [client, setClient] = React.useState<ClientInput>(() => ({
     title: "Mr",
@@ -432,6 +434,9 @@ export function BookingWizard({
             ? paymentState.postPossessionDueDate || undefined
             : undefined,
         adjustTokenAmount: paymentState.adjustTokenAmount,
+        amountReceivedNowPkr: paymentState.partialDownPayment
+          ? paymentState.amountReceivedNowPkr || "0"
+          : undefined,
         plan: paymentState.plan,
         installmentCount: paymentState.installmentCount,
         installmentRounding: paymentState.installmentRounding,
@@ -689,6 +694,8 @@ export function BookingWizard({
               reservationTokenAmount={reservationTokenAmount}
               reservationTokenReceiptNo={reservationTokenReceiptNo}
               adjustTokenAmount={paymentState.adjustTokenAmount}
+              partialDownPayment={paymentState.partialDownPayment}
+              amountReceivedNowPkr={paymentState.amountReceivedNowPkr}
               plan={paymentState.plan}
               installmentCount={paymentState.installmentCount}
               installmentRounding={paymentState.installmentRounding}

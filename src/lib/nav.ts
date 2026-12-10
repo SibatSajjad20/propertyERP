@@ -53,6 +53,11 @@ export const salesNav: AppNavItem[] = [
     action: "installments.read",
     countKey: "installmentsOverdue",
   },
+  {
+    href: "/billing" as Route,
+    label: "Receipts & Invoices",
+    action: "invoices.read",
+  },
   { href: "/agreements" as Route, label: "Agreements", action: "agreements.read" },
   { href: "/sold" as Route, label: "Sold", action: "sales.read", countKey: "soldTotal" },
 ];

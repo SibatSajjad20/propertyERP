@@ -91,6 +91,7 @@ export function ReservationWizard({
   const [customExpiryDate, setCustomExpiryDate] = React.useState("");
   const [includeToken, setIncludeToken] = React.useState(false);
   const [tokenAmount, setTokenAmount] = React.useState("");
+  const [targetDownPayment, setTargetDownPayment] = React.useState("");
   const [tokenPaymentMethod, setTokenPaymentMethod] =
     React.useState<PaymentMethod>("CASH");
   const [tokenChequeNo, setTokenChequeNo] = React.useState("");
@@ -166,6 +167,8 @@ export function ReservationWizard({
         durationDays,
         customExpiryDate: isCustomDate ? customExpiryDate : undefined,
         tokenAmount: includeToken ? tokenAmount : "0",
+        targetDownPayment:
+          includeToken && targetDownPayment.trim() ? targetDownPayment : undefined,
         tokenPaymentMethod: includeToken ? tokenPaymentMethod : undefined,
         tokenChequeNo: includeToken && tokenChequeNo ? tokenChequeNo : undefined,
         tokenBank: includeToken && tokenBank ? tokenBank : undefined,
@@ -236,7 +239,7 @@ export function ReservationWizard({
             onClick={handleNextStep}
             disabled={!canProceedStep2}
           >
-            Next: Duration & Notes
+            Next: Duration & Token
             <ArrowRight weight="light" className="size-4" />
           </Button>
         )}
@@ -339,7 +342,10 @@ export function ReservationWizard({
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Left Column (8 cols): Step Content */}
         <div
-          className={cn(selectedUnit ? "lg:col-span-8" : "lg:col-span-12", "space-y-6")}
+          className={cn(
+            selectedUnit && currentStep > 1 ? "lg:col-span-8" : "lg:col-span-12",
+            "space-y-6",
+          )}
         >
           {/* Step 1: Unit Selector */}
           {currentStep === 1 && (
@@ -356,10 +362,7 @@ export function ReservationWizard({
 
           {/* Step 2: Client Form */}
           {currentStep === 2 && (
-            <FormSection
-              title="Prospective Buyer Identity"
-              description="Personal and contact details of the applicant reserving the unit."
-            >
+            <Panel>
               <ClientForm
                 client={client}
                 nextOfKin={nextOfKin}
@@ -367,7 +370,7 @@ export function ReservationWizard({
                 onChangeNextOfKin={setNextOfKin}
                 showNextOfKin={true}
               />
-            </FormSection>
+            </Panel>
           )}
 
           {/* Step 3: Duration & Notes */}
@@ -428,6 +431,135 @@ export function ReservationWizard({
               </FormSection>
 
               <FormSection
+                title="Token Payment"
+                description="Optional token amount tracked in client records and deductible from down payment on booking conversion."
+              >
+                <div className="space-y-4">
+                  <label className="flex cursor-pointer items-center gap-2.5 text-[13px] font-medium text-ink">
+                    <Checkbox
+                      checked={includeToken}
+                      onCheckedChange={(v) => {
+                        const checked = Boolean(v);
+                        setIncludeToken(checked);
+                        if (
+                          checked &&
+                          !targetDownPayment.trim() &&
+                          selectedUnit?.computedPricePkr
+                        ) {
+                          const price = Number(
+                            String(selectedUnit.computedPricePkr).replace(/,/g, ""),
+                          );
+                          if (Number.isFinite(price) && price > 0) {
+                            setTargetDownPayment(String(Math.round(price * 0.25)));
+                          }
+                        }
+                      }}
+                    />
+                    <span>Record Token Amount (Optional)</span>
+                  </label>
+
+                  {includeToken && (
+                    <div className="grid grid-cols-1 gap-4 rounded-[8px] border border-line bg-subtle/30 p-4 sm:grid-cols-2">
+                      <div>
+                        <Label htmlFor="token-amount" className="mb-1 block text-[12px]">
+                          Token Amount Today (PKR) <span className="text-bad">*</span>
+                        </Label>
+                        <MoneyInput
+                          id="token-amount"
+                          value={tokenAmount}
+                          onValueChange={setTokenAmount}
+                          placeholder="e.g. 1,00,00,000"
+                        />
+                      </div>
+
+                      <div>
+                        <Label
+                          htmlFor="target-dp-amount"
+                          className="mb-1 block text-[12px]"
+                        >
+                          Target Down Payment (PKR, Optional)
+                        </Label>
+                        <MoneyInput
+                          id="target-dp-amount"
+                          value={targetDownPayment}
+                          onValueChange={setTargetDownPayment}
+                          placeholder="e.g. 2,00,00,000 (25%)"
+                        />
+                        <p className="mt-1 text-[11px] text-ink-muted">
+                          Tracks weekly token tranches toward full down payment.
+                        </p>
+                      </div>
+
+                      <div>
+                        <Label htmlFor="token-method" className="mb-1 block text-[12px]">
+                          Payment Method <span className="text-bad">*</span>
+                        </Label>
+                        <Select
+                          value={tokenPaymentMethod}
+                          onValueChange={(v) => setTokenPaymentMethod(v as PaymentMethod)}
+                        >
+                          <SelectTrigger id="token-method">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="CASH">Cash</SelectItem>
+                            <SelectItem value="CHEQUE">Cheque</SelectItem>
+                            <SelectItem value="BANK_TRANSFER">Bank Transfer</SelectItem>
+                            <SelectItem value="PAY_ORDER">Pay Order</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+
+                      {tokenPaymentMethod !== "CASH" && (
+                        <>
+                          <div>
+                            <Label
+                              htmlFor="token-cheque"
+                              className="mb-1 block text-[12px]"
+                            >
+                              Cheque / Instrument No
+                            </Label>
+                            <Input
+                              id="token-cheque"
+                              value={tokenChequeNo}
+                              onChange={(e) => setTokenChequeNo(e.target.value)}
+                              placeholder="e.g. CHQ-123456"
+                            />
+                          </div>
+                          <div>
+                            <Label
+                              htmlFor="token-bank"
+                              className="mb-1 block text-[12px]"
+                            >
+                              Bank Name
+                            </Label>
+                            <Input
+                              id="token-bank"
+                              value={tokenBank}
+                              onChange={(e) => setTokenBank(e.target.value)}
+                              placeholder="e.g. UBL Satellite Town"
+                            />
+                          </div>
+                        </>
+                      )}
+
+                      <div className="sm:col-span-2">
+                        <Label htmlFor="token-ref" className="mb-1 block text-[12px]">
+                          Token Reference (Optional)
+                        </Label>
+                        <Input
+                          id="token-ref"
+                          value={tokenReference}
+                          onChange={(e) => setTokenReference(e.target.value)}
+                          placeholder="Slip / receipt reference"
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </FormSection>
+
+              <FormSection
                 title="Reservation Notes"
                 description="Internal remarks or client requirements for this reservation."
               >
@@ -444,7 +576,7 @@ export function ReservationWizard({
         </div>
 
         {/* Right Column (4 cols): Sticky Hold Summary */}
-        {selectedUnit && (
+        {selectedUnit && currentStep > 1 && (
           <div className="space-y-5 lg:col-span-4">
             <div className="sticky top-20 space-y-5">
               <Panel title="Hold Summary" hint="Reservation overview">
@@ -488,6 +620,22 @@ export function ReservationWizard({
                           {expiryDate}
                         </span>
                       ),
+                    },
+                    {
+                      label: "Token",
+                      value:
+                        includeToken &&
+                        tokenAmount.trim() &&
+                        Number(tokenAmount.replace(/,/g, "")) > 0 ? (
+                          <span className="font-semibold text-ink tabular-nums">
+                            {formatPkr(tokenAmount)}{" "}
+                            <span className="font-normal text-ink-muted">
+                              ({tokenPaymentMethod.replace("_", " ")})
+                            </span>
+                          </span>
+                        ) : (
+                          <span className="text-ink-muted">No token (hold only)</span>
+                        ),
                     },
                   ]}
                 />

@@ -24,6 +24,7 @@ import {
   CalendarDots,
   ChartPie,
   FileText,
+  Invoice,
   SidebarSimple,
 } from "@phosphor-icons/react";
 import { cn } from "@/lib/cn";
@@ -63,6 +64,7 @@ const navIcons: Record<
   "/bookings": Receipt,
   "/reservations": ClockCountdown,
   "/installments": CalendarDots,
+  "/billing": Invoice,
   "/agreements": FileText,
   "/sold": Tag,
   "/reports": ChartPie,

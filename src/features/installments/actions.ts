@@ -14,6 +14,7 @@ import { formatDecimal, parseDecimal } from "@/lib/money";
 import { assertCan } from "@/lib/permissions";
 import { changeUnitStatusInTx } from "@/features/units/status-service";
 import { allocatePaymentReceiptNumber } from "@/features/sales/document-numbers";
+import { syncBookingInvoicesInTx } from "@/features/billing/sync";
 import {
   invalidateDashboardBundleCache,
   invalidateNavCountsCache,
@@ -420,6 +421,8 @@ export async function recordInstallmentPayment(input: unknown) {
       },
     });
 
+    await syncBookingInvoicesInTx(tx, booking.id);
+
     // Auto-move unit to SOLD if completed
     if (isCompleted && unit.status === "BOOKED") {
       await changeUnitStatusInTx(
@@ -641,6 +644,8 @@ export async function voidPayment(input: unknown) {
       },
     });
 
+    await syncBookingInvoicesInTx(tx, booking.id);
+
     return {
       paymentId: payment.id,
       bookingId: booking.id,
@@ -845,6 +850,8 @@ export async function editPayment(input: unknown) {
         newBookingStatus: newStatus,
       },
     });
+
+    await syncBookingInvoicesInTx(tx, booking.id);
 
     // If edited payment completes the booking, sync unit -> SOLD and create sales row
     if (allocationResult.isCompleted && unit.status === "BOOKED") {

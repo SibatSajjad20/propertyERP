@@ -4,7 +4,9 @@ import {
   agreements,
   bookings,
   documentCounters,
+  invoices,
   payments,
+  reservationPayments,
   reservations,
 } from "@/db/schema/sales";
 
@@ -14,6 +16,7 @@ export const PAYMENT_RECEIPT_COUNTER_KEY = "REC";
 export const BOOKING_COUNTER_KEY = "BOOKING";
 export const TOKEN_COUNTER_KEY = "TOKEN";
 export const AGREEMENT_COUNTER_KEY = "AGREEMENT";
+export const INVOICE_COUNTER_KEY = "INVOICE";
 
 export type DocumentNumbers = {
   serialNo: number;
@@ -163,10 +166,12 @@ export async function allocateTokenReceiptNumber(tx: Tx, date: Date): Promise<st
   const next = await incrementCounter(tx, TOKEN_COUNTER_KEY, year, async () => {
     const [maxRow] = await tx
       .select({
-        maxSeq: sql<number>`COALESCE(MAX(CASE WHEN SUBSTR(${reservations.tokenReceiptNo}, ${prefix.length + 1}) ~ '^[0-9]+$' THEN SUBSTR(${reservations.tokenReceiptNo}, ${prefix.length + 1})::int ELSE 0 END), 0)::int`,
+        maxSeq: sql<number>`GREATEST(
+          COALESCE((SELECT MAX(CASE WHEN SUBSTR(${reservations.tokenReceiptNo}, ${prefix.length + 1}) ~ '^[0-9]+$' THEN SUBSTR(${reservations.tokenReceiptNo}, ${prefix.length + 1})::int ELSE 0 END) FROM reservations WHERE ${reservations.tokenReceiptNo} LIKE ${prefix + "%"}), 0),
+          COALESCE((SELECT MAX(CASE WHEN SUBSTR(${reservationPayments.receiptNo}, ${prefix.length + 1}) ~ '^[0-9]+$' THEN SUBSTR(${reservationPayments.receiptNo}, ${prefix.length + 1})::int ELSE 0 END) FROM reservation_payments WHERE ${reservationPayments.receiptNo} LIKE ${prefix + "%"}), 0)
+        )::int`,
       })
-      .from(reservations)
-      .where(sql`${reservations.tokenReceiptNo} LIKE ${prefix + "%"}`);
+      .from(sql`(SELECT 1) AS _t`);
     return Number(maxRow?.maxSeq ?? 0);
   });
   return `${prefix}${String(next).padStart(4, "0")}`;
@@ -182,6 +187,21 @@ export async function allocateAgreementNumber(tx: Tx, date: Date): Promise<strin
       })
       .from(agreements)
       .where(sql`${agreements.agreementNo} LIKE ${prefix + "%"}`);
+    return Number(maxRow?.maxSeq ?? 0);
+  });
+  return `${prefix}${String(next).padStart(4, "0")}`;
+}
+
+export async function allocateInvoiceNumber(tx: Tx, date: Date): Promise<string> {
+  const year = date.getFullYear();
+  const prefix = `SM-INV-${year}-`;
+  const next = await incrementCounter(tx, INVOICE_COUNTER_KEY, year, async () => {
+    const [maxRow] = await tx
+      .select({
+        maxSeq: sql<number>`COALESCE(MAX(CASE WHEN SUBSTR(${invoices.invoiceNo}, ${prefix.length + 1}) ~ '^[0-9]+$' THEN SUBSTR(${invoices.invoiceNo}, ${prefix.length + 1})::int ELSE 0 END), 0)::int`,
+      })
+      .from(invoices)
+      .where(sql`${invoices.invoiceNo} LIKE ${prefix + "%"}`);
     return Number(maxRow?.maxSeq ?? 0);
   });
   return `${prefix}${String(next).padStart(4, "0")}`;

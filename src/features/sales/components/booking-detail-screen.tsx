@@ -80,11 +80,19 @@ import {
   KIN_ALL_DOC_TYPES,
 } from "@/features/documents/constants";
 import { currentDocuments } from "@/features/documents/required";
+import {
+  VoucherPreviewDialog,
+  type VoucherPreviewTarget,
+} from "@/features/billing/components/voucher-preview-dialog";
+import { CreateInvoiceDialog } from "@/features/billing/components/create-invoice-dialog";
+import type { BillingInvoiceListItem } from "@/features/billing/queries";
+import { AdjustDownPaymentDialog } from "./adjust-down-payment-dialog";
 
 interface BookingDetailScreenProps {
   data: any;
   role: UserRole;
   signatories?: Array<{ id: string; name: string; designation: string }>;
+  invoices?: BillingInvoiceListItem[];
   initialTab?: string;
 }
 
@@ -92,6 +100,7 @@ export function BookingDetailScreen({
   data,
   role,
   signatories = [],
+  invoices = [],
   initialTab = "overview",
 }: BookingDetailScreenProps) {
   const router = useRouter();
@@ -118,6 +127,17 @@ export function BookingDetailScreen({
   const [recordPaymentOpen, setRecordPaymentOpen] = React.useState(false);
   const [returnBookingOpen, setReturnBookingOpen] = React.useState(false);
   const [activeReceipt, setActiveReceipt] = React.useState<any>(null);
+  const [voucherTarget, setVoucherTarget] = React.useState<VoucherPreviewTarget | null>(
+    null,
+  );
+  const [invoiceDialogOpen, setInvoiceDialogOpen] = React.useState(false);
+  const [invoiceInitialMode, setInvoiceInitialMode] = React.useState<
+    "INSTALLMENTS" | "DOWN_PAYMENT" | "CONSOLIDATED_DUE" | undefined
+  >(undefined);
+  const [invoiceInitialInstId, setInvoiceInitialInstId] = React.useState<string | null>(
+    null,
+  );
+  const [adjustDpOpen, setAdjustDpOpen] = React.useState(false);
   const [downPaymentModalOpen, setDownPaymentModalOpen] = React.useState(false);
   const [selectedSignatoryId, setSelectedSignatoryId] = React.useState(
     signatories[0]?.id ?? "",
@@ -527,6 +547,23 @@ export function BookingDetailScreen({
               </a>
             </Button>
 
+            {/* Generate Invoice button */}
+            {isActive && (
+              <Button
+                variant="secondary"
+                size="md"
+                onClick={() => {
+                  setInvoiceInitialMode(undefined);
+                  setInvoiceInitialInstId(null);
+                  setInvoiceDialogOpen(true);
+                }}
+                className="gap-1.5"
+              >
+                <FileText weight="light" className="size-4" />
+                Generate Invoice
+              </Button>
+            )}
+
             {/* Record Payment primary button */}
             {isActive && (
               <Button
@@ -542,6 +579,60 @@ export function BookingDetailScreen({
           </div>
         }
       />
+
+      {/* Partial Down Payment Pending Banner */}
+      {isActive &&
+        parseDecimal(booking.paidTotal || "0") <
+          parseDecimal(booking.downPayment || "0") && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-reserved/35 bg-reserved/10 px-4 py-3 text-[13px]">
+            <div>
+              <span className="font-semibold text-ink">Down Payment Partially Paid</span>
+              <span className="ml-2 text-ink-muted tabular-nums">
+                Paid {formatPkr(booking.paidTotal || "0")} of{" "}
+                {formatPkr(booking.downPayment || "0")} · Shortfall:{" "}
+                <strong className="text-bad">
+                  {formatPkr(
+                    formatDecimal(
+                      parseDecimal(booking.downPayment || "0") -
+                        parseDecimal(booking.paidTotal || "0"),
+                    ),
+                  )}
+                </strong>
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setInvoiceInitialMode("DOWN_PAYMENT");
+                  setInvoiceInitialInstId(null);
+                  setInvoiceDialogOpen(true);
+                }}
+              >
+                <FileText weight="light" className="size-3.5" />
+                <span>Send DP Invoice</span>
+              </Button>
+              {isAdmin && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setAdjustDpOpen(true)}
+                >
+                  <span>Roll Shortfall to Installments</span>
+                </Button>
+              )}
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => setRecordPaymentOpen(true)}
+              >
+                <Plus weight="light" className="size-3.5" />
+                <span>Record DP Tranche</span>
+              </Button>
+            </div>
+          </div>
+        )}
 
       {/* 5-Cell StatStrip */}
       <StatStrip columns="1.05fr 1.05fr 1.15fr 1.05fr 1.15fr">
@@ -854,9 +945,7 @@ export function BookingDetailScreen({
                     <th className="px-5 py-2.5 text-right font-medium">Paid</th>
                     <th className="px-5 py-2.5 text-right font-medium">Surcharge</th>
                     <th className="px-5 py-2.5 font-medium">Status</th>
-                    {isAdmin && (
-                      <th className="px-5 py-2.5 text-right font-medium">Policy</th>
-                    )}
+                    <th className="px-5 py-2.5 text-right font-medium">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line/60">
@@ -949,9 +1038,23 @@ export function BookingDetailScreen({
                             <Badge tone="muted">Cancelled</Badge>
                           )}
                         </td>
-                        {isAdmin && (
-                          <td className="px-5 py-2.5 text-right">
-                            {hasSurchargeDue ? (
+                        <td className="px-5 py-2.5 text-right">
+                          <div className="inline-flex items-center justify-end gap-1.5">
+                            {isActive && !isPaid && inst.status !== "CANCELLED" && (
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                onClick={() => {
+                                  setInvoiceInitialInstId(inst.id);
+                                  setInvoiceDialogOpen(true);
+                                }}
+                                title="Generate Payment Invoice for this installment"
+                              >
+                                <FileText weight="light" className="size-3.5" />
+                                <span>Invoice</span>
+                              </Button>
+                            )}
+                            {isAdmin && hasSurchargeDue ? (
                               <Button
                                 variant="secondary"
                                 size="sm"
@@ -962,11 +1065,13 @@ export function BookingDetailScreen({
                               >
                                 Waive
                               </Button>
-                            ) : (
-                              <span className="text-[11px] text-ink-faint">—</span>
-                            )}
-                          </td>
-                        )}
+                            ) : null}
+                            {!(isActive && !isPaid && inst.status !== "CANCELLED") &&
+                              !(isAdmin && hasSurchargeDue) && (
+                                <span className="text-[11px] text-ink-faint">—</span>
+                              )}
+                          </div>
+                        </td>
                       </tr>
                     );
                   })}
@@ -1095,6 +1200,100 @@ export function BookingDetailScreen({
               </table>
             </div>
           </div>
+
+          {/* Issued Invoices Table */}
+          {invoices.length > 0 && (
+            <div className="card overflow-hidden">
+              <div className="flex items-center justify-between border-b border-line bg-subtle/40 px-5 py-3">
+                <div>
+                  <h3 className="text-[14px] font-semibold text-ink">
+                    Issued Payment Invoices
+                  </h3>
+                  <p className="text-[12px] text-ink-muted">
+                    Payment reminder invoices issued for this booking.
+                  </p>
+                </div>
+                <span className="font-sans text-[12px] text-ink-muted tabular-nums">
+                  {invoices.length} invoices
+                </span>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse text-left text-[13px]">
+                  <thead className="border-b border-line bg-surface text-ink-muted select-none">
+                    <tr>
+                      <th className="px-5 py-2.5 font-medium">Invoice No</th>
+                      <th className="px-5 py-2.5 font-medium">For</th>
+                      <th className="px-5 py-2.5 font-medium">Due Date</th>
+                      <th className="px-5 py-2.5 text-right font-medium">Amount Due</th>
+                      <th className="px-5 py-2.5 font-medium">Status</th>
+                      <th className="px-5 py-2.5 text-right font-medium">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-line/60">
+                    {invoices.map((inv) => (
+                      <tr key={inv.id} className="hover:bg-[#F8FAFC]">
+                        <td className="px-5 py-2.5 font-sans font-semibold text-primary tabular-nums">
+                          {inv.invoiceNo}
+                        </td>
+                        <td className="px-5 py-2.5 text-ink">{inv.title}</td>
+                        <td className="px-5 py-2.5 text-ink-muted tabular-nums">
+                          {new Date(inv.dueDate).toLocaleDateString("en-GB", {
+                            day: "2-digit",
+                            month: "short",
+                            year: "numeric",
+                          })}
+                        </td>
+                        <td className="px-5 py-2.5 text-right font-semibold text-ink tabular-nums">
+                          {formatPkr(inv.amountDuePkr)}
+                        </td>
+                        <td className="px-5 py-2.5">
+                          <Badge
+                            tone={
+                              inv.stamp.tone === "success"
+                                ? "available"
+                                : inv.stamp.tone === "danger"
+                                  ? "sold"
+                                  : inv.stamp.tone === "warning"
+                                    ? "accent"
+                                    : inv.stamp.tone === "info"
+                                      ? "primary"
+                                      : "muted"
+                            }
+                          >
+                            {inv.stamp.label}
+                          </Badge>
+                        </td>
+                        <td className="px-5 py-2.5 text-right">
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={() =>
+                              setVoucherTarget({
+                                kind: "INVOICE",
+                                id: inv.id,
+                                voucherNo: inv.invoiceNo,
+                                title: inv.title,
+                                amountPkr: inv.amountDuePkr,
+                                clientName: booking.clientName,
+                                clientPhone: booking.clientPhone,
+                                unitCode: booking.unitCode,
+                                dueDate: inv.dueDate,
+                                stampLabel: inv.stamp.label,
+                                stampTone: inv.stamp.tone,
+                              })
+                            }
+                          >
+                            <FileText weight="light" className="size-3.5" />
+                            <span>View / Share</span>
+                          </Button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
 
           {/* Refunds & Reversals Card */}
           {refunds && refunds.length > 0 && (
@@ -1493,12 +1692,63 @@ export function BookingDetailScreen({
         </DialogContent>
       </Dialog>
 
-      {/* Printable Receipt Dialog */}
-      <PrintableReceiptDialog
-        open={Boolean(activeReceipt)}
-        onOpenChange={(open) => !open && setActiveReceipt(null)}
-        receipt={activeReceipt}
+      {/* Unified Payment Receipt & Invoice Preview Dialog */}
+      <VoucherPreviewDialog
+        open={Boolean(activeReceipt) || Boolean(voucherTarget)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setActiveReceipt(null);
+            setVoucherTarget(null);
+          }
+        }}
+        target={
+          voucherTarget ??
+          (activeReceipt
+            ? {
+                kind: "RECEIPT",
+                source: "payment",
+                id: activeReceipt.id || activeReceipt.receiptNo,
+                voucherNo: activeReceipt.receiptNo,
+                amountPkr: activeReceipt.amountPkr,
+                clientName: activeReceipt.clientName,
+                clientPhone: activeReceipt.clientPhone,
+                unitCode: activeReceipt.unitCode,
+              }
+            : null)
+        }
+        defaultCopyMode={voucherTarget?.kind === "INVOICE" ? "client" : "dual"}
       />
+
+      {/* Create Payment Invoice Dialog */}
+      <CreateInvoiceDialog
+        open={invoiceDialogOpen}
+        onOpenChange={setInvoiceDialogOpen}
+        bookingId={booking.id}
+        bookingNo={booking.bookingNo}
+        unitCode={formatUnitDisplayCode(booking.unitCode, booking.categoryName || "")}
+        clientName={booking.clientName}
+        clientPhone={booking.clientPhone}
+        downPaymentRequired={booking.downPayment}
+        paidTotal={booking.paidTotal}
+        installments={installments}
+        initialMode={invoiceInitialMode}
+        initialInstallmentId={invoiceInitialInstId}
+      />
+
+      {/* Admin Roll Down Payment Shortfall into Installments Dialog */}
+      {isAdmin && isActive && (
+        <AdjustDownPaymentDialog
+          open={adjustDpOpen}
+          onOpenChange={setAdjustDpOpen}
+          bookingId={booking.id}
+          bookingNo={booking.bookingNo}
+          unitCode={formatUnitDisplayCode(booking.unitCode, booking.categoryName || "")}
+          netPricePkr={booking.netPrice}
+          downPaymentPkr={booking.downPayment}
+          paidTotalPkr={booking.paidTotal}
+          installments={installments}
+        />
+      )}
 
       {/* Waive Installment Surcharge Dialog (ADMIN) */}
       <Dialog

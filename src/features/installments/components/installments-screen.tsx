@@ -41,6 +41,7 @@ import {
 import { VoidPaymentDialog, type VoidPaymentDialogProps } from "./void-payment-dialog";
 import { RecordPaymentDialog } from "./record-payment-dialog";
 import { RescheduleDialog } from "./reschedule-dialog";
+import { CreateInvoiceDialog } from "@/features/billing/components/create-invoice-dialog";
 
 export interface InstallmentsScreenProps {
   initialSummary: DueThisWeekSummary;
@@ -130,6 +131,10 @@ export function InstallmentsScreen({
   const [editPaymentModalOpen, setEditPaymentModalOpen] = React.useState(false);
   const [voidPaymentModalOpen, setVoidPaymentModalOpen] = React.useState(false);
   const [rescheduleModalOpen, setRescheduleModalOpen] = React.useState(false);
+  const [invoiceModalOpen, setInvoiceModalOpen] = React.useState(false);
+  const [invoiceInitialInstId, setInvoiceInitialInstId] = React.useState<string | null>(
+    null,
+  );
 
   // Active target objects for modals
   const [activeReceipt, setActiveReceipt] = React.useState<PrintableReceiptData | null>(
@@ -647,6 +652,17 @@ export function InstallmentsScreen({
                       </Button>
                     )}
                     <Button
+                      variant="secondary"
+                      size="md"
+                      onClick={() => {
+                        setInvoiceInitialInstId(null);
+                        setInvoiceModalOpen(true);
+                      }}
+                    >
+                      <FileText weight="light" className="size-4" />
+                      Generate Invoice
+                    </Button>
+                    <Button
                       variant="primary"
                       size="md"
                       onClick={() => setRecordModalOpen(true)}
@@ -765,6 +781,7 @@ export function InstallmentsScreen({
                             <th className="px-4 text-right font-medium">Balance</th>
                             <th className="px-4 font-medium">Receipt #</th>
                             <th className="px-4 font-medium">Status</th>
+                            <th className="px-4 text-right font-medium">Invoice</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-line">
@@ -836,6 +853,24 @@ export function InstallmentsScreen({
                                   )}
                                   {inst.status === "CANCELLED" && (
                                     <Pill tone="muted">Cancelled</Pill>
+                                  )}
+                                </td>
+                                <td className="px-4 py-2.5 text-right">
+                                  {inst.status !== "PAID" &&
+                                  inst.status !== "CANCELLED" ? (
+                                    <Button
+                                      variant="secondary"
+                                      size="sm"
+                                      onClick={() => {
+                                        setInvoiceInitialInstId(inst.id);
+                                        setInvoiceModalOpen(true);
+                                      }}
+                                    >
+                                      <FileText weight="light" className="size-3.5" />
+                                      <span>Invoice</span>
+                                    </Button>
+                                  ) : (
+                                    <span className="text-[11px] text-ink-faint">—</span>
                                   )}
                                 </td>
                               </tr>
@@ -1061,6 +1096,24 @@ export function InstallmentsScreen({
           onOpenChange={setRescheduleModalOpen}
           booking={currentBooking}
           onSuccess={() => refetchProfile()}
+        />
+      )}
+
+      {/* Generate Payment Invoice Dialog */}
+      {currentBooking && clientProfile && (
+        <CreateInvoiceDialog
+          open={invoiceModalOpen}
+          onOpenChange={setInvoiceModalOpen}
+          bookingId={currentBooking.id}
+          bookingNo={currentBooking.bookingNo}
+          unitCode={currentBooking.unit.unitCode}
+          clientName={clientProfile.client.fullName}
+          clientPhone={clientProfile.client.phone}
+          downPaymentRequired={currentBooking.downPayment}
+          paidTotal={currentBooking.paidTotal}
+          installments={currentBooking.schedule}
+          initialInstallmentId={invoiceInitialInstId}
+          onCreated={() => refetchProfile()}
         />
       )}
     </div>

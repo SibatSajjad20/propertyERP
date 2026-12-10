@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unused-vars */
 "use server";
 
-import { and, desc, eq, gt, isNull, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, isNull, or, sql } from "drizzle-orm";
 import { revalidatePath, revalidateTag } from "next/cache";
 import type { z } from "zod";
 import { db } from "@/db";
@@ -16,6 +16,7 @@ import {
   payments,
   receipts,
   refunds,
+  reservationPayments,
   reservations,
   sales,
 } from "@/db/schema/sales";
@@ -28,6 +29,13 @@ import {
   allocateTokenReceiptNumber,
 } from "./document-numbers";
 import { requiredDocumentErrorMessage } from "@/features/documents/required";
+import {
+  cancelReservationInvoicesInTx,
+  syncBookingInvoicesInTx,
+  syncReservationInvoicesInTx,
+} from "@/features/billing/sync";
+import { recalculateInstallmentAllocations } from "@/features/installments/calculator";
+import { computeDownPaymentRollover } from "./down-payment-rollover";
 import { units } from "@/db/schema/units";
 import { invalidateDashboardBundleCache } from "@/features/dashboard/queries";
 import { formatCnic } from "./schema";
@@ -126,6 +134,7 @@ import {
   MAX_SALES_DISCOUNT_PERCENT,
 } from "./calculator";
 import {
+  adjustDownPaymentShortfallSchema,
   buybackSaleSchema,
   cancelReservationSchema,
   createBookingSchema,
@@ -133,7 +142,9 @@ import {
   createReservationSchema,
   extendReservationSchema,
   recordPaymentSchema,
+  recordReservationTokenPaymentSchema,
   returnBookingSchema,
+  voidReservationTokenPaymentSchema,
 } from "./schema";
 
 function revalidateSalesPaths(unitId?: string, bookingId?: string) {
@@ -143,6 +154,7 @@ function revalidateSalesPaths(unitId?: string, bookingId?: string) {
   revalidatePath("/inventory");
   revalidatePath("/bookings");
   revalidatePath("/reservations");
+  revalidatePath("/billing");
   revalidatePath("/sold");
   revalidatePath("/");
   if (unitId) revalidatePath(`/units/${unitId}`);
@@ -244,6 +256,10 @@ export async function createReservation(input: unknown) {
       parsed.tokenAmount && parsed.tokenAmount.trim() !== ""
         ? parseDecimal(parsed.tokenAmount)
         : 0n;
+    const targetDpPaisa =
+      parsed.targetDownPayment && parsed.targetDownPayment.trim() !== ""
+        ? parseDecimal(parsed.targetDownPayment)
+        : 0n;
     const hasToken = tokenPaisa > 0n;
     if (hasToken && !parsed.tokenPaymentMethod) {
       throw new ValidationError("Select a payment method for the token amount.");
@@ -260,6 +276,7 @@ export async function createReservation(input: unknown) {
         durationDays: parsed.durationDays,
         status: "ACTIVE",
         tokenAmount: formatDecimal(tokenPaisa),
+        targetDownPayment: targetDpPaisa > 0n ? formatDecimal(targetDpPaisa) : null,
         tokenPaymentMethod: hasToken ? (parsed.tokenPaymentMethod ?? "CASH") : null,
         tokenChequeNo: hasToken ? parsed.tokenChequeNo?.trim() || null : null,
         tokenBank: hasToken ? parsed.tokenBank?.trim() || null : null,
@@ -272,6 +289,22 @@ export async function createReservation(input: unknown) {
       .returning();
 
     if (!reservation) throw new Error("Failed to create reservation");
+
+    if (hasToken && tokenReceiptNo) {
+      await tx.insert(reservationPayments).values({
+        reservationId: reservation.id,
+        receiptNo: tokenReceiptNo,
+        amount: formatDecimal(tokenPaisa),
+        method: parsed.tokenPaymentMethod ?? "CASH",
+        chequeNo: parsed.tokenChequeNo?.trim() || null,
+        bank: parsed.tokenBank?.trim() || null,
+        reference: parsed.tokenReference?.trim() || null,
+        paidAt: startAt,
+        notes: parsed.notes?.trim() || "Initial token payment",
+        receivedBy: session.user.id,
+      });
+    }
+
     return reservation;
   });
 
@@ -340,6 +373,11 @@ export async function cancelReservation(input: unknown) {
       .returning();
 
     if (!updatedRes) throw new Error("Failed to cancel reservation");
+    await cancelReservationInvoicesInTx(
+      tx,
+      res.id,
+      `Reservation cancelled: ${parsed.reason}`,
+    );
     return updatedRes;
   });
 
@@ -598,7 +636,25 @@ export async function createBooking(input: unknown) {
       const bookedAt = new Date();
       const numbers = await allocateDocumentNumbers(tx, unit.unitCode, bookedAt);
 
-      const isFullyPaid = downPaymentPaisa >= netPricePaisa;
+      const netDownPaymentPayablePaisa = parseDecimal(schedule.payableDownPaymentNowPkr);
+      const tokenAdjustedPaisa = parseDecimal(schedule.tokenAdjustedPkr);
+      const receivedNowPaisa =
+        parsed.amountReceivedNowPkr !== undefined &&
+        parsed.amountReceivedNowPkr.trim() !== ""
+          ? parseDecimal(parsed.amountReceivedNowPkr)
+          : netDownPaymentPayablePaisa;
+
+      if (receivedNowPaisa < 0n) {
+        throw new ValidationError("Amount received today cannot be negative.");
+      }
+      if (receivedNowPaisa > netDownPaymentPayablePaisa) {
+        throw new ValidationError(
+          `Amount received today (${formatDecimal(receivedNowPaisa)}) cannot exceed the down payment payable now (${formatDecimal(netDownPaymentPayablePaisa)}). Record additional payments after creating the booking.`,
+        );
+      }
+
+      const initialPaidTotalPaisa = tokenAdjustedPaisa + receivedNowPaisa;
+      const isFullyPaid = initialPaidTotalPaisa >= netPricePaisa;
 
       const persistedBalloonType =
         effectiveBalloonType === "REMAINING_PERCENT" ? "AMOUNT" : effectiveBalloonType;
@@ -642,7 +698,7 @@ export async function createBooking(input: unknown) {
           installmentCount: parsed.installmentCount,
           startDate: new Date(parsed.startDate),
           status: isFullyPaid ? "COMPLETED" : "ACTIVE",
-          paidTotal: schedule.downPaymentPkr,
+          paidTotal: formatDecimal(initialPaidTotalPaisa),
           salesAgent: session.user.name,
           bookingOffice: "SARDAR'S MALL",
           createdBy: session.user.id,
@@ -662,6 +718,7 @@ export async function createBooking(input: unknown) {
             updatedAt: new Date(),
           })
           .where(eq(reservations.id, activeReservation.id));
+        await syncReservationInvoicesInTx(tx, activeReservation.id);
       }
 
       // Insert installments (REGULAR + BALLOON + POSSESSION)
@@ -680,26 +737,27 @@ export async function createBooking(input: unknown) {
         );
       }
 
-      // Insert down payment transaction for the net amount collected now
+      // Insert down payment transaction for the actual amount collected today
       // (Token amount is already recorded on the reservation and adjusted above so reports never double-count)
-      const netDownPaymentPayablePaisa = parseDecimal(schedule.payableDownPaymentNowPkr);
-      if (netDownPaymentPayablePaisa > 0n) {
+      if (receivedNowPaisa > 0n) {
         const tokenNote =
-          parseDecimal(schedule.tokenAdjustedPkr) > 0n
+          tokenAdjustedPaisa > 0n
             ? ` (after Rs ${schedule.tokenAdjustedPkr} token adjustment)`
             : "";
+        const partialNote =
+          receivedNowPaisa < netDownPaymentPayablePaisa ? " [Partial Down Payment]" : "";
         await tx.insert(payments).values({
           bookingId: booking.id,
           receiptNo,
           category: "DOWN_PAYMENT",
-          amount: schedule.payableDownPaymentNowPkr,
+          amount: formatDecimal(receivedNowPaisa),
           surchargeAmount: "0.00",
           method: parsed.paymentMethod,
           chequeNo: parsed.chequeNo?.trim() || null,
           bank: parsed.bank?.trim() || null,
           reference: parsed.notes?.trim() || parsed.chequeNo?.trim() || "Down payment",
           paidAt: new Date(),
-          notes: `${parsed.notes?.trim() || "Down payment on booking"}${tokenNote}`,
+          notes: `${parsed.notes?.trim() || "Down payment on booking"}${partialNote}${tokenNote}`,
           receivedBy: session.user.id,
         });
       }
@@ -885,6 +943,8 @@ export async function returnBooking(input: unknown) {
         reason: parsed.reason,
       },
     });
+
+    await syncBookingInvoicesInTx(tx, booking.id);
 
     return refundRecord;
   });
@@ -1203,4 +1263,392 @@ export async function buybackSale(input: unknown) {
   logger.info({ buybackId: created.id, actorId: session.user.id }, "buyback completed");
   revalidateSalesPaths(parsed.unitId);
   return created;
+}
+
+export async function recordReservationTokenPayment(input: unknown) {
+  const session = await requireSession();
+  assertCan(session.user.role, "reservations.create");
+
+  const parsed = parseInput(recordReservationTokenPaymentSchema, input);
+  const amountPaisa = parseDecimal(parsed.amountPkr);
+  if (amountPaisa <= 0n) {
+    throw new ValidationError("Token payment amount must be greater than zero.");
+  }
+
+  const paidAt = parsed.paidAt ? new Date(parsed.paidAt) : new Date();
+  if (Number.isNaN(paidAt.getTime())) {
+    throw new ValidationError("Invalid payment date.");
+  }
+
+  const result = await db.transaction(async (tx) => {
+    const [res] = await tx
+      .select()
+      .from(reservations)
+      .where(eq(reservations.id, parsed.reservationId))
+      .for("update");
+
+    if (!res) throw new NotFoundError("Reservation not found");
+    if (res.status !== "ACTIVE") {
+      throw new ValidationError(
+        "Token tranches can only be recorded on an active reservation.",
+      );
+    }
+
+    const receiptNo = await nextTokenReceiptNumber(tx);
+    const [payment] = await tx
+      .insert(reservationPayments)
+      .values({
+        reservationId: res.id,
+        receiptNo,
+        amount: formatDecimal(amountPaisa),
+        method: parsed.method,
+        chequeNo: parsed.chequeNo?.trim() || null,
+        bank: parsed.bank?.trim() || null,
+        reference: parsed.reference?.trim() || null,
+        paidAt,
+        notes: parsed.notes?.trim() || null,
+        receivedBy: session.user.id,
+      })
+      .returning();
+
+    if (!payment) throw new Error("Failed to record token payment");
+
+    // Recompute exact total from all non-voided tranches
+    const activeTranches = await tx
+      .select({ amount: reservationPayments.amount })
+      .from(reservationPayments)
+      .where(
+        and(
+          eq(reservationPayments.reservationId, res.id),
+          eq(reservationPayments.isVoided, false),
+        ),
+      );
+    const newTotalPaisa = activeTranches.reduce(
+      (sum, row) => sum + parseDecimal(row.amount || "0"),
+      0n,
+    );
+
+    const now = new Date();
+    let nextExpiresAt = res.expiresAt;
+    let nextDurationDays = res.durationDays;
+    if (parsed.extendHold) {
+      const baseMs = Math.max(now.getTime(), new Date(res.expiresAt).getTime());
+      const addDays = parsed.extendDays ?? 7;
+      nextExpiresAt = new Date(baseMs + addDays * 24 * 60 * 60 * 1000);
+      nextDurationDays = res.durationDays + addDays;
+    }
+
+    await tx
+      .update(reservations)
+      .set({
+        tokenAmount: formatDecimal(newTotalPaisa),
+        tokenPaymentMethod: parsed.method,
+        tokenChequeNo: parsed.chequeNo?.trim() || res.tokenChequeNo,
+        tokenBank: parsed.bank?.trim() || res.tokenBank,
+        tokenReference: parsed.reference?.trim() || res.tokenReference,
+        tokenReceiptNo: res.tokenReceiptNo || receiptNo,
+        tokenPaidAt: paidAt,
+        expiresAt: nextExpiresAt,
+        durationDays: nextDurationDays,
+        updatedAt: now,
+      })
+      .where(eq(reservations.id, res.id));
+
+    await tx.insert(auditLog).values({
+      actorId: session.user.id,
+      entity: "reservation_payments",
+      entityId: payment.id,
+      action: "RESERVATION_PAYMENT_RECORD",
+      before: {
+        reservationId: res.id,
+        tokenAmount: res.tokenAmount,
+        expiresAt: res.expiresAt.toISOString(),
+      },
+      after: {
+        reservationId: res.id,
+        receiptNo,
+        trancheAmount: payment.amount,
+        newTotalTokenAmount: formatDecimal(newTotalPaisa),
+        method: parsed.method,
+        extendedHold: Boolean(parsed.extendHold),
+        expiresAt: nextExpiresAt.toISOString(),
+      },
+    });
+
+    await syncReservationInvoicesInTx(tx, res.id);
+
+    return {
+      payment,
+      newTotalTokenAmount: formatDecimal(newTotalPaisa),
+      unitId: res.unitId,
+      reservationId: res.id,
+    };
+  });
+
+  revalidateSalesPaths(result.unitId);
+  revalidatePath(`/reservations/${result.reservationId}`);
+  return result;
+}
+
+export async function voidReservationTokenPayment(input: unknown) {
+  const session = await requireSession();
+  assertCan(session.user.role, "reservations.void_payment");
+
+  const parsed = parseInput(voidReservationTokenPaymentSchema, input);
+
+  const result = await db.transaction(async (tx) => {
+    const [payment] = await tx
+      .select()
+      .from(reservationPayments)
+      .where(eq(reservationPayments.id, parsed.paymentId))
+      .for("update");
+
+    if (!payment) throw new NotFoundError("Token payment not found");
+    if (payment.isVoided) {
+      throw new ValidationError("This token payment is already voided.");
+    }
+
+    const [res] = await tx
+      .select()
+      .from(reservations)
+      .where(eq(reservations.id, payment.reservationId))
+      .for("update");
+
+    if (!res) throw new NotFoundError("Reservation not found");
+    if (res.status === "CONVERTED") {
+      throw new ValidationError(
+        "Cannot void a token tranche after the reservation has been converted to a booking.",
+      );
+    }
+
+    const now = new Date();
+    await tx
+      .update(reservationPayments)
+      .set({
+        isVoided: true,
+        voidedAt: now,
+        voidedReason: parsed.reason.trim(),
+        voidedBy: session.user.id,
+        updatedAt: now,
+      })
+      .where(eq(reservationPayments.id, payment.id));
+
+    const remaining = await tx
+      .select()
+      .from(reservationPayments)
+      .where(
+        and(
+          eq(reservationPayments.reservationId, res.id),
+          eq(reservationPayments.isVoided, false),
+        ),
+      )
+      .orderBy(asc(reservationPayments.paidAt));
+
+    const newTotalPaisa = remaining.reduce(
+      (sum, row) => sum + parseDecimal(row.amount || "0"),
+      0n,
+    );
+    const latest = remaining[remaining.length - 1] ?? null;
+
+    await tx
+      .update(reservations)
+      .set({
+        tokenAmount: formatDecimal(newTotalPaisa),
+        tokenPaymentMethod: latest ? latest.method : null,
+        tokenChequeNo: latest ? latest.chequeNo : null,
+        tokenBank: latest ? latest.bank : null,
+        tokenReference: latest ? latest.reference : null,
+        tokenPaidAt: latest ? latest.paidAt : null,
+        updatedAt: now,
+      })
+      .where(eq(reservations.id, res.id));
+
+    await tx.insert(auditLog).values({
+      actorId: session.user.id,
+      entity: "reservation_payments",
+      entityId: payment.id,
+      action: "RESERVATION_PAYMENT_VOID",
+      before: {
+        reservationId: res.id,
+        receiptNo: payment.receiptNo,
+        amount: payment.amount,
+        previousTotal: res.tokenAmount,
+      },
+      after: {
+        isVoided: true,
+        reason: parsed.reason.trim(),
+        newTotal: formatDecimal(newTotalPaisa),
+      },
+    });
+
+    await syncReservationInvoicesInTx(tx, res.id);
+
+    return {
+      unitId: res.unitId,
+      reservationId: res.id,
+      newTotalTokenAmount: formatDecimal(newTotalPaisa),
+    };
+  });
+
+  revalidateSalesPaths(result.unitId);
+  revalidatePath(`/reservations/${result.reservationId}`);
+  return result;
+}
+
+export async function adjustDownPaymentShortfall(input: unknown) {
+  const session = await requireSession();
+  assertCan(session.user.role, "bookings.adjust_down_payment");
+
+  const parsed = parseInput(adjustDownPaymentShortfallSchema, input);
+
+  const result = await db.transaction(async (tx) => {
+    const [booking] = await tx
+      .select()
+      .from(bookings)
+      .where(eq(bookings.id, parsed.bookingId))
+      .for("update");
+
+    if (!booking) throw new NotFoundError("Booking not found");
+    if (booking.status !== "ACTIVE") {
+      throw new ValidationError(
+        "Down payment shortfall can only be adjusted on an active booking.",
+      );
+    }
+
+    const bookingInsts = await tx
+      .select()
+      .from(installments)
+      .where(eq(installments.bookingId, booking.id))
+      .orderBy(asc(installments.seq));
+
+    const rollover = computeDownPaymentRollover({
+      netPricePkr: booking.netPrice,
+      currentDownPaymentPkr: booking.downPayment,
+      paidTotalPkr: booking.paidTotal,
+      rolloverAmountPkr: parsed.rolloverAmountPkr,
+      strategy: parsed.strategy,
+      dedicatedDueDate: parsed.dedicatedDueDate,
+      installments: bookingInsts.map((i) => ({
+        id: i.id,
+        seq: i.seq,
+        type: i.type,
+        label: i.label,
+        dueDate: i.dueDate,
+        amount: i.amount,
+        paidAmount: i.paidAmount,
+        status: i.status,
+      })),
+    });
+
+    if (!rollover.invariantValid) {
+      throw new ValidationError(
+        "Schedule adjustment failed the exact price invariant check. Please review the existing schedule first.",
+      );
+    }
+
+    const now = new Date();
+
+    // Update booking down payment to the adjusted figure
+    await tx
+      .update(bookings)
+      .set({
+        downPayment: rollover.newDownPaymentPkr,
+        downPaymentType: "AMOUNT",
+        downPaymentInputValue: rollover.newDownPaymentPkr,
+        updatedAt: now,
+      })
+      .where(eq(bookings.id, booking.id));
+
+    // Apply installment amount updates
+    for (const upd of rollover.updatedInstallments) {
+      await tx
+        .update(installments)
+        .set({ amount: upd.newAmountPkr, updatedAt: now })
+        .where(eq(installments.id, upd.id));
+    }
+
+    // Insert dedicated/possession adjustment installment if applicable
+    if (rollover.newInstallment) {
+      await tx.insert(installments).values({
+        bookingId: booking.id,
+        seq: rollover.newInstallment.seq,
+        type: rollover.newInstallment.type,
+        label: rollover.newInstallment.label,
+        dueDate: rollover.newInstallment.dueDate,
+        amount: rollover.newInstallment.amountPkr,
+        paidAmount: "0.00",
+        status: "PENDING",
+      });
+    }
+
+    // Recompute payment allocations with the updated down payment & schedule
+    const [refreshedInsts, bookingPayments] = await Promise.all([
+      tx
+        .select()
+        .from(installments)
+        .where(eq(installments.bookingId, booking.id))
+        .orderBy(asc(installments.seq)),
+      tx
+        .select()
+        .from(payments)
+        .where(eq(payments.bookingId, booking.id))
+        .orderBy(asc(payments.paidAt)),
+    ]);
+
+    const allocation = recalculateInstallmentAllocations({
+      booking: {
+        id: booking.id,
+        netPrice: booking.netPrice,
+        downPayment: rollover.newDownPaymentPkr,
+        tokenAdjustedAmount: booking.tokenAdjustedAmount,
+      },
+      installments: refreshedInsts,
+      payments: bookingPayments,
+      asOfDate: now,
+    });
+
+    for (const ri of allocation.installments) {
+      await tx
+        .update(installments)
+        .set({
+          paidAmount: ri.paidAmount,
+          status: ri.status,
+          receiptNos: ri.receiptNos,
+          updatedAt: now,
+        })
+        .where(eq(installments.id, ri.id));
+    }
+
+    await syncBookingInvoicesInTx(tx, booking.id);
+
+    await tx.insert(auditLog).values({
+      actorId: session.user.id,
+      entity: "booking",
+      entityId: booking.id,
+      action: "DOWN_PAYMENT_ADJUST",
+      before: {
+        downPayment: rollover.originalDownPaymentPkr,
+        paidTotal: booking.paidTotal,
+      },
+      after: {
+        downPayment: rollover.newDownPaymentPkr,
+        rolledShortfall: rollover.rolledShortfallPkr,
+        strategy: rollover.strategy,
+        updatedInstallmentCount: rollover.updatedInstallments.length,
+        addedInstallment: rollover.newInstallment?.label ?? null,
+        reason: parsed.reason.trim(),
+      },
+    });
+
+    return {
+      bookingId: booking.id,
+      unitId: booking.unitId,
+      rollover,
+    };
+  });
+
+  revalidateSalesPaths(result.unitId, result.bookingId);
+  revalidatePath("/installments");
+  revalidatePath("/reports/client-ledger");
+  return result;
 }

@@ -26,6 +26,12 @@ import { formatPkr } from "@/lib/money";
 import { reportPresets, type ReportPreset } from "../schema";
 import type { ClientLedgerReportData, ClientLedgerScheduleRow } from "../queries";
 import { OverdueNoticeDialog } from "./overdue-notice-dialog";
+import { createInvoice } from "@/features/billing/actions";
+import {
+  VoucherPreviewDialog,
+  type VoucherPreviewTarget,
+} from "@/features/billing/components/voucher-preview-dialog";
+import { toast } from "sonner";
 import { ReportTabs } from "./report-tabs";
 
 export interface ClientLedgerScreenProps {
@@ -128,6 +134,55 @@ function ClientLedgerScreenInner({
   const [noticeDialogOpen, setNoticeDialogOpen] = React.useState(false);
   const [selectedNoticeRow, setSelectedNoticeRow] =
     React.useState<ClientLedgerScheduleRow | null>(null);
+  const [creatingInvoice, setCreatingInvoice] = React.useState(false);
+  const [invoicePreview, setInvoicePreview] = React.useState<VoucherPreviewTarget | null>(
+    null,
+  );
+
+  const activeUnitRow = ledgerData?.units.find(
+    (u) => u.unitId === (ledgerData.selectedUnitId || ledgerData.units[0]?.unitId),
+  );
+  const activeBookingId = activeUnitRow?.bookingId || null;
+
+  async function handleGenerateLedgerInvoice() {
+    if (!activeBookingId || !ledgerData) return;
+    setCreatingInvoice(true);
+    try {
+      const created = await createInvoice({
+        bookingId: activeBookingId,
+        mode: "CONSOLIDATED_DUE",
+        includeSurcharge: true,
+      });
+      toast.success(`Invoice ${created.invoiceNo} generated!`);
+      setInvoicePreview({
+        kind: "INVOICE",
+        id: created.id,
+        voucherNo: created.invoiceNo,
+        title: created.title,
+        amountPkr: created.amountDue,
+        clientName: ledgerData.client.fullName,
+        clientPhone: ledgerData.client.phone,
+        unitCode: activeUnitRow?.unitCode,
+        dueDate: created.dueDate.toISOString(),
+        stampLabel:
+          created.status === "OVERDUE"
+            ? "OVERDUE"
+            : created.status === "PARTIAL"
+              ? "PARTIALLY PAID"
+              : "PAYMENT DUE",
+        stampTone:
+          created.status === "OVERDUE"
+            ? "danger"
+            : created.status === "PARTIAL"
+              ? "warning"
+              : "info",
+      });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to generate invoice");
+    } finally {
+      setCreatingInvoice(false);
+    }
+  }
 
   function handleOpenNotice(row: ClientLedgerScheduleRow | null) {
     setSelectedNoticeRow(row);
@@ -209,6 +264,18 @@ function ClientLedgerScreenInner({
           actions={
             ledgerData ? (
               <div className="flex flex-wrap items-center gap-2">
+                {hasOverdueRows && activeBookingId && (
+                  <Button
+                    variant="secondary"
+                    size="md"
+                    onClick={handleGenerateLedgerInvoice}
+                    disabled={creatingInvoice}
+                    className="gap-1.5"
+                  >
+                    <FileText weight="light" className="size-4 text-primary" />
+                    <span>{creatingInvoice ? "Generating..." : "Send Invoice"}</span>
+                  </Button>
+                )}
                 {hasOverdueRows && (
                   <Button
                     variant="secondary"
@@ -927,6 +994,15 @@ function ClientLedgerScreenInner({
           currentUserName={currentUserName}
         />
       )}
+
+      <VoucherPreviewDialog
+        open={Boolean(invoicePreview)}
+        onOpenChange={(open) => {
+          if (!open) setInvoicePreview(null);
+        }}
+        target={invoicePreview}
+        defaultCopyMode="client"
+      />
     </div>
   );
 }

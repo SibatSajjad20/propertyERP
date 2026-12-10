@@ -168,6 +168,9 @@ export const createReservationSchema = z.object({
   durationDays: z.number().int().min(1).max(365),
   customExpiryDate: z.string().optional(),
   tokenAmount: optionalMoneyField("Token amount must be a valid non-negative amount"),
+  targetDownPayment: optionalMoneyField(
+    "Target down payment must be a valid non-negative amount",
+  ),
   tokenPaymentMethod: z.enum(paymentMethods).optional(),
   tokenChequeNo: z.string().trim().max(50).optional(),
   tokenBank: z.string().trim().max(100).optional(),
@@ -183,6 +186,32 @@ export const cancelReservationSchema = z.object({
 export const extendReservationSchema = z.object({
   reservationId: z.string().uuid(),
   additionalDays: z.number().int().min(1).max(180),
+});
+
+export const recordReservationTokenPaymentSchema = z.object({
+  reservationId: z.string().uuid(),
+  amountPkr: moneyField("Token payment amount must be greater than 0"),
+  method: z.enum(paymentMethods),
+  chequeNo: z.string().trim().max(50).optional(),
+  bank: z.string().trim().max(100).optional(),
+  reference: z.string().trim().max(120).optional(),
+  paidAt: z.string().optional(),
+  notes: z.string().trim().max(500).optional(),
+  extendHold: z.boolean().optional().default(true),
+  extendDays: z.number().int().min(1).max(180).optional().default(7),
+});
+
+export const voidReservationTokenPaymentSchema = z.object({
+  paymentId: z.string().uuid(),
+  reason: z.string().trim().min(5, "A reason of at least 5 characters is required"),
+});
+
+export const adjustDownPaymentShortfallSchema = z.object({
+  bookingId: z.string().uuid(),
+  rolloverAmountPkr: optionalMoneyField("Adjustment amount must be valid"),
+  strategy: z.enum(["SPREAD_EVENLY", "DEDICATED_INSTALLMENT", "ADD_TO_POSSESSION"]),
+  dedicatedDueDate: z.string().optional(),
+  reason: z.string().trim().min(5, "A reason of at least 5 characters is required"),
 });
 
 export const createBookingSchema = z.object({
@@ -208,6 +237,9 @@ export const createBookingSchema = z.object({
   ),
   postPossessionDueDate: z.string().trim().optional(),
   adjustTokenAmount: z.boolean().optional().default(true),
+  amountReceivedNowPkr: optionalMoneyField(
+    "Amount received now must be a valid non-negative amount",
+  ),
   plan: z.enum(paymentPlans),
   installmentCount: z.number().int().min(1).max(120),
   installmentRounding: z.enum(installmentRoundingModes).default("NEAREST_100"),

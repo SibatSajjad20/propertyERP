@@ -54,6 +54,7 @@ import { DocumentsSection } from "@/features/documents/components/documents-sect
 import { buybackSale } from "../actions";
 import { calculateBuyback } from "../calculator";
 import { PrintableReceiptDialog } from "./printable-documents";
+import { VoucherPreviewDialog } from "@/features/billing/components/voucher-preview-dialog";
 
 interface SoldDetailScreenProps {
   data: any;
@@ -70,6 +71,7 @@ export function SoldDetailScreen({
   const [activeTab, setActiveTab] = React.useState("overview");
   const [buybackOpen, setBuybackOpen] = React.useState(false);
   const [receiptOpen, setReceiptOpen] = React.useState(false);
+  const [saleReceiptOpen, setSaleReceiptOpen] = React.useState(false);
   const [downPaymentModalOpen, setDownPaymentModalOpen] = React.useState(false);
   const [selectedSignatoryId, setSelectedSignatoryId] = React.useState(
     signatories[0]?.id ?? "",
@@ -250,6 +252,17 @@ export function SoldDetailScreen({
                 )}
               </DropdownMenuContent>
             </DropdownMenu>
+
+            {/* Payment Receipt button */}
+            <Button
+              variant="secondary"
+              size="md"
+              onClick={() => setSaleReceiptOpen(true)}
+              className="gap-1.5"
+            >
+              <Receipt weight="light" className="size-4" />
+              Payment Receipt
+            </Button>
 
             {/* Download PDF button */}
             <Button variant="secondary" size="md" asChild className="gap-1.5">
@@ -681,6 +694,23 @@ export function SoldDetailScreen({
           }}
         />
       )}
+      <VoucherPreviewDialog
+        open={saleReceiptOpen}
+        onOpenChange={setSaleReceiptOpen}
+        target={{
+          kind: "RECEIPT",
+          source: "sale",
+          id: item.id,
+          voucherNo: item.applicationFormNo || item.bookingNo || `SALE-${item.unitCode}`,
+          title: isDirect ? "Direct Sale — Full Payment" : "Full Settlement",
+          amountPkr: originalPrice,
+          clientName: item.clientName,
+          clientPhone: item.clientPhone,
+          unitCode: formatUnitDisplayCode(item.unitCode, item.categoryName || ""),
+          stampLabel: isBoughtBack ? "CANCELLED" : "PAID",
+          stampTone: isBoughtBack ? "muted" : "success",
+        }}
+      />
     </div>
   );
 }

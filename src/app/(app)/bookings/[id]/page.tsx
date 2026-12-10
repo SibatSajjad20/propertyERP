@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { listActiveSignatories } from "@/features/documents/receipts";
+import { getBookingInvoices } from "@/features/billing/queries";
 import { getBookingDetail, getBookingTitle } from "@/features/sales/queries";
 import { BookingDetailScreen } from "@/features/sales/components/booking-detail-screen";
 import { requireSession } from "@/lib/auth";
@@ -26,9 +27,10 @@ export default async function BookingDetailPage({
 
   const { id } = await params;
   const sp = searchParams ? await searchParams : undefined;
-  const [data, signatories] = await Promise.all([
+  const [data, signatories, bookingInvoices] = await Promise.all([
     getBookingDetail(id),
     listActiveSignatories(),
+    getBookingInvoices(id),
   ]);
   if (!data) notFound();
 
@@ -37,6 +39,7 @@ export default async function BookingDetailPage({
       data={data}
       role={session.user.role}
       signatories={signatories}
+      invoices={bookingInvoices}
       initialTab={sp?.tab}
     />
   );

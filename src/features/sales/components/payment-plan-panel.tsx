@@ -21,8 +21,8 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { Panel } from "@/components/ui/panel";
-import { FormSection } from "@/components/ui/form-section";
-import { formatPkr, parseDecimal } from "@/lib/money";
+import { Button } from "@/components/ui/button";
+import { formatDecimal, formatPkr, parseDecimal } from "@/lib/money";
 import { cn } from "@/lib/cn";
 import type {
   PaymentPlan,
@@ -57,6 +57,8 @@ export interface PaymentPlanStateFields {
   postPossessionValue: string;
   postPossessionDueDate: string;
   adjustTokenAmount: boolean;
+  partialDownPayment?: boolean;
+  amountReceivedNowPkr?: string;
   plan: PaymentPlan;
   installmentCount: number;
   installmentRounding: InstallmentRoundingMode;
@@ -86,6 +88,8 @@ interface PaymentPlanPanelProps {
   reservationTokenAmount?: string;
   reservationTokenReceiptNo?: string;
   adjustTokenAmount?: boolean;
+  partialDownPayment?: boolean;
+  amountReceivedNowPkr?: string;
   plan: PaymentPlan;
   installmentCount: number;
   installmentRounding?: InstallmentRoundingMode;
@@ -122,6 +126,8 @@ export function PaymentPlanPanel({
   reservationTokenAmount = "0",
   reservationTokenReceiptNo,
   adjustTokenAmount = true,
+  partialDownPayment = false,
+  amountReceivedNowPkr = "",
   plan,
   installmentCount,
   installmentRounding = "NEAREST_100",
@@ -374,6 +380,74 @@ export function PaymentPlanPanel({
         hint="Base list price and applicable promotional discount"
       >
         <div className="space-y-4">
+          {parseDecimal(schedule.payableDownPaymentNowPkr || "0") > 0n && (
+            <div className="rounded-[8px] border border-line bg-subtle/40 p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="flex cursor-pointer items-center gap-2 text-[12.5px] font-medium text-ink">
+                  <Checkbox
+                    checked={partialDownPayment}
+                    onCheckedChange={(v) => {
+                      const next = Boolean(v);
+                      onChange({
+                        partialDownPayment: next,
+                        amountReceivedNowPkr: next ? amountReceivedNowPkr : "",
+                      });
+                    }}
+                  />
+                  <span>Client is paying partial down payment today</span>
+                </label>
+                <span className="text-[12px] text-ink-muted tabular-nums">
+                  Full payable today:{" "}
+                  <strong className="text-ink">
+                    {formatPkr(schedule.payableDownPaymentNowPkr)}
+                  </strong>
+                </span>
+              </div>
+
+              {partialDownPayment && (
+                <div className="mt-3 grid grid-cols-1 items-end gap-3 sm:grid-cols-2">
+                  <div>
+                    <Label
+                      htmlFor="amount-received-now"
+                      className="mb-1 block text-[12px]"
+                    >
+                      Amount Received Today (PKR)
+                    </Label>
+                    <MoneyInput
+                      id="amount-received-now"
+                      value={amountReceivedNowPkr}
+                      onValueChange={(val) => onChange({ amountReceivedNowPkr: val })}
+                      placeholder="e.g. 1,00,00,000"
+                    />
+                  </div>
+                  <div className="rounded-[6px] border border-line bg-surface px-3 py-2 text-[12px]">
+                    <span className="text-ink-muted">Remaining DP Shortfall: </span>
+                    <strong className="text-bad tabular-nums">
+                      {(() => {
+                        try {
+                          const payable = parseDecimal(
+                            schedule.payableDownPaymentNowPkr || "0",
+                          );
+                          const rec = amountReceivedNowPkr.trim()
+                            ? parseDecimal(amountReceivedNowPkr)
+                            : 0n;
+                          const rem = payable > rec ? payable - rec : 0n;
+                          return formatPkr(formatDecimal(rem));
+                        } catch {
+                          return "—";
+                        }
+                      })()}
+                    </strong>
+                    <p className="mt-0.5 text-[11px] text-ink-muted">
+                      Receipt stamps PARTIALLY PAID; collect tranches or roll shortfall
+                      into installments later.
+                    </p>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div>
               <Label className="mb-1.5 block text-[12px] font-medium text-ink-muted">
@@ -491,13 +565,34 @@ export function PaymentPlanPanel({
                 was collected on reservation.
               </p>
             </div>
-            <label className="flex cursor-pointer items-center gap-2 rounded-[8px] border border-line bg-surface px-3 py-1.5 text-[12px] font-medium text-ink shadow-xs">
-              <Checkbox
-                checked={adjustTokenAmount}
-                onCheckedChange={(v) => onChange({ adjustTokenAmount: Boolean(v) })}
-              />
-              <span>Deduct Token from Down Payment</span>
-            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="flex cursor-pointer items-center gap-2 rounded-[8px] border border-line bg-surface px-3 py-1.5 text-[12px] font-medium text-ink shadow-xs">
+                <Checkbox
+                  checked={adjustTokenAmount}
+                  onCheckedChange={(v) => onChange({ adjustTokenAmount: Boolean(v) })}
+                />
+                <span>Deduct Token from Down Payment</span>
+              </label>
+              {adjustTokenAmount &&
+                parseDecimal(schedule.payableDownPaymentNowPkr || "0") > 0n &&
+                role === "ADMIN" && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() =>
+                      onChange({
+                        downPaymentType: "AMOUNT",
+                        downPaymentValue: reservationTokenAmount,
+                        partialDownPayment: false,
+                        amountReceivedNowPkr: "",
+                      })
+                    }
+                  >
+                    Roll {formatPkr(schedule.payableDownPaymentNowPkr)} into Installments
+                  </Button>
+                )}
+            </div>
           </div>
         </div>
       )}
@@ -1130,6 +1225,74 @@ export function PaymentPlanPanel({
         hint="Payment mode and bank instrument for initial deposit"
       >
         <div className="space-y-4">
+          {parseDecimal(schedule.payableDownPaymentNowPkr || "0") > 0n && (
+            <div className="rounded-[8px] border border-line bg-subtle/40 p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="flex cursor-pointer items-center gap-2 text-[12.5px] font-medium text-ink">
+                  <Checkbox
+                    checked={partialDownPayment}
+                    onCheckedChange={(v) => {
+                      const next = Boolean(v);
+                      onChange({
+                        partialDownPayment: next,
+                        amountReceivedNowPkr: next ? amountReceivedNowPkr : "",
+                      });
+                    }}
+                  />
+                  <span>Client is paying partial down payment today</span>
+                </label>
+                <span className="text-[12px] text-ink-muted tabular-nums">
+                  Full payable today:{" "}
+                  <strong className="text-ink">
+                    {formatPkr(schedule.payableDownPaymentNowPkr)}
+                  </strong>
+                </span>
+              </div>
+
+              {partialDownPayment && (
+                <div className="mt-3 grid grid-cols-1 items-end gap-3 sm:grid-cols-2">
+                  <div>
+                    <Label
+                      htmlFor="amount-received-now"
+                      className="mb-1 block text-[12px]"
+                    >
+                      Amount Received Today (PKR)
+                    </Label>
+                    <MoneyInput
+                      id="amount-received-now"
+                      value={amountReceivedNowPkr}
+                      onValueChange={(val) => onChange({ amountReceivedNowPkr: val })}
+                      placeholder="e.g. 1,00,00,000"
+                    />
+                  </div>
+                  <div className="rounded-[6px] border border-line bg-surface px-3 py-2 text-[12px]">
+                    <span className="text-ink-muted">Remaining DP Shortfall: </span>
+                    <strong className="text-bad tabular-nums">
+                      {(() => {
+                        try {
+                          const payable = parseDecimal(
+                            schedule.payableDownPaymentNowPkr || "0",
+                          );
+                          const rec = amountReceivedNowPkr.trim()
+                            ? parseDecimal(amountReceivedNowPkr)
+                            : 0n;
+                          const rem = payable > rec ? payable - rec : 0n;
+                          return formatPkr(formatDecimal(rem));
+                        } catch {
+                          return "—";
+                        }
+                      })()}
+                    </strong>
+                    <p className="mt-0.5 text-[11px] text-ink-muted">
+                      Receipt stamps PARTIALLY PAID; collect tranches or roll shortfall
+                      into installments later.
+                    </p>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div>
               <Label

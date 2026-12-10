@@ -11,7 +11,11 @@ import {
   Check,
   CheckCircle,
   ClockCountdown,
+  FileText,
   Hourglass,
+  Plus,
+  Printer,
+  Prohibit,
   Receipt,
   XCircle,
 } from "@phosphor-icons/react";
@@ -30,6 +34,8 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { MoneyInput } from "@/components/ui/money-input";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -39,12 +45,22 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { effectivePricingArea, formatUnitDisplayCode } from "@/lib/area";
-import { formatPkr, parseDecimal } from "@/lib/money";
+import { formatDecimal, formatPkr, parseDecimal } from "@/lib/money";
 import { cn } from "@/lib/cn";
 import { toast } from "sonner";
-import type { UserRole } from "@/db/schema/enums";
-import { cancelReservation, extendReservation } from "../actions";
+import type { PaymentMethod, UserRole } from "@/db/schema/enums";
+import {
+  cancelReservation,
+  extendReservation,
+  recordReservationTokenPayment,
+  voidReservationTokenPayment,
+} from "../actions";
+import { createInvoice } from "@/features/billing/actions";
 import { formatCountdown } from "./reservations-screen";
+import {
+  VoucherPreviewDialog,
+  type VoucherPreviewTarget,
+} from "@/features/billing/components/voucher-preview-dialog";
 
 interface ReservationDetailScreenProps {
   data: any;
@@ -54,20 +70,146 @@ interface ReservationDetailScreenProps {
 export function ReservationDetailScreen({ data, role }: ReservationDetailScreenProps) {
   const router = useRouter();
   const queryClient = useQueryClient();
-  const { reservation, nextOfKin } = data;
+  const { reservation, nextOfKin, tokenPayments = [] } = data;
 
   const [extendOpen, setExtendOpen] = React.useState(false);
   const [cancelOpen, setCancelOpen] = React.useState(false);
+  const [voucherTarget, setVoucherTarget] = React.useState<VoucherPreviewTarget | null>(
+    null,
+  );
+  const [trancheOpen, setTrancheOpen] = React.useState(false);
+  const [trancheAmount, setTrancheAmount] = React.useState("");
+  const [trancheMethod, setTrancheMethod] = React.useState<PaymentMethod>("CASH");
+  const [trancheBank, setTrancheBank] = React.useState("");
+  const [trancheChequeNo, setTrancheChequeNo] = React.useState("");
+  const [trancheReference, setTrancheReference] = React.useState("");
+  const [trancheNotes, setTrancheNotes] = React.useState("");
+  const [trancheExtendHold, setTrancheExtendHold] = React.useState(true);
+  const [trancheExtendDays, setTrancheExtendDays] = React.useState(7);
+  const [voidTarget, setVoidTarget] = React.useState<any>(null);
+  const [voidReason, setVoidReason] = React.useState("");
+  const [sendingInvoice, setSendingInvoice] = React.useState(false);
   const [extendDays, setExtendDays] = React.useState(7);
   const [cancelReason, setCancelReason] = React.useState("");
   const [isSubmitting, setIsSubmitting] = React.useState(false);
 
   const countdown = formatCountdown(reservation.expiresAt, reservation.durationDays);
   const isDbActive = reservation.status === "ACTIVE";
-  const hasToken = parseDecimal(reservation.tokenAmount ?? "0") > 0n;
+  const tokenPaisa = parseDecimal(reservation.tokenAmount ?? "0");
+  const targetDpPaisa = parseDecimal(reservation.targetDownPayment ?? "0");
+  const hasToken = tokenPaisa > 0n;
+  const hasTargetDp = targetDpPaisa > 0n;
+  const remainingTargetPaisa =
+    targetDpPaisa > tokenPaisa ? targetDpPaisa - tokenPaisa : 0n;
+  const targetProgressPct =
+    targetDpPaisa > 0n
+      ? Math.min(100, Math.round(Number((tokenPaisa * 100n) / targetDpPaisa)))
+      : 0;
   const isOverdueActive = isDbActive && countdown.isExpired;
   const isActive = isDbActive && !countdown.isExpired;
   const canCancel = role === "ADMIN" || role === "INVENTORY_MANAGER";
+  const isAdmin = role === "ADMIN";
+  const unitDisplay = formatUnitDisplayCode(
+    reservation.unitCode,
+    reservation.categoryName || "",
+  );
+
+  async function handleRecordTranche() {
+    if (!trancheAmount.trim() || Number(trancheAmount.replace(/,/g, "")) <= 0) {
+      toast.error("Please enter a valid payment amount greater than 0.");
+      return;
+    }
+    setIsSubmitting(true);
+    try {
+      const res = await recordReservationTokenPayment({
+        reservationId: reservation.id,
+        amountPkr: trancheAmount,
+        method: trancheMethod,
+        bank: trancheBank || undefined,
+        chequeNo: trancheChequeNo || undefined,
+        reference: trancheReference || undefined,
+        notes: trancheNotes || undefined,
+        extendHold: trancheExtendHold,
+        extendDays: trancheExtendDays,
+      });
+      toast.success(`Token tranche ${res.payment.receiptNo} recorded!`);
+      setTrancheOpen(false);
+      setTrancheAmount("");
+      setTrancheBank("");
+      setTrancheChequeNo("");
+      setTrancheReference("");
+      setTrancheNotes("");
+      router.refresh();
+      setVoucherTarget({
+        kind: "RECEIPT",
+        source: "token",
+        id: res.payment.id,
+        voucherNo: res.payment.receiptNo,
+        title: "Token / Down Payment Tranche",
+        amountPkr: res.payment.amount,
+        clientName: reservation.clientName,
+        clientPhone: reservation.clientPhone,
+        unitCode: unitDisplay,
+        stampLabel: "TOKEN RECEIVED",
+        stampTone: "info",
+      });
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to record token payment");
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  async function handleVoidTranche() {
+    if (!voidTarget || voidReason.trim().length < 5) {
+      toast.error("Please provide a reason of at least 5 characters.");
+      return;
+    }
+    setIsSubmitting(true);
+    try {
+      await voidReservationTokenPayment({
+        paymentId: voidTarget.id,
+        reason: voidReason.trim(),
+      });
+      toast.success(`Token receipt ${voidTarget.receiptNo} voided.`);
+      setVoidTarget(null);
+      setVoidReason("");
+      router.refresh();
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to void token payment");
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  async function handleSendBalanceInvoice() {
+    setSendingInvoice(true);
+    try {
+      const inv = await createInvoice({
+        reservationId: reservation.id,
+        mode: "RESERVATION_TOKEN",
+      });
+      toast.success(`Balance Invoice ${inv.invoiceNo} generated!`);
+      router.refresh();
+      setVoucherTarget({
+        kind: "INVOICE",
+        id: inv.id,
+        voucherNo: inv.invoiceNo,
+        title: inv.title,
+        amountPkr: inv.amountDue,
+        clientName: reservation.clientName,
+        clientPhone: reservation.clientPhone,
+        unitCode: unitDisplay,
+        dueDate: inv.dueDate.toISOString(),
+        stampLabel: inv.status === "OVERDUE" ? "OVERDUE" : "PARTIALLY PAID",
+        stampTone: inv.status === "OVERDUE" ? "danger" : "warning",
+      });
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to generate balance invoice");
+    } finally {
+      setSendingInvoice(false);
+    }
+  }
 
   async function handleExtend() {
     setIsSubmitting(true);
@@ -236,6 +378,46 @@ export function ReservationDetailScreen({ data, role }: ReservationDetailScreenP
         ]}
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            {isDbActive && (
+              <Button
+                variant="secondary"
+                size="md"
+                onClick={() => setTrancheOpen(true)}
+                className="gap-1.5"
+              >
+                <Plus weight="light" className="size-4" />
+                Record Token Tranche
+              </Button>
+            )}
+
+            {hasToken && (
+              <Button
+                variant="secondary"
+                size="md"
+                onClick={() =>
+                  setVoucherTarget({
+                    kind: "RECEIPT",
+                    source: "token",
+                    id: reservation.id,
+                    voucherNo:
+                      reservation.tokenReceiptNo || `HOLD-${reservation.unitCode}`,
+                    title: "Token Payment",
+                    amountPkr: reservation.tokenAmount,
+                    clientName: reservation.clientName,
+                    clientPhone: reservation.clientPhone,
+                    unitCode: unitDisplay,
+                    stampLabel:
+                      reservation.status === "CANCELLED" ? "CANCELLED" : "TOKEN RECEIVED",
+                    stampTone: reservation.status === "CANCELLED" ? "muted" : "info",
+                  })
+                }
+                className="gap-1.5"
+              >
+                <Receipt weight="light" className="size-4" />
+                Token Receipt
+              </Button>
+            )}
+
             {isDbActive && canCancel && (
               <Button
                 variant="danger"
@@ -347,8 +529,174 @@ export function ReservationDetailScreen({ data, role }: ReservationDetailScreenP
 
       {/* 2-Column Content Grid */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Left Column (7 cols): Buyer details, History, Inline extend */}
+        {/* Left Column (7 cols): Token Tranches, Buyer details, History, Inline extend */}
         <div className="space-y-6 lg:col-span-7">
+          {(hasToken || hasTargetDp || tokenPayments.length > 0) && (
+            <Panel
+              title="Token & Down Payment Tranches"
+              hint={
+                hasTargetDp
+                  ? `Collected ${formatPkr(reservation.tokenAmount)} of ${formatPkr(reservation.targetDownPayment)} target (${targetProgressPct}%)`
+                  : `Total token held: ${formatPkr(reservation.tokenAmount)}`
+              }
+              actions={
+                isDbActive ? (
+                  <div className="flex items-center gap-2">
+                    {hasTargetDp && remainingTargetPaisa > 0n && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={handleSendBalanceInvoice}
+                        disabled={sendingInvoice}
+                      >
+                        <FileText weight="light" className="size-3.5" />
+                        <span>
+                          {sendingInvoice ? "Generating..." : "Balance Invoice"}
+                        </span>
+                      </Button>
+                    )}
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      onClick={() => setTrancheOpen(true)}
+                    >
+                      <Plus weight="light" className="size-3.5" />
+                      <span>Add Tranche</span>
+                    </Button>
+                  </div>
+                ) : undefined
+              }
+            >
+              <div className="space-y-4">
+                {hasTargetDp && (
+                  <div className="rounded-[8px] border border-line bg-subtle/40 p-3.5">
+                    <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-[12.5px]">
+                      <span className="font-medium text-ink">
+                        Collected:{" "}
+                        <strong className="text-available tabular-nums">
+                          {formatPkr(reservation.tokenAmount)}
+                        </strong>{" "}
+                        /{" "}
+                        <span className="tabular-nums">
+                          {formatPkr(reservation.targetDownPayment)}
+                        </span>
+                      </span>
+                      <span className="text-[12px] text-ink-muted tabular-nums">
+                        {remainingTargetPaisa > 0n
+                          ? `Remaining: ${formatPkr(formatDecimal(remainingTargetPaisa))}`
+                          : "Target Down Payment Reached"}
+                      </span>
+                    </div>
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-line">
+                      <div
+                        className="h-full rounded-full bg-primary transition-all"
+                        style={{ width: `${targetProgressPct}%` }}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {tokenPayments.length > 0 && (
+                  <div className="overflow-x-auto rounded-[8px] border border-line">
+                    <table className="w-full border-collapse text-left text-[12.5px]">
+                      <thead className="border-b border-line bg-subtle/40 text-[11px] font-medium text-ink-muted uppercase">
+                        <tr>
+                          <th className="px-3 py-2">Receipt #</th>
+                          <th className="px-3 py-2">Date</th>
+                          <th className="px-3 py-2">Method</th>
+                          <th className="px-3 py-2 text-right">Amount</th>
+                          <th className="px-3 py-2 text-right">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-line">
+                        {tokenPayments.map((tp: any) => (
+                          <tr
+                            key={tp.id}
+                            className={cn(
+                              "transition-colors hover:bg-subtle/30",
+                              tp.isVoided && "opacity-60",
+                            )}
+                          >
+                            <td className="px-3 py-2 font-medium text-primary tabular-nums">
+                              <span className={tp.isVoided ? "line-through" : ""}>
+                                {tp.receiptNo}
+                              </span>
+                              {tp.isVoided && (
+                                <span className="ml-1.5 text-[10.5px] font-semibold text-bad">
+                                  VOIDED
+                                </span>
+                              )}
+                            </td>
+                            <td className="px-3 py-2 text-ink-muted tabular-nums">
+                              {new Date(tp.paidAt).toLocaleDateString("en-GB", {
+                                day: "2-digit",
+                                month: "short",
+                                year: "numeric",
+                              })}
+                            </td>
+                            <td className="px-3 py-2 text-ink">
+                              {String(tp.method).replaceAll("_", " ")}
+                              {tp.bank ? ` · ${tp.bank}` : ""}
+                            </td>
+                            <td className="px-3 py-2 text-right font-semibold text-ink tabular-nums">
+                              <span className={tp.isVoided ? "line-through" : ""}>
+                                {formatPkr(tp.amount)}
+                              </span>
+                            </td>
+                            <td className="px-3 py-2 text-right">
+                              <div className="inline-flex items-center gap-1">
+                                <Button
+                                  variant="secondary"
+                                  size="sm"
+                                  onClick={() =>
+                                    setVoucherTarget({
+                                      kind: "RECEIPT",
+                                      source: "token",
+                                      id: tp.id,
+                                      voucherNo: tp.receiptNo,
+                                      title: "Token / Down Payment Tranche",
+                                      amountPkr: tp.amount,
+                                      clientName: reservation.clientName,
+                                      clientPhone: reservation.clientPhone,
+                                      unitCode: unitDisplay,
+                                      stampLabel: tp.isVoided
+                                        ? "VOIDED"
+                                        : "TOKEN RECEIVED",
+                                      stampTone: tp.isVoided ? "danger" : "info",
+                                    })
+                                  }
+                                >
+                                  <Printer weight="light" className="size-3.5" />
+                                  <span>Receipt</span>
+                                </Button>
+                                {isAdmin && !tp.isVoided && isDbActive && (
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    title="Void token tranche"
+                                    onClick={() => {
+                                      setVoidTarget(tp);
+                                      setVoidReason("");
+                                    }}
+                                  >
+                                    <Prohibit
+                                      weight="light"
+                                      className="size-3.5 text-bad"
+                                    />
+                                  </Button>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </Panel>
+          )}
+
           <Panel title="Prospective Buyer Details">
             <DefinitionList
               items={[
@@ -648,6 +996,196 @@ export function ReservationDetailScreen({ data, role }: ReservationDetailScreenP
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Record Token Tranche Dialog */}
+      <Dialog open={trancheOpen} onOpenChange={setTrancheOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Record Token / Down Payment Tranche</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3.5 py-2 text-[13px]">
+            <p className="text-ink-muted">
+              Record an additional payment toward Unit{" "}
+              <strong className="text-ink">{unitDisplay}</strong>. An individual stamped
+              Token Receipt will be generated automatically.
+            </p>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <Label htmlFor="tranche-amount" className="mb-1 block text-[12px]">
+                  Amount Received (PKR) <span className="text-bad">*</span>
+                </Label>
+                <MoneyInput
+                  id="tranche-amount"
+                  value={trancheAmount}
+                  onValueChange={setTrancheAmount}
+                  placeholder="e.g. 20,00,000"
+                />
+              </div>
+              <div>
+                <Label htmlFor="tranche-method" className="mb-1 block text-[12px]">
+                  Payment Method <span className="text-bad">*</span>
+                </Label>
+                <Select
+                  value={trancheMethod}
+                  onValueChange={(v) => setTrancheMethod(v as PaymentMethod)}
+                >
+                  <SelectTrigger id="tranche-method">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="CASH">Cash</SelectItem>
+                    <SelectItem value="CHEQUE">Cheque</SelectItem>
+                    <SelectItem value="BANK_TRANSFER">Bank Transfer</SelectItem>
+                    <SelectItem value="PAY_ORDER">Pay Order</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              {trancheMethod !== "CASH" && (
+                <>
+                  <div>
+                    <Label htmlFor="tranche-bank" className="mb-1 block text-[12px]">
+                      Bank Name
+                    </Label>
+                    <Input
+                      id="tranche-bank"
+                      value={trancheBank}
+                      onChange={(e) => setTrancheBank(e.target.value)}
+                      placeholder="e.g. UBL Satellite Town"
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="tranche-cheque" className="mb-1 block text-[12px]">
+                      Cheque / Instrument No
+                    </Label>
+                    <Input
+                      id="tranche-cheque"
+                      value={trancheChequeNo}
+                      onChange={(e) => setTrancheChequeNo(e.target.value)}
+                      placeholder="e.g. CHQ-123456"
+                    />
+                  </div>
+                </>
+              )}
+              <div className="sm:col-span-2">
+                <Label htmlFor="tranche-ref" className="mb-1 block text-[12px]">
+                  Reference / Slip No (Optional)
+                </Label>
+                <Input
+                  id="tranche-ref"
+                  value={trancheReference}
+                  onChange={(e) => setTrancheReference(e.target.value)}
+                  placeholder="Deposit slip or transaction reference"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <Label htmlFor="tranche-notes" className="mb-1 block text-[12px]">
+                  Notes (Optional)
+                </Label>
+                <Input
+                  id="tranche-notes"
+                  value={trancheNotes}
+                  onChange={(e) => setTrancheNotes(e.target.value)}
+                  placeholder="e.g. Week 2 down payment tranche"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-line bg-subtle/40 px-3 py-2.5">
+              <label className="flex cursor-pointer items-center gap-2 text-[12.5px] font-medium text-ink">
+                <Checkbox
+                  checked={trancheExtendHold}
+                  onCheckedChange={(v) => setTrancheExtendHold(Boolean(v))}
+                />
+                <span>Extend reservation hold automatically</span>
+              </label>
+              {trancheExtendHold && (
+                <div className="flex items-center gap-1.5 text-[12px]">
+                  <span>+</span>
+                  <Input
+                    type="number"
+                    min={1}
+                    max={180}
+                    value={trancheExtendDays}
+                    onChange={(e) =>
+                      setTrancheExtendDays(Math.max(1, Number(e.target.value) || 7))
+                    }
+                    className="h-7 w-16 text-center tabular-nums"
+                  />
+                  <span className="text-ink-muted">days</span>
+                </div>
+              )}
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              variant="secondary"
+              onClick={() => setTrancheOpen(false)}
+              disabled={isSubmitting}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              onClick={handleRecordTranche}
+              disabled={isSubmitting}
+            >
+              {isSubmitting ? "Recording..." : "Record Payment & Issue Receipt"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Void Token Tranche Dialog (ADMIN) */}
+      <Dialog
+        open={Boolean(voidTarget)}
+        onOpenChange={(open) => !open && setVoidTarget(null)}
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Void Token Receipt {voidTarget?.receiptNo}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 py-2 text-[13px]">
+            <p className="text-ink-muted">
+              This will void{" "}
+              <strong className="text-ink tabular-nums">
+                {voidTarget ? formatPkr(voidTarget.amount) : ""}
+              </strong>{" "}
+              and deduct it from the reservation&apos;s collected token balance.
+            </p>
+            <div>
+              <Label className="mb-1 block text-[12px]">Void Reason *</Label>
+              <Input
+                value={voidReason}
+                onChange={(e) => setVoidReason(e.target.value)}
+                placeholder="e.g. Cheque dishonored / entered in error"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              variant="secondary"
+              onClick={() => setVoidTarget(null)}
+              disabled={isSubmitting}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="dangerSolid"
+              onClick={handleVoidTranche}
+              disabled={isSubmitting || voidReason.trim().length < 5}
+            >
+              {isSubmitting ? "Voiding..." : "Confirm Void"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <VoucherPreviewDialog
+        open={Boolean(voucherTarget)}
+        onOpenChange={(open) => !open && setVoucherTarget(null)}
+        target={voucherTarget}
+        defaultCopyMode={voucherTarget?.kind === "INVOICE" ? "client" : "dual"}
+      />
     </div>
   );
 }

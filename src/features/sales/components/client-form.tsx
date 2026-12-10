@@ -253,12 +253,13 @@ export function ClientForm({
             />
           </div>
 
-          <div>
+          <div className="min-w-0">
             <Label className="mb-1 block text-[12px]">
               Relation <span className="text-bad">*</span>
             </Label>
             <div className="flex items-center gap-2">
               <SegmentedControl
+                className="shrink-0"
                 value={client.relationPrefix}
                 onValueChange={(value) =>
                   onChangeClient({ ...client, relationPrefix: value })
@@ -271,6 +272,7 @@ export function ClientForm({
               />
               <Input
                 id="client-relation-name"
+                className="min-w-0 flex-1"
                 value={client.relationName}
                 onChange={(e) =>
                   onChangeClient({ ...client, relationName: e.target.value })
@@ -415,12 +417,13 @@ export function ClientForm({
               />
             </div>
 
-            <div>
+            <div className="min-w-0">
               <Label className="mb-1 block text-[12px]">
                 Relation <span className="text-bad">*</span>
               </Label>
               <div className="flex items-center gap-2">
                 <SegmentedControl
+                  className="shrink-0"
                   value={nextOfKin.relationPrefix}
                   onValueChange={(value) =>
                     onChangeNextOfKin({ ...nextOfKin, relationPrefix: value })
@@ -433,6 +436,7 @@ export function ClientForm({
                 />
                 <Input
                   id="kin-relation-name"
+                  className="min-w-0 flex-1"
                   value={nextOfKin.relationName}
                   onChange={(e) =>
                     onChangeNextOfKin({ ...nextOfKin, relationName: e.target.value })

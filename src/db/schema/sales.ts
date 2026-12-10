@@ -3,6 +3,7 @@ import {
   boolean,
   index,
   integer,
+  jsonb,
   numeric,
   pgTable,
   primaryKey,
@@ -20,6 +21,8 @@ import {
   documentTypeEnum,
   installmentStatusEnum,
   installmentTypeEnum,
+  invoiceCategoryEnum,
+  invoiceStatusEnum,
   paymentCategoryEnum,
   paymentMethodEnum,
   paymentPlanEnum,
@@ -113,6 +116,7 @@ export const reservations = pgTable(
     tokenAmount: numeric("token_amount", { precision: 14, scale: 2 })
       .default("0")
       .notNull(),
+    targetDownPayment: numeric("target_down_payment", { precision: 14, scale: 2 }),
     tokenPaymentMethod: paymentMethodEnum("token_payment_method"),
     tokenChequeNo: text("token_cheque_no"),
     tokenBank: text("token_bank"),
@@ -137,6 +141,41 @@ export const reservations = pgTable(
     uniqueIndex("reservations_one_active_per_unit_idx")
       .on(table.unitId)
       .where(sql`${table.status} = 'ACTIVE'`),
+  ],
+);
+
+export const reservationPayments = pgTable(
+  "reservation_payments",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    reservationId: uuid("reservation_id")
+      .notNull()
+      .references(() => reservations.id, { onDelete: "cascade" }),
+    receiptNo: text("receipt_no").notNull(),
+    amount: numeric("amount", { precision: 14, scale: 2 }).notNull(),
+    method: paymentMethodEnum("method").notNull(),
+    chequeNo: text("cheque_no"),
+    bank: text("bank"),
+    reference: text("reference"),
+    paidAt: timestamp("paid_at").defaultNow().notNull(),
+    notes: text("notes"),
+    receivedBy: text("received_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    isVoided: boolean("is_voided").default(false).notNull(),
+    voidedAt: timestamp("voided_at"),
+    voidedReason: text("voided_reason"),
+    voidedBy: text("voided_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("reservation_payments_receipt_no_idx").on(table.receiptNo),
+    index("reservation_payments_reservation_id_idx").on(table.reservationId),
+    index("reservation_payments_paid_at_idx").on(table.paidAt),
+    index("reservation_payments_is_voided_idx").on(table.isVoided),
   ],
 );
 
@@ -549,5 +588,61 @@ export const agreements = pgTable(
     index("agreements_unit_id_idx").on(table.unitId),
     index("agreements_client_id_idx").on(table.clientId),
     index("agreements_status_idx").on(table.status),
+  ],
+);
+
+export const invoices = pgTable(
+  "invoices",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    invoiceNo: text("invoice_no").notNull(),
+    clientId: uuid("client_id")
+      .notNull()
+      .references(() => clients.id, { onDelete: "restrict" }),
+    unitId: uuid("unit_id")
+      .notNull()
+      .references(() => units.id, { onDelete: "restrict" }),
+    bookingId: uuid("booking_id").references(() => bookings.id, {
+      onDelete: "set null",
+    }),
+    reservationId: uuid("reservation_id").references(() => reservations.id, {
+      onDelete: "set null",
+    }),
+    category: invoiceCategoryEnum("category").default("INSTALLMENT").notNull(),
+    title: text("title").notNull(),
+    installmentIds: jsonb("installment_ids").$type<string[]>().default([]).notNull(),
+    principalAmount: numeric("principal_amount", { precision: 14, scale: 2 })
+      .default("0")
+      .notNull(),
+    surchargeAmount: numeric("surcharge_amount", { precision: 14, scale: 2 })
+      .default("0")
+      .notNull(),
+    paidBeforeIssue: numeric("paid_before_issue", { precision: 14, scale: 2 })
+      .default("0")
+      .notNull(),
+    amountDue: numeric("amount_due", { precision: 14, scale: 2 }).notNull(),
+    issueDate: timestamp("issue_date").defaultNow().notNull(),
+    dueDate: timestamp("due_date").notNull(),
+    status: invoiceStatusEnum("status").default("UNPAID").notNull(),
+    notes: text("notes"),
+    signatoryId: uuid("signatory_id").references(() => authorizedSignatories.id, {
+      onDelete: "set null",
+    }),
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    cancelledAt: timestamp("cancelled_at"),
+    cancelledReason: text("cancelled_reason"),
+    cancelledBy: text("cancelled_by").references(() => user.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("invoices_invoice_no_idx").on(table.invoiceNo),
+    index("invoices_client_id_idx").on(table.clientId),
+    index("invoices_unit_id_idx").on(table.unitId),
+    index("invoices_booking_id_idx").on(table.bookingId),
+    index("invoices_reservation_id_idx").on(table.reservationId),
+    index("invoices_status_idx").on(table.status),
+    index("invoices_due_date_idx").on(table.dueDate),
+    index("invoices_issue_date_idx").on(table.issueDate),
   ],
 );
