@@ -64,7 +64,7 @@ export function AppShell({
 
   return (
     <BreadcrumbProvider>
-      <div className="flex h-screen overflow-hidden bg-bg print:h-auto print:overflow-visible print:bg-white">
+      <div className="relative flex h-screen overflow-hidden bg-bg print:h-auto print:overflow-visible print:bg-white">
         {/* Desktop Sidebar: h-screen shrink-0 */}
         <div className="hidden h-screen shrink-0 lg:flex print:hidden">
           <Sidebar
@@ -112,7 +112,7 @@ export function AppShell({
 
           <main
             id="main"
-            className="flex min-h-0 flex-1 flex-col overflow-y-auto print:overflow-visible print:p-0"
+            className="relative flex min-h-0 flex-1 flex-col overflow-y-auto print:overflow-visible print:p-0"
           >
             <div className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col px-4 pt-5 pb-6 sm:px-6 sm:pt-6 sm:pb-7 lg:px-7 print:max-w-none print:p-0">
               {children}

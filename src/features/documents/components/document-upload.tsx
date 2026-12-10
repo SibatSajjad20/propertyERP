@@ -226,7 +226,7 @@ export function DocumentUpload({
         tabIndex={isThumbImpression ? 0 : undefined}
         onPaste={handlePasteEvent}
         className={cn(
-          "rounded-[12px] border border-dashed border-line bg-surface p-3",
+          "relative rounded-[12px] border border-dashed border-line bg-surface p-3",
           isThumbImpression &&
             "focus:border-primary focus:ring-2 focus:ring-primary/20 focus:outline-none",
           dragOver && "border-primary bg-primary-soft",
