@@ -352,6 +352,7 @@ export async function resolveTokenReceipt(
       id: reservationPayments.id,
       reservationId: reservationPayments.reservationId,
       receiptNo: reservationPayments.receiptNo,
+      paymentType: reservationPayments.paymentType,
       amount: reservationPayments.amount,
       method: reservationPayments.method,
       chequeNo: reservationPayments.chequeNo,
@@ -403,10 +404,13 @@ export async function resolveTokenReceipt(
           : 0n
         : null;
 
+    const isDownPayment = tranche.paymentType === "DOWN_PAYMENT";
     const stamp = resolveReceiptStamp({
-      source: "token",
+      source: isDownPayment ? "down-payment" : "token",
       isVoided: tranche.isVoided,
       isCancelledOrReversed: tranche.resStatus === "CANCELLED",
+      requiredAmount: isDownPayment ? tranche.resTargetDownPayment : undefined,
+      settledAmount: isDownPayment ? tranche.resTokenAmount : undefined,
     });
 
     const { company, signatory } = await getCompanyAndSignatory();
@@ -415,8 +419,9 @@ export async function resolveTokenReceipt(
       tranche.categoryName || "",
     );
     const area = String(effectivePricingArea(tranche.grossAreaSqft, tranche.netAreaSqft));
-    const paymentTypeLabel =
-      targetDpPaisa > 0n
+    const paymentTypeLabel = isDownPayment
+      ? "Partial Down Payment"
+      : targetDpPaisa > 0n
         ? "Token / Down Payment Tranche"
         : "Token Payment (Reservation Hold)";
 
@@ -452,7 +457,9 @@ export async function resolveTokenReceipt(
       }),
       notes:
         targetDpPaisa > 0n
-          ? `Cumulative token collected: Rs ${formatDecimal(totalCollectedPaisa)} of Rs ${formatDecimal(targetDpPaisa)} target down payment.${tranche.notes ? ` · ${tranche.notes}` : ""}`
+          ? isDownPayment
+            ? `Cumulative down payment collected: Rs ${formatDecimal(totalCollectedPaisa)} of Rs ${formatDecimal(targetDpPaisa)} target down payment.${tranche.notes ? ` · ${tranche.notes}` : ""}`
+            : `Cumulative token collected: Rs ${formatDecimal(totalCollectedPaisa)} of Rs ${formatDecimal(targetDpPaisa)} target down payment.${tranche.notes ? ` · ${tranche.notes}` : ""}`
           : tranche.notes,
       voidReason: tranche.isVoided
         ? tranche.voidedReason
@@ -468,7 +475,11 @@ export async function resolveTokenReceipt(
     return {
       voucher,
       receiptNo: tranche.receiptNo,
-      filename: sanitizeDownloadFilename(`token-receipt-${tranche.receiptNo}.pdf`),
+      filename: sanitizeDownloadFilename(
+        isDownPayment
+          ? `down-payment-receipt-${tranche.receiptNo}.pdf`
+          : `token-receipt-${tranche.receiptNo}.pdf`,
+      ),
     };
   }
 

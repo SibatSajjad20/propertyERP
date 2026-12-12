@@ -26,6 +26,7 @@ import {
   paymentCategoryEnum,
   paymentMethodEnum,
   paymentPlanEnum,
+  reservationPaymentTypeEnum,
   reservationStatusEnum,
   saleStatusEnum,
 } from "./enums";
@@ -152,6 +153,7 @@ export const reservationPayments = pgTable(
       .notNull()
       .references(() => reservations.id, { onDelete: "cascade" }),
     receiptNo: text("receipt_no").notNull(),
+    paymentType: reservationPaymentTypeEnum("payment_type").default("TOKEN").notNull(),
     amount: numeric("amount", { precision: 14, scale: 2 }).notNull(),
     method: paymentMethodEnum("method").notNull(),
     chequeNo: text("cheque_no"),

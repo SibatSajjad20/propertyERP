@@ -5,6 +5,7 @@ import {
   discountTypes,
   paymentMethods,
   paymentPlans,
+  reservationPaymentTypes,
   reservationStatuses,
 } from "@/db/schema/enums";
 import {
@@ -168,6 +169,7 @@ export const createReservationSchema = z.object({
   durationDays: z.number().int().min(1).max(365),
   customExpiryDate: z.string().optional(),
   tokenAmount: optionalMoneyField("Token amount must be a valid non-negative amount"),
+  tokenPaymentType: z.enum(reservationPaymentTypes).optional().default("TOKEN"),
   targetDownPayment: optionalMoneyField(
     "Target down payment must be a valid non-negative amount",
   ),
@@ -190,7 +192,8 @@ export const extendReservationSchema = z.object({
 
 export const recordReservationTokenPaymentSchema = z.object({
   reservationId: z.string().uuid(),
-  amountPkr: moneyField("Token payment amount must be greater than 0"),
+  amountPkr: moneyField("Payment amount must be greater than 0"),
+  paymentType: z.enum(reservationPaymentTypes).optional().default("TOKEN"),
   method: z.enum(paymentMethods),
   chequeNo: z.string().trim().max(50).optional(),
   bank: z.string().trim().max(100).optional(),

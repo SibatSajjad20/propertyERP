@@ -622,37 +622,16 @@ const styles = StyleSheet.create({
     fontFamily: "Helvetica-Bold",
     color: PALETTE.danger,
   },
-
-  /* Signatures (Consistent spacing below reminder — no empty page chasm) */
-  sigRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-end",
-    marginTop: 18,
+  invoiceNotice: {
+    marginTop: 10,
+    paddingTop: 7,
+    borderTopWidth: 0.75,
+    borderTopColor: PALETTE.ruleSoft,
   },
-  sigBlock: {
-    width: 190,
-  },
-  sigBlockRight: {
-    width: 190,
-    alignItems: "flex-end",
-  },
-  sigLine: {
-    width: "100%",
-    borderBottomWidth: 0.75,
-    borderBottomColor: PALETTE.body,
-    height: 24,
-    marginBottom: 4.5,
-  },
-  sigName: {
-    fontSize: 9,
-    fontFamily: "Helvetica-Bold",
-    color: PALETTE.ink,
-  },
-  sigRole: {
+  invoiceNoticeText: {
     fontSize: 7.8,
     color: PALETTE.muted,
-    marginTop: 1.5,
+    lineHeight: 1.4,
   },
 
   /* Pinned Footer */
@@ -669,7 +648,6 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: 3,
   },
   footerBrand: {
     fontSize: 7.6,
@@ -679,11 +657,6 @@ const styles = StyleSheet.create({
   footerRef: {
     fontSize: 7.5,
     color: PALETTE.muted,
-  },
-  footerDisclaimer: {
-    fontSize: 7.5,
-    color: PALETTE.muted,
-    lineHeight: 1.3,
   },
 });
 
@@ -1401,21 +1374,13 @@ function InvoicePage({
         )}
       </View>
 
-      {/* Authorized Signatures */}
-      <View style={[styles.sigRow, isCompact ? { marginTop: 10 } : {}]} wrap={false}>
-        <View style={styles.sigBlock}>
-          <View style={[styles.sigLine, isCompact ? { height: 18 } : {}]} />
-          <Text style={styles.sigName}>{data.preparedBy || "Accounts Department"}</Text>
-          <Text style={styles.sigRole}>Issued by · Accounts &amp; Billing</Text>
-        </View>
-
-        <View style={styles.sigBlockRight}>
-          <View style={[styles.sigLine, isCompact ? { height: 18 } : {}]} />
-          <Text style={styles.sigName}>
-            {data.signatoryName || "Authorized Signatory"}
-          </Text>
-          <Text style={styles.sigRole}>{data.signatoryDesignation || legalName}</Text>
-        </View>
+      {/* Computer-Generated Notice */}
+      <View style={styles.invoiceNotice} wrap={false}>
+        <Text style={styles.invoiceNoticeText}>
+          Note: This is a computer-generated invoice and does not require a signature.
+          Please disregard if payment has already been settled. For any queries or
+          assistance, please contact the {projectName} Accounts &amp; Billing Office.
+        </Text>
       </View>
 
       {/* Footer */}
@@ -1433,10 +1398,6 @@ function InvoicePage({
             }
           />
         </View>
-        <Text style={styles.footerDisclaimer}>
-          Computer-generated official payment invoice issued by Sardar&apos;s Mall ERP.
-          Please disregard if payment has already been settled.
-        </Text>
       </View>
     </Page>
   );

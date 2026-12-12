@@ -20,7 +20,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import type { PaymentMethod } from "@/db/schema/enums";
+import type { PaymentMethod, ReservationPaymentType } from "@/db/schema/enums";
 import { formatUnitDisplayCode } from "@/lib/area";
 import { cn } from "@/lib/cn";
 import { formatPkr } from "@/lib/money";
@@ -90,6 +90,8 @@ export function ReservationWizard({
   const [isCustomDate, setIsCustomDate] = React.useState(false);
   const [customExpiryDate, setCustomExpiryDate] = React.useState("");
   const [includeToken, setIncludeToken] = React.useState(false);
+  const [tokenPaymentType, setTokenPaymentType] =
+    React.useState<ReservationPaymentType>("TOKEN");
   const [tokenAmount, setTokenAmount] = React.useState("");
   const [targetDownPayment, setTargetDownPayment] = React.useState("");
   const [tokenPaymentMethod, setTokenPaymentMethod] =
@@ -167,6 +169,7 @@ export function ReservationWizard({
         durationDays,
         customExpiryDate: isCustomDate ? customExpiryDate : undefined,
         tokenAmount: includeToken ? tokenAmount : "0",
+        tokenPaymentType: includeToken ? tokenPaymentType : undefined,
         targetDownPayment:
           includeToken && targetDownPayment.trim() ? targetDownPayment : undefined,
         tokenPaymentMethod: includeToken ? tokenPaymentMethod : undefined,
@@ -455,14 +458,47 @@ export function ReservationWizard({
                         }
                       }}
                     />
-                    <span>Record Token Amount (Optional)</span>
+                    <span>Record Deposit Amount (Optional)</span>
                   </label>
 
                   {includeToken && (
                     <div className="grid grid-cols-1 gap-4 rounded-[8px] border border-line bg-subtle/30 p-4 sm:grid-cols-2">
+                      <div className="sm:col-span-2">
+                        <Label
+                          htmlFor="token-payment-type"
+                          className="mb-1 block text-[12px]"
+                        >
+                          Deposit Type <span className="text-bad">*</span>
+                        </Label>
+                        <Select
+                          value={tokenPaymentType}
+                          onValueChange={(v) =>
+                            setTokenPaymentType(v as ReservationPaymentType)
+                          }
+                        >
+                          <SelectTrigger id="token-payment-type">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="TOKEN">Token Amount</SelectItem>
+                            <SelectItem value="DOWN_PAYMENT">
+                              Down Payment Amount (Partial Down Payment)
+                            </SelectItem>
+                          </SelectContent>
+                        </Select>
+                        <p className="mt-1.5 text-[11px] text-ink-muted">
+                          {tokenPaymentType === "DOWN_PAYMENT"
+                            ? "Recorded as a Partial Down Payment. The receipt will mention only Down Payment (Partial Down Payment) and will be deducted from the booking down payment on conversion."
+                            : "Recorded as a Token Payment for holding the unit. The receipt will be labeled Token Payment and will be deducted from the booking down payment on conversion."}
+                        </p>
+                      </div>
+
                       <div>
                         <Label htmlFor="token-amount" className="mb-1 block text-[12px]">
-                          Token Amount Today (PKR) <span className="text-bad">*</span>
+                          {tokenPaymentType === "DOWN_PAYMENT"
+                            ? "Down Payment Amount Today (PKR)"
+                            : "Token Amount Today (PKR)"}{" "}
+                          <span className="text-bad">*</span>
                         </Label>
                         <MoneyInput
                           id="token-amount"

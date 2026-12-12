@@ -294,13 +294,18 @@ export async function createReservation(input: unknown) {
       await tx.insert(reservationPayments).values({
         reservationId: reservation.id,
         receiptNo: tokenReceiptNo,
+        paymentType: parsed.tokenPaymentType,
         amount: formatDecimal(tokenPaisa),
         method: parsed.tokenPaymentMethod ?? "CASH",
         chequeNo: parsed.tokenChequeNo?.trim() || null,
         bank: parsed.tokenBank?.trim() || null,
         reference: parsed.tokenReference?.trim() || null,
         paidAt: startAt,
-        notes: parsed.notes?.trim() || "Initial token payment",
+        notes:
+          parsed.notes?.trim() ||
+          (parsed.tokenPaymentType === "DOWN_PAYMENT"
+            ? "Initial partial down payment"
+            : "Initial token payment"),
         receivedBy: session.user.id,
       });
     }
@@ -1300,6 +1305,7 @@ export async function recordReservationTokenPayment(input: unknown) {
       .values({
         reservationId: res.id,
         receiptNo,
+        paymentType: parsed.paymentType,
         amount: formatDecimal(amountPaisa),
         method: parsed.method,
         chequeNo: parsed.chequeNo?.trim() || null,
@@ -1367,6 +1373,7 @@ export async function recordReservationTokenPayment(input: unknown) {
       after: {
         reservationId: res.id,
         receiptNo,
+        paymentType: payment.paymentType,
         trancheAmount: payment.amount,
         newTotalTokenAmount: formatDecimal(newTotalPaisa),
         method: parsed.method,

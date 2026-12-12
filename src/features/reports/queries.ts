@@ -34,6 +34,10 @@ import {
 } from "@/db/schema/sales";
 import { units } from "@/db/schema/units";
 import {
+  listCurrentDocumentsForClient,
+  signDocumentUrls,
+} from "@/features/documents/queries";
+import {
   calculateInstallmentSurcharge,
   summarizeBookingSurcharges,
 } from "@/features/installments/surcharge";
@@ -1202,6 +1206,7 @@ export interface ClientLedgerReportData {
     email: string | null;
     homeAddress: string;
     postalAddress: string;
+    photoUrl?: string | null;
   };
   nextOfKin: {
     name: string;
@@ -1209,6 +1214,7 @@ export interface ClientLedgerReportData {
     cnic: string | null;
     phone: string;
     address: string | null;
+    photoUrl?: string | null;
   } | null;
   units: Array<{
     unitId: string;
@@ -1298,6 +1304,7 @@ export async function getClientLedgerReport(
       clientInstallments,
       clientRefunds,
       clientBuybacks,
+      clientDocs,
     ] = await Promise.all([
       db.select().from(nextOfKin).where(eq(nextOfKin.clientId, client.id)).limit(1),
       db
@@ -1431,7 +1438,44 @@ export async function getClientLedgerReport(
         })
         .from(buybacks)
         .where(eq(buybacks.clientId, client.id)),
+      listCurrentDocumentsForClient(client.id),
     ]);
+
+    const photoDocs = clientDocs.filter(
+      (doc) =>
+        doc.docType === "PHOTO" ||
+        doc.docType === "LIVE_PHOTO" ||
+        doc.docType === "KIN_PHOTO" ||
+        doc.docType === "KIN_LIVE_PHOTO",
+    );
+    let clientPhotoUrl: string | null = null;
+    let kinPhotoUrl: string | null = null;
+    if (photoDocs.length > 0) {
+      try {
+        const signed = await signDocumentUrls(photoDocs);
+        const signedById = new Map(signed.map((item) => [item.id, item]));
+        const pickPhotoUrl = (
+          ownerType: "CLIENT" | "KIN",
+          preferredType: string,
+          fallbackType: string,
+        ) => {
+          const preferred = photoDocs.find(
+            (doc) => doc.ownerType === ownerType && doc.docType === preferredType,
+          );
+          const fallback = photoDocs.find(
+            (doc) => doc.ownerType === ownerType && doc.docType === fallbackType,
+          );
+          const chosen = preferred ?? fallback;
+          if (!chosen) return null;
+          const urls = signedById.get(chosen.id);
+          return urls?.previewUrl ?? urls?.fullUrl ?? null;
+        };
+        clientPhotoUrl = pickPhotoUrl("CLIENT", "PHOTO", "LIVE_PHOTO");
+        kinPhotoUrl = pickPhotoUrl("KIN", "KIN_PHOTO", "KIN_LIVE_PHOTO");
+      } catch (err) {
+        logger.warn({ err, clientId: client.id }, "Failed to sign client ledger photos");
+      }
+    }
 
     // 1. Fetch distinct client units
     const associatedUnits: ClientLedgerReportData["units"] = [];
@@ -1823,6 +1867,7 @@ export async function getClientLedgerReport(
         email: client.email,
         homeAddress: client.homeAddress,
         postalAddress: client.postalAddress,
+        photoUrl: clientPhotoUrl,
       },
       nextOfKin: kin
         ? {
@@ -1831,6 +1876,7 @@ export async function getClientLedgerReport(
             cnic: kin.cnic,
             phone: kin.phone,
             address: kin.address,
+            photoUrl: kinPhotoUrl,
           }
         : null,
       units: associatedUnits,

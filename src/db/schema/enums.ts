@@ -35,6 +35,13 @@ export const paymentMethods = ["CASH", "CHEQUE", "BANK_TRANSFER", "PAY_ORDER"] a
 export type PaymentMethod = (typeof paymentMethods)[number];
 export const paymentMethodEnum = pgEnum("payment_method", paymentMethods);
 
+export const reservationPaymentTypes = ["TOKEN", "DOWN_PAYMENT"] as const;
+export type ReservationPaymentType = (typeof reservationPaymentTypes)[number];
+export const reservationPaymentTypeEnum = pgEnum(
+  "reservation_payment_type",
+  reservationPaymentTypes,
+);
+
 export const paymentPlans = ["MONTHLY", "QUARTERLY", "SEMI_ANNUAL"] as const;
 export type PaymentPlan = (typeof paymentPlans)[number];
 export const paymentPlanEnum = pgEnum("payment_plan", paymentPlans);

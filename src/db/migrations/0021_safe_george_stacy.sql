@@ -1,0 +1,2 @@
+CREATE TYPE "public"."reservation_payment_type" AS ENUM('TOKEN', 'DOWN_PAYMENT');--> statement-breakpoint
+ALTER TABLE "reservation_payments" ADD COLUMN "payment_type" "reservation_payment_type" DEFAULT 'TOKEN' NOT NULL;

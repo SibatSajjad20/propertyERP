@@ -48,7 +48,7 @@ import { effectivePricingArea, formatUnitDisplayCode } from "@/lib/area";
 import { formatDecimal, formatPkr, parseDecimal } from "@/lib/money";
 import { cn } from "@/lib/cn";
 import { toast } from "sonner";
-import type { PaymentMethod, UserRole } from "@/db/schema/enums";
+import type { PaymentMethod, ReservationPaymentType, UserRole } from "@/db/schema/enums";
 import {
   cancelReservation,
   extendReservation,
@@ -78,6 +78,8 @@ export function ReservationDetailScreen({ data, role }: ReservationDetailScreenP
     null,
   );
   const [trancheOpen, setTrancheOpen] = React.useState(false);
+  const [tranchePaymentType, setTranchePaymentType] =
+    React.useState<ReservationPaymentType>("TOKEN");
   const [trancheAmount, setTrancheAmount] = React.useState("");
   const [trancheMethod, setTrancheMethod] = React.useState<PaymentMethod>("CASH");
   const [trancheBank, setTrancheBank] = React.useState("");
@@ -124,6 +126,7 @@ export function ReservationDetailScreen({ data, role }: ReservationDetailScreenP
       const res = await recordReservationTokenPayment({
         reservationId: reservation.id,
         amountPkr: trancheAmount,
+        paymentType: tranchePaymentType,
         method: trancheMethod,
         bank: trancheBank || undefined,
         chequeNo: trancheChequeNo || undefined,
@@ -132,26 +135,36 @@ export function ReservationDetailScreen({ data, role }: ReservationDetailScreenP
         extendHold: trancheExtendHold,
         extendDays: trancheExtendDays,
       });
-      toast.success(`Token tranche ${res.payment.receiptNo} recorded!`);
+      const isDownPayment = res.payment.paymentType === "DOWN_PAYMENT";
+      toast.success(
+        `${isDownPayment ? "Partial down payment" : "Token payment"} ${res.payment.receiptNo} recorded!`,
+      );
       setTrancheOpen(false);
+      setTranchePaymentType("TOKEN");
       setTrancheAmount("");
       setTrancheBank("");
       setTrancheChequeNo("");
       setTrancheReference("");
       setTrancheNotes("");
       router.refresh();
+      const newTotalPaisa = tokenPaisa + parseDecimal(res.payment.amount || "0");
+      const isDpSettled = hasTargetDp && newTotalPaisa >= targetDpPaisa;
       setVoucherTarget({
         kind: "RECEIPT",
         source: "token",
         id: res.payment.id,
         voucherNo: res.payment.receiptNo,
-        title: "Token / Down Payment Tranche",
+        title: isDownPayment ? "Partial Down Payment" : "Token Payment",
         amountPkr: res.payment.amount,
         clientName: reservation.clientName,
         clientPhone: reservation.clientPhone,
         unitCode: unitDisplay,
-        stampLabel: "TOKEN RECEIVED",
-        stampTone: "info",
+        stampLabel: isDownPayment
+          ? isDpSettled
+            ? "PAID"
+            : "PARTIALLY PAID"
+          : "TOKEN RECEIVED",
+        stampTone: isDownPayment ? (isDpSettled ? "success" : "warning") : "info",
       });
     } catch (err: any) {
       toast.error(err?.message || "Failed to record token payment");
@@ -561,7 +574,7 @@ export function ReservationDetailScreen({ data, role }: ReservationDetailScreenP
                       onClick={() => setTrancheOpen(true)}
                     >
                       <Plus weight="light" className="size-3.5" />
-                      <span>Add Tranche</span>
+                      <span>Add Amount</span>
                     </Button>
                   </div>
                 ) : undefined
@@ -621,6 +634,11 @@ export function ReservationDetailScreen({ data, role }: ReservationDetailScreenP
                               <span className={tp.isVoided ? "line-through" : ""}>
                                 {tp.receiptNo}
                               </span>
+                              <span className="block text-[11px] font-normal text-ink-muted">
+                                {tp.paymentType === "DOWN_PAYMENT"
+                                  ? "Partial Down Payment"
+                                  : "Token Amount"}
+                              </span>
                               {tp.isVoided && (
                                 <span className="ml-1.5 text-[10.5px] font-semibold text-bad">
                                   VOIDED
@@ -648,23 +666,38 @@ export function ReservationDetailScreen({ data, role }: ReservationDetailScreenP
                                 <Button
                                   variant="secondary"
                                   size="sm"
-                                  onClick={() =>
+                                  onClick={() => {
+                                    const isDp = tp.paymentType === "DOWN_PAYMENT";
+                                    const isDpSettled =
+                                      hasTargetDp && tokenPaisa >= targetDpPaisa;
                                     setVoucherTarget({
                                       kind: "RECEIPT",
                                       source: "token",
                                       id: tp.id,
                                       voucherNo: tp.receiptNo,
-                                      title: "Token / Down Payment Tranche",
+                                      title: isDp
+                                        ? "Partial Down Payment"
+                                        : "Token Payment",
                                       amountPkr: tp.amount,
                                       clientName: reservation.clientName,
                                       clientPhone: reservation.clientPhone,
                                       unitCode: unitDisplay,
                                       stampLabel: tp.isVoided
                                         ? "VOIDED"
-                                        : "TOKEN RECEIVED",
-                                      stampTone: tp.isVoided ? "danger" : "info",
-                                    })
-                                  }
+                                        : isDp
+                                          ? isDpSettled
+                                            ? "PAID"
+                                            : "PARTIALLY PAID"
+                                          : "TOKEN RECEIVED",
+                                      stampTone: tp.isVoided
+                                        ? "danger"
+                                        : isDp
+                                          ? isDpSettled
+                                            ? "success"
+                                            : "warning"
+                                          : "info",
+                                    });
+                                  }}
                                 >
                                   <Printer weight="light" className="size-3.5" />
                                   <span>Receipt</span>
@@ -997,18 +1030,42 @@ export function ReservationDetailScreen({ data, role }: ReservationDetailScreenP
         </DialogContent>
       </Dialog>
 
-      {/* Record Token Tranche Dialog */}
+      {/* Add Payment Amount Dialog */}
       <Dialog open={trancheOpen} onOpenChange={setTrancheOpen}>
         <DialogContent className="max-w-lg">
           <DialogHeader>
-            <DialogTitle>Record Token / Down Payment Tranche</DialogTitle>
+            <DialogTitle>Add Payment Amount</DialogTitle>
           </DialogHeader>
           <div className="space-y-3.5 py-2 text-[13px]">
             <p className="text-ink-muted">
-              Record an additional payment toward Unit{" "}
-              <strong className="text-ink">{unitDisplay}</strong>. An individual stamped
-              Token Receipt will be generated automatically.
+              Record a deposit toward Unit{" "}
+              <strong className="text-ink">{unitDisplay}</strong>. An official receipt
+              will be generated automatically.
             </p>
+            <div>
+              <Label htmlFor="tranche-payment-type" className="mb-1 block text-[12px]">
+                Deposit Type <span className="text-bad">*</span>
+              </Label>
+              <Select
+                value={tranchePaymentType}
+                onValueChange={(v) => setTranchePaymentType(v as ReservationPaymentType)}
+              >
+                <SelectTrigger id="tranche-payment-type">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="TOKEN">Token Amount</SelectItem>
+                  <SelectItem value="DOWN_PAYMENT">
+                    Down Payment Amount (Partial Down Payment)
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+              <p className="mt-1.5 text-[11px] text-ink-muted">
+                {tranchePaymentType === "DOWN_PAYMENT"
+                  ? "Receipt will show only Down Payment (Partial Down Payment) and the amount will be deducted from Down Payment when converted to Booking."
+                  : "Receipt will show Token Payment (Reservation Hold) and the amount will be deducted from Down Payment when converted to Booking."}
+              </p>
+            </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <Label htmlFor="tranche-amount" className="mb-1 block text-[12px]">

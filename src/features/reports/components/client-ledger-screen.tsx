@@ -50,6 +50,108 @@ const PRESET_LABELS: Record<ReportPreset, string> = {
   all: "All Time",
 };
 
+function ProfileIdentityHeader({
+  name,
+  subtitle,
+  photoUrl,
+  alt,
+}: {
+  name: string;
+  subtitle: string;
+  photoUrl?: string | null;
+  alt: string;
+}) {
+  return (
+    <div className="mb-3 flex items-center gap-3.5 border-b border-line pb-4">
+      <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-[10px] border border-border bg-subtle">
+        {photoUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={photoUrl} alt={alt} className="size-full object-cover" />
+        ) : (
+          <User weight="light" className="size-6 text-ink-muted" />
+        )}
+      </div>
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-[14.5px] font-semibold text-ink">{name}</p>
+        <p className="mt-0.5 truncate text-[12px] text-ink-muted">{subtitle}</p>
+      </div>
+    </div>
+  );
+}
+
+function ClientAndKinPanels({
+  client,
+  nextOfKin,
+}: {
+  client: ClientLedgerReportData["client"];
+  nextOfKin: ClientLedgerReportData["nextOfKin"];
+}) {
+  const clientFullName = `${client.title ? `${client.title} ` : ""}${client.fullName}`;
+  const clientRelation =
+    client.relationPrefix && client.relationName
+      ? `${client.relationPrefix} ${client.relationName}`
+      : client.relationName || "—";
+
+  return (
+    <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+      <Panel
+        title="Client Credentials"
+        hint="Registered primary buyer"
+        className="flex h-full flex-col"
+        bodyClassName="flex flex-1 flex-col"
+      >
+        <ProfileIdentityHeader
+          name={clientFullName}
+          subtitle={clientRelation !== "—" ? clientRelation : "Registered primary buyer"}
+          photoUrl={client.photoUrl}
+          alt={clientFullName}
+        />
+        <DefinitionList>
+          <DefinitionRow label="Full Name" value={clientFullName} />
+          <DefinitionRow label="Relation Name" value={clientRelation} />
+          <DefinitionRow label="CNIC" value={client.cnic} />
+          <DefinitionRow label="Phone" value={client.phone} />
+          <DefinitionRow label="Email" value={client.email || "—"} />
+          <DefinitionRow label="Present Address" value={client.homeAddress} />
+          <DefinitionRow
+            label="Permanent Address"
+            value={client.postalAddress || client.homeAddress}
+          />
+        </DefinitionList>
+      </Panel>
+
+      <Panel
+        title="Nominee / Next of Kin Details"
+        hint="Legal successor nominee"
+        className="flex h-full flex-col"
+        bodyClassName="flex flex-1 flex-col"
+      >
+        <ProfileIdentityHeader
+          name={nextOfKin ? nextOfKin.name : "No Nominee Recorded"}
+          subtitle={nextOfKin ? nextOfKin.relation : "Legal successor nominee"}
+          photoUrl={nextOfKin?.photoUrl}
+          alt={nextOfKin ? nextOfKin.name : "Nominee"}
+        />
+        {nextOfKin ? (
+          <DefinitionList>
+            <DefinitionRow label="Nominee Name" value={nextOfKin.name} />
+            <DefinitionRow label="Relation" value={nextOfKin.relation} />
+            <DefinitionRow label="Nominee CNIC" value={nextOfKin.cnic || "—"} />
+            <DefinitionRow label="Phone" value={nextOfKin.phone} />
+            <DefinitionRow label="Address" value={nextOfKin.address || "—"} />
+          </DefinitionList>
+        ) : (
+          <div className="flex flex-1 items-center justify-center py-6">
+            <p className="text-[12px] text-ink-muted">
+              No nominee / next of kin recorded for this client.
+            </p>
+          </div>
+        )}
+      </Panel>
+    </div>
+  );
+}
+
 function formatDate(date: Date | string | null | undefined) {
   if (!date) return "—";
   const d = date instanceof Date ? date : new Date(date);
@@ -494,68 +596,10 @@ function ClientLedgerScreenInner({
               </div>
 
               {/* Client & Next of Kin Panels (Visible when unit is pending selection) */}
-              <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
-                <Panel title="Client Credentials" hint="Registered primary buyer">
-                  <DefinitionList>
-                    <DefinitionRow
-                      label="Full Name"
-                      value={`${ledgerData.client.title ? `${ledgerData.client.title} ` : ""}${ledgerData.client.fullName}`}
-                    />
-                    <DefinitionRow
-                      label="Relation Name"
-                      value={
-                        ledgerData.client.relationPrefix && ledgerData.client.relationName
-                          ? `${ledgerData.client.relationPrefix} ${ledgerData.client.relationName}`
-                          : ledgerData.client.relationName || "—"
-                      }
-                    />
-                    <DefinitionRow label="CNIC" value={ledgerData.client.cnic} />
-                    <DefinitionRow label="Phone" value={ledgerData.client.phone} />
-                    <DefinitionRow label="Email" value={ledgerData.client.email || "—"} />
-                    <DefinitionRow
-                      label="Present Address"
-                      value={ledgerData.client.homeAddress}
-                    />
-                    <DefinitionRow
-                      label="Permanent Address"
-                      value={
-                        ledgerData.client.postalAddress || ledgerData.client.homeAddress
-                      }
-                    />
-                  </DefinitionList>
-                </Panel>
-
-                <Panel
-                  title="Nominee / Next of Kin Details"
-                  hint="Legal successor nominee"
-                >
-                  {ledgerData.nextOfKin ? (
-                    <DefinitionList>
-                      <DefinitionRow
-                        label="Nominee Name"
-                        value={ledgerData.nextOfKin.name}
-                      />
-                      <DefinitionRow
-                        label="Relation"
-                        value={ledgerData.nextOfKin.relation}
-                      />
-                      <DefinitionRow
-                        label="Nominee CNIC"
-                        value={ledgerData.nextOfKin.cnic || "—"}
-                      />
-                      <DefinitionRow label="Phone" value={ledgerData.nextOfKin.phone} />
-                      <DefinitionRow
-                        label="Address"
-                        value={ledgerData.nextOfKin.address || "—"}
-                      />
-                    </DefinitionList>
-                  ) : (
-                    <p className="text-[12px] text-ink-muted">
-                      No nominee / next of kin recorded for this client.
-                    </p>
-                  )}
-                </Panel>
-              </div>
+              <ClientAndKinPanels
+                client={ledgerData.client}
+                nextOfKin={ledgerData.nextOfKin}
+              />
             </>
           ) : (
             <>
@@ -592,68 +636,10 @@ function ClientLedgerScreenInner({
               </StatStrip>
 
               {/* Client & Next of Kin Panels */}
-              <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
-                <Panel title="Client Credentials" hint="Registered primary buyer">
-                  <DefinitionList>
-                    <DefinitionRow
-                      label="Full Name"
-                      value={`${ledgerData.client.title ? `${ledgerData.client.title} ` : ""}${ledgerData.client.fullName}`}
-                    />
-                    <DefinitionRow
-                      label="Relation Name"
-                      value={
-                        ledgerData.client.relationPrefix && ledgerData.client.relationName
-                          ? `${ledgerData.client.relationPrefix} ${ledgerData.client.relationName}`
-                          : ledgerData.client.relationName || "—"
-                      }
-                    />
-                    <DefinitionRow label="CNIC" value={ledgerData.client.cnic} />
-                    <DefinitionRow label="Phone" value={ledgerData.client.phone} />
-                    <DefinitionRow label="Email" value={ledgerData.client.email || "—"} />
-                    <DefinitionRow
-                      label="Present Address"
-                      value={ledgerData.client.homeAddress}
-                    />
-                    <DefinitionRow
-                      label="Permanent Address"
-                      value={
-                        ledgerData.client.postalAddress || ledgerData.client.homeAddress
-                      }
-                    />
-                  </DefinitionList>
-                </Panel>
-
-                <Panel
-                  title="Nominee / Next of Kin Details"
-                  hint="Legal successor nominee"
-                >
-                  {ledgerData.nextOfKin ? (
-                    <DefinitionList>
-                      <DefinitionRow
-                        label="Nominee Name"
-                        value={ledgerData.nextOfKin.name}
-                      />
-                      <DefinitionRow
-                        label="Relation"
-                        value={ledgerData.nextOfKin.relation}
-                      />
-                      <DefinitionRow
-                        label="Nominee CNIC"
-                        value={ledgerData.nextOfKin.cnic || "—"}
-                      />
-                      <DefinitionRow label="Phone" value={ledgerData.nextOfKin.phone} />
-                      <DefinitionRow
-                        label="Address"
-                        value={ledgerData.nextOfKin.address || "—"}
-                      />
-                    </DefinitionList>
-                  ) : (
-                    <p className="text-[12px] text-ink-muted">
-                      No nominee / next of kin recorded for this client.
-                    </p>
-                  )}
-                </Panel>
-              </div>
+              <ClientAndKinPanels
+                client={ledgerData.client}
+                nextOfKin={ledgerData.nextOfKin}
+              />
 
               {/* Period Presets Filter (screen only) */}
               <div className="flex items-center gap-2 print:hidden">

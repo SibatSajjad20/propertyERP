@@ -641,6 +641,7 @@ export const getReservationDetail = cache(async function getReservationDetail(
         .select({
           id: reservationPayments.id,
           receiptNo: reservationPayments.receiptNo,
+          paymentType: reservationPayments.paymentType,
           amount: reservationPayments.amount,
           method: reservationPayments.method,
           chequeNo: reservationPayments.chequeNo,
