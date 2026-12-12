@@ -177,6 +177,8 @@ export const createReservationSchema = z.object({
   tokenChequeNo: z.string().trim().max(50).optional(),
   tokenBank: z.string().trim().max(100).optional(),
   tokenReference: z.string().trim().max(120).optional(),
+  tokenProofPath: z.string().trim().max(300).optional().nullable(),
+  tokenProofMimeType: z.string().trim().max(100).optional().nullable(),
   notes: z.string().trim().max(1000).optional(),
 });
 
@@ -199,6 +201,8 @@ export const recordReservationTokenPaymentSchema = z.object({
   bank: z.string().trim().max(100).optional(),
   reference: z.string().trim().max(120).optional(),
   paidAt: z.string().optional(),
+  proofPath: z.string().trim().max(300).optional().nullable(),
+  proofMimeType: z.string().trim().max(100).optional().nullable(),
   notes: z.string().trim().max(500).optional(),
   extendHold: z.boolean().optional().default(true),
   extendDays: z.number().int().min(1).max(180).optional().default(7),
@@ -250,6 +254,8 @@ export const createBookingSchema = z.object({
   paymentMethod: z.enum(paymentMethods).default("CASH"),
   chequeNo: z.string().trim().max(50).optional(),
   bank: z.string().trim().max(100).optional(),
+  proofPath: z.string().trim().max(300).optional().nullable(),
+  proofMimeType: z.string().trim().max(100).optional().nullable(),
   notes: z.string().trim().max(1000).optional(),
 });
 
@@ -260,6 +266,8 @@ export const recordPaymentSchema = z.object({
   chequeNo: z.string().trim().max(50).optional(),
   bank: z.string().trim().max(100).optional(),
   paidAt: z.string().optional(),
+  proofPath: z.string().trim().max(300).optional().nullable(),
+  proofMimeType: z.string().trim().max(100).optional().nullable(),
   notes: z.string().trim().max(500).optional(),
 });
 
@@ -283,6 +291,8 @@ export const createDirectSaleSchema = z.object({
   paymentMethod: z.enum(paymentMethods).default("CASH"),
   chequeNo: z.string().trim().max(50).optional(),
   bank: z.string().trim().max(100).optional(),
+  proofPath: z.string().trim().max(300).optional().nullable(),
+  proofMimeType: z.string().trim().max(100).optional().nullable(),
 });
 
 export const buybackSaleSchema = z.object({

@@ -20,6 +20,11 @@ import {
   XCircle,
 } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
+import {
+  PaymentProofUpload,
+  type PaymentProofValue,
+} from "@/features/documents/components/payment-proof-upload";
+import { PaymentProofViewerButton } from "@/features/documents/components/payment-proof-viewer-dialog";
 import { PageHeader } from "@/components/page-header";
 import { StatStrip, StatCell } from "@/components/ui/stat-strip";
 import { Panel } from "@/components/ui/panel";
@@ -86,6 +91,7 @@ export function ReservationDetailScreen({ data, role }: ReservationDetailScreenP
   const [trancheChequeNo, setTrancheChequeNo] = React.useState("");
   const [trancheReference, setTrancheReference] = React.useState("");
   const [trancheNotes, setTrancheNotes] = React.useState("");
+  const [trancheProof, setTrancheProof] = React.useState<PaymentProofValue | null>(null);
   const [trancheExtendHold, setTrancheExtendHold] = React.useState(true);
   const [trancheExtendDays, setTrancheExtendDays] = React.useState(7);
   const [voidTarget, setVoidTarget] = React.useState<any>(null);
@@ -131,6 +137,8 @@ export function ReservationDetailScreen({ data, role }: ReservationDetailScreenP
         bank: trancheBank || undefined,
         chequeNo: trancheChequeNo || undefined,
         reference: trancheReference || undefined,
+        proofPath: trancheProof?.storagePath ?? null,
+        proofMimeType: trancheProof?.mimeType ?? null,
         notes: trancheNotes || undefined,
         extendHold: trancheExtendHold,
         extendDays: trancheExtendDays,
@@ -146,6 +154,7 @@ export function ReservationDetailScreen({ data, role }: ReservationDetailScreenP
       setTrancheChequeNo("");
       setTrancheReference("");
       setTrancheNotes("");
+      setTrancheProof(null);
       router.refresh();
       const newTotalPaisa = tokenPaisa + parseDecimal(res.payment.amount || "0");
       const isDpSettled = hasTargetDp && newTotalPaisa >= targetDpPaisa;
@@ -663,6 +672,16 @@ export function ReservationDetailScreen({ data, role }: ReservationDetailScreenP
                             </td>
                             <td className="px-3 py-2 text-right">
                               <div className="inline-flex items-center gap-1">
+                                {tp.proofPath && (
+                                  <PaymentProofViewerButton
+                                    proofPath={tp.proofPath}
+                                    proofMimeType={tp.proofMimeType}
+                                    receiptNo={tp.receiptNo}
+                                    paidAt={tp.paidAt}
+                                    proofUploadedAt={tp.proofUploadedAt}
+                                    compact
+                                  />
+                                )}
                                 <Button
                                   variant="secondary"
                                   size="sm"
@@ -1143,6 +1162,13 @@ export function ReservationDetailScreen({ data, role }: ReservationDetailScreenP
                   value={trancheNotes}
                   onChange={(e) => setTrancheNotes(e.target.value)}
                   placeholder="e.g. Week 2 down payment tranche"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <PaymentProofUpload
+                  value={trancheProof}
+                  onChange={setTrancheProof}
+                  disabled={isSubmitting}
                 />
               </div>
             </div>

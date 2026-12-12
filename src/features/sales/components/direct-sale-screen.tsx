@@ -24,6 +24,10 @@ import { cn } from "@/lib/cn";
 import { toast } from "sonner";
 import type { UserRole, PaymentMethod } from "@/db/schema/enums";
 import {
+  PaymentProofUpload,
+  type PaymentProofValue,
+} from "@/features/documents/components/payment-proof-upload";
+import {
   ClientDocumentFields,
   KinDocumentFields,
   type DocSlotMap,
@@ -90,6 +94,7 @@ export function DirectSaleScreen({
   const [paymentMethod, setPaymentMethod] = React.useState<PaymentMethod>("CASH");
   const [chequeNo, setChequeNo] = React.useState("");
   const [bank, setBank] = React.useState("");
+  const [proof, setProof] = React.useState<PaymentProofValue | null>(null);
   const [notes, setNotes] = React.useState("");
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [isAdvancing, setIsAdvancing] = React.useState(false);
@@ -208,6 +213,8 @@ export function DirectSaleScreen({
         paymentMethod,
         chequeNo: chequeNo || undefined,
         bank: bank || undefined,
+        proofPath: proof?.storagePath ?? null,
+        proofMimeType: proof?.mimeType ?? null,
         notes: notes || undefined,
       });
 
@@ -561,6 +568,14 @@ export function DirectSaleScreen({
                       value={notes}
                       onChange={(e) => setNotes(e.target.value)}
                       placeholder="Walk-in investor, full payment cleared"
+                    />
+                  </div>
+
+                  <div className="mt-3">
+                    <PaymentProofUpload
+                      value={proof}
+                      onChange={setProof}
+                      disabled={isSubmitting}
                     />
                   </div>
                 </FormSection>

@@ -19,6 +19,7 @@ import { Panel } from "@/components/ui/panel";
 import { formatPkr, parseDecimal } from "@/lib/money";
 import { effectivePricingArea, formatUnitDisplayCode } from "@/lib/area";
 import { cn } from "@/lib/cn";
+import type { PaymentProofValue } from "@/features/documents/components/payment-proof-upload";
 import { toast } from "sonner";
 import type {
   UserRole,
@@ -121,6 +122,7 @@ export function BookingWizard({
     chequeNo: "",
     bank: "",
     notes: "",
+    proof: null as PaymentProofValue | null,
   }));
 
   const [client, setClient] = React.useState<ClientInput>(() => ({
@@ -444,6 +446,8 @@ export function BookingWizard({
         paymentMethod: paymentState.paymentMethod,
         chequeNo: paymentState.chequeNo || undefined,
         bank: paymentState.bank || undefined,
+        proofPath: paymentState.proof?.storagePath ?? null,
+        proofMimeType: paymentState.proof?.mimeType ?? null,
         notes: paymentState.notes || undefined,
       });
 
@@ -704,6 +708,7 @@ export function BookingWizard({
               chequeNo={paymentState.chequeNo}
               bank={paymentState.bank}
               notes={paymentState.notes}
+              proof={paymentState.proof}
               onChange={(fields) => setPaymentState((prev) => ({ ...prev, ...fields }))}
             />
           )}

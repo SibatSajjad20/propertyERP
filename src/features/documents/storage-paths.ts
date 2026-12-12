@@ -60,3 +60,12 @@ export function isValidMergeProofPath(storagePath: string): boolean {
   );
   return pattern.test(storagePath);
 }
+
+export function isValidPaymentProofPath(storagePath: string): boolean {
+  if (!storagePath || hasTraversal(storagePath)) return false;
+  const pattern = new RegExp(
+    `^payment-proofs/${UUID_PATTERN}\\.${ALLOWED_EXT_PATTERN}$`,
+    "i",
+  );
+  return pattern.test(storagePath);
+}

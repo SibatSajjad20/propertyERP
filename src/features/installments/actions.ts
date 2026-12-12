@@ -14,6 +14,7 @@ import { formatDecimal, parseDecimal } from "@/lib/money";
 import { assertCan } from "@/lib/permissions";
 import { changeUnitStatusInTx } from "@/features/units/status-service";
 import { allocatePaymentReceiptNumber } from "@/features/sales/document-numbers";
+import { resolveOptionalPaymentProof } from "@/features/documents/payment-proof-helpers";
 import { syncBookingInvoicesInTx } from "@/features/billing/sync";
 import {
   invalidateDashboardBundleCache,
@@ -300,6 +301,7 @@ export async function recordInstallmentPayment(input: unknown) {
     }
 
     const receiptNo = await allocatePaymentReceiptNumber(tx, paidAt);
+    const proof = resolveOptionalPaymentProof(parsed.proofPath, parsed.proofMimeType);
 
     // Insert payment record
     const [newPayment] = await tx
@@ -316,6 +318,9 @@ export async function recordInstallmentPayment(input: unknown) {
         bank: parsed.bank?.trim() || null,
         reference: parsed.notes?.trim() || parsed.chequeNo?.trim() || null,
         paidAt,
+        proofPath: proof.proofPath,
+        proofMimeType: proof.proofMimeType,
+        proofUploadedAt: proof.proofUploadedAt,
         notes: parsed.notes?.trim() || null,
         receivedBy: session.user.id,
         isVoided: false,
@@ -787,6 +792,24 @@ export async function editPayment(input: unknown) {
       );
     }
 
+    let nextProofPath = payment.proofPath;
+    let nextProofMimeType = payment.proofMimeType;
+    let nextProofUploadedAt = payment.proofUploadedAt;
+
+    if (parsed.clearProof) {
+      nextProofPath = null;
+      nextProofMimeType = null;
+      nextProofUploadedAt = null;
+    } else if (parsed.proofPath !== undefined && parsed.proofPath !== payment.proofPath) {
+      const resolved = resolveOptionalPaymentProof(
+        parsed.proofPath,
+        parsed.proofMimeType,
+      );
+      nextProofPath = resolved.proofPath;
+      nextProofMimeType = resolved.proofMimeType;
+      nextProofUploadedAt = resolved.proofUploadedAt;
+    }
+
     await tx
       .update(payments)
       .set({
@@ -795,6 +818,9 @@ export async function editPayment(input: unknown) {
         chequeNo: parsed.chequeNo?.trim() || null,
         bank: parsed.bank?.trim() || null,
         paidAt,
+        proofPath: nextProofPath,
+        proofMimeType: nextProofMimeType,
+        proofUploadedAt: nextProofUploadedAt,
         notes: parsed.notes?.trim() || null,
         updatedAt: now,
       })

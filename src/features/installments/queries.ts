@@ -253,6 +253,9 @@ export interface BookingScheduleDetail {
     chequeNo: string | null;
     bank: string | null;
     paidAt: Date;
+    proofPath: string | null;
+    proofMimeType: string | null;
+    proofUploadedAt: Date | null;
     notes: string | null;
     isVoided: boolean;
     voidedAt: Date | null;
@@ -349,6 +352,9 @@ export async function getClientProfileWithBookings(
                 chequeNo: payments.chequeNo,
                 bank: payments.bank,
                 paidAt: payments.paidAt,
+                proofPath: payments.proofPath,
+                proofMimeType: payments.proofMimeType,
+                proofUploadedAt: payments.proofUploadedAt,
                 notes: payments.notes,
                 isVoided: payments.isVoided,
                 voidedAt: payments.voidedAt,

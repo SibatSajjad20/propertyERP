@@ -26,6 +26,10 @@ import { cn } from "@/lib/cn";
 import { formatPkr } from "@/lib/money";
 import { toast } from "sonner";
 import { createReservation } from "../actions";
+import {
+  PaymentProofUpload,
+  type PaymentProofValue,
+} from "@/features/documents/components/payment-proof-upload";
 import { CNIC_REGEX, formatCnic, type ClientInput, type NextOfKinInput } from "../schema";
 import { ClientForm } from "./client-form";
 import { UnitSelector, type SelectableUnit } from "./unit-selector";
@@ -99,6 +103,7 @@ export function ReservationWizard({
   const [tokenChequeNo, setTokenChequeNo] = React.useState("");
   const [tokenBank, setTokenBank] = React.useState("");
   const [tokenReference, setTokenReference] = React.useState("");
+  const [tokenProof, setTokenProof] = React.useState<PaymentProofValue | null>(null);
   const [notes, setNotes] = React.useState("");
   const [isSubmitting, setIsSubmitting] = React.useState(false);
 
@@ -176,6 +181,8 @@ export function ReservationWizard({
         tokenChequeNo: includeToken && tokenChequeNo ? tokenChequeNo : undefined,
         tokenBank: includeToken && tokenBank ? tokenBank : undefined,
         tokenReference: includeToken && tokenReference ? tokenReference : undefined,
+        tokenProofPath: includeToken && tokenProof ? tokenProof.storagePath : null,
+        tokenProofMimeType: includeToken && tokenProof ? tokenProof.mimeType : null,
         notes: notes || undefined,
       });
 
@@ -588,6 +595,14 @@ export function ReservationWizard({
                           value={tokenReference}
                           onChange={(e) => setTokenReference(e.target.value)}
                           placeholder="Slip / receipt reference"
+                        />
+                      </div>
+
+                      <div className="sm:col-span-2">
+                        <PaymentProofUpload
+                          value={tokenProof}
+                          onChange={setTokenProof}
+                          disabled={isSubmitting}
                         />
                       </div>
                     </div>

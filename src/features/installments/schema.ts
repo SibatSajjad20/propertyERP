@@ -27,6 +27,8 @@ export const recordInstallmentPaymentSchema = z.object({
   paidAt: z.string().optional().nullable(),
   notes: z.string().optional().nullable(),
   idempotencyKey: z.string().trim().min(8).max(128).optional().nullable(),
+  proofPath: z.string().trim().max(300).optional().nullable(),
+  proofMimeType: z.string().trim().max(100).optional().nullable(),
 });
 
 export const waiveInstallmentSurchargeSchema = z.object({
@@ -56,6 +58,9 @@ export const editPaymentSchema = z.object({
   bank: z.string().optional().nullable(),
   paidAt: z.string().optional().nullable(),
   notes: z.string().optional().nullable(),
+  proofPath: z.string().trim().max(300).optional().nullable(),
+  proofMimeType: z.string().trim().max(100).optional().nullable(),
+  clearProof: z.boolean().optional(),
   reason: z.string().min(5, "Reason must be at least 5 characters"),
 });
 

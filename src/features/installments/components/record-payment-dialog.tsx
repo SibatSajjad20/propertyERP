@@ -26,6 +26,10 @@ import { allocatePayment } from "@/features/sales/calculator";
 import { recordInstallmentPayment } from "../actions";
 import type { BookingScheduleDetail } from "../queries";
 import type { PrintableReceiptData } from "./payment-receipt-dialog";
+import {
+  PaymentProofUpload,
+  type PaymentProofValue,
+} from "@/features/documents/components/payment-proof-upload";
 
 export interface RecordPaymentDialogProps {
   open: boolean;
@@ -52,6 +56,7 @@ export function RecordPaymentDialog({
   const [bank, setBank] = React.useState("");
   const [paidAt, setPaidAt] = React.useState(new Date().toISOString().split("T")[0]!);
   const [notes, setNotes] = React.useState("");
+  const [proof, setProof] = React.useState<PaymentProofValue | null>(null);
   const [submitting, setSubmitting] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const idempotencyKeyRef = React.useRef<string>("");
@@ -116,9 +121,12 @@ export function RecordPaymentDialog({
         bank: bank.trim() || undefined,
         paidAt: paidAt ? new Date(paidAt).toISOString() : undefined,
         notes: notes.trim() || undefined,
+        proofPath: proof?.storagePath ?? null,
+        proofMimeType: proof?.mimeType ?? null,
         idempotencyKey: idempotencyKeyRef.current || undefined,
       });
 
+      setProof(null);
       onOpenChange(false);
 
       if (onPaymentSuccess) {
@@ -148,7 +156,7 @@ export function RecordPaymentDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg overflow-hidden p-0">
+      <DialogContent className="max-h-[90vh] max-w-lg overflow-x-hidden overflow-y-auto p-0">
         <DialogHeader className="border-b border-line bg-subtle/30 p-4">
           <DialogTitle className="text-[16px] font-semibold text-ink">
             Record Installment Payment
@@ -159,7 +167,7 @@ export function RecordPaymentDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="flex flex-col gap-4 p-5">
+        <form onSubmit={handleSubmit} className="flex min-w-0 flex-col gap-4 p-5">
           {error && (
             <div className="flex items-center gap-2 rounded-[8px] border border-bad/25 bg-bad-soft p-3 text-[12px] text-bad">
               <Warning weight="light" className="size-4 shrink-0" />
@@ -297,6 +305,8 @@ export function RecordPaymentDialog({
               className="mt-1"
             />
           </div>
+
+          <PaymentProofUpload value={proof} onChange={setProof} disabled={submitting} />
 
           {/* Live Waterfall Allocation Preview */}
           {allocationPreview && (

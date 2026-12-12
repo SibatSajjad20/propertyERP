@@ -26,6 +26,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/cn";
 import { formatPkr, formatPkrCompact, parseDecimal } from "@/lib/money";
 import type { UserRole } from "@/db/schema/enums";
+import { PaymentProofViewerButton } from "@/features/documents/components/payment-proof-viewer-dialog";
 import type {
   ClientProfileWithBookings,
   DueThisWeekRow,
@@ -978,6 +979,16 @@ export function InstallmentsScreen({
                                         className="size-3.5 text-primary"
                                       />
                                     </Button>
+                                    {p.proofPath && (
+                                      <PaymentProofViewerButton
+                                        proofPath={p.proofPath}
+                                        proofMimeType={p.proofMimeType}
+                                        receiptNo={p.receiptNo}
+                                        paidAt={p.paidAt}
+                                        proofUploadedAt={p.proofUploadedAt}
+                                        compact
+                                      />
+                                    )}
                                     <Button
                                       variant="ghost"
                                       size="sm"

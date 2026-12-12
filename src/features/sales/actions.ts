@@ -21,6 +21,7 @@ import {
   sales,
 } from "@/db/schema/sales";
 import { upsertClientAndKin } from "./client-upsert";
+import { resolveOptionalPaymentProof } from "@/features/documents/payment-proof-helpers";
 import {
   allocateBookingNumber,
   allocateDocumentNumbers,
@@ -291,6 +292,10 @@ export async function createReservation(input: unknown) {
     if (!reservation) throw new Error("Failed to create reservation");
 
     if (hasToken && tokenReceiptNo) {
+      const tokenProof = resolveOptionalPaymentProof(
+        parsed.tokenProofPath,
+        parsed.tokenProofMimeType,
+      );
       await tx.insert(reservationPayments).values({
         reservationId: reservation.id,
         receiptNo: tokenReceiptNo,
@@ -301,6 +306,9 @@ export async function createReservation(input: unknown) {
         bank: parsed.tokenBank?.trim() || null,
         reference: parsed.tokenReference?.trim() || null,
         paidAt: startAt,
+        proofPath: tokenProof.proofPath,
+        proofMimeType: tokenProof.proofMimeType,
+        proofUploadedAt: tokenProof.proofUploadedAt,
         notes:
           parsed.notes?.trim() ||
           (parsed.tokenPaymentType === "DOWN_PAYMENT"
@@ -751,6 +759,10 @@ export async function createBooking(input: unknown) {
             : "";
         const partialNote =
           receivedNowPaisa < netDownPaymentPayablePaisa ? " [Partial Down Payment]" : "";
+        const dpProof = resolveOptionalPaymentProof(
+          parsed.proofPath,
+          parsed.proofMimeType,
+        );
         await tx.insert(payments).values({
           bookingId: booking.id,
           receiptNo,
@@ -762,6 +774,9 @@ export async function createBooking(input: unknown) {
           bank: parsed.bank?.trim() || null,
           reference: parsed.notes?.trim() || parsed.chequeNo?.trim() || "Down payment",
           paidAt: new Date(),
+          proofPath: dpProof.proofPath,
+          proofMimeType: dpProof.proofMimeType,
+          proofUploadedAt: dpProof.proofUploadedAt,
           notes: `${parsed.notes?.trim() || "Down payment on booking"}${partialNote}${tokenNote}`,
           receivedBy: session.user.id,
         });
@@ -833,6 +848,8 @@ export async function recordPayment(input: unknown) {
     chequeNo: parsed.chequeNo ?? null,
     bank: parsed.bank ?? null,
     paidAt: parsed.paidAt ?? null,
+    proofPath: parsed.proofPath ?? null,
+    proofMimeType: parsed.proofMimeType ?? null,
     notes: parsed.notes ?? null,
   });
   return recorded.payment;
@@ -1038,6 +1055,10 @@ export async function createDirectSale(input: unknown) {
         session.user,
       );
 
+      const saleProof = resolveOptionalPaymentProof(
+        parsed.proofPath,
+        parsed.proofMimeType,
+      );
       const [saleRecord] = await tx
         .insert(sales)
         .values({
@@ -1052,6 +1073,9 @@ export async function createDirectSale(input: unknown) {
           paymentMethod: parsed.paymentMethod,
           chequeNo: parsed.chequeNo?.trim() || null,
           bank: parsed.bank?.trim() || null,
+          proofPath: saleProof.proofPath,
+          proofMimeType: saleProof.proofMimeType,
+          proofUploadedAt: saleProof.proofUploadedAt,
           reference: parsed.notes?.trim() || parsed.chequeNo?.trim() || "Full payment",
           salesAgent: session.user.name,
           bookingOffice: "SARDAR'S MALL",
@@ -1300,6 +1324,10 @@ export async function recordReservationTokenPayment(input: unknown) {
     }
 
     const receiptNo = await nextTokenReceiptNumber(tx);
+    const tokenProof = resolveOptionalPaymentProof(
+      parsed.proofPath,
+      parsed.proofMimeType,
+    );
     const [payment] = await tx
       .insert(reservationPayments)
       .values({
@@ -1312,6 +1340,9 @@ export async function recordReservationTokenPayment(input: unknown) {
         bank: parsed.bank?.trim() || null,
         reference: parsed.reference?.trim() || null,
         paidAt,
+        proofPath: tokenProof.proofPath,
+        proofMimeType: tokenProof.proofMimeType,
+        proofUploadedAt: tokenProof.proofUploadedAt,
         notes: parsed.notes?.trim() || null,
         receivedBy: session.user.id,
       })

@@ -44,7 +44,10 @@ describe("Phase 3 responsive grid, tables, and navigation contracts", () => {
     expect(installmentsTab.className).toContain("whitespace-nowrap");
     expect(installmentsTab.className).toContain("shrink-0");
 
-    expect(REPORT_TABS).toHaveLength(6);
+    expect(REPORT_TABS).toHaveLength(7);
+    expect(
+      screen.getByRole("link", { name: "Payment Proofs" }).getAttribute("href"),
+    ).toBe("/reports/payment-proofs");
     expect(screen.queryByRole("link", { name: "Collections" })).toBeNull();
   });
 

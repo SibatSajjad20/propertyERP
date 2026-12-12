@@ -22,6 +22,10 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { editPayment } from "../actions";
+import {
+  PaymentProofUpload,
+  type PaymentProofValue,
+} from "@/features/documents/components/payment-proof-upload";
 
 export interface EditPaymentDialogProps {
   open: boolean;
@@ -35,6 +39,8 @@ export interface EditPaymentDialogProps {
     bank: string | null;
     paidAt: Date | string;
     notes: string | null;
+    proofPath?: string | null;
+    proofMimeType?: string | null;
   } | null;
   onSuccess?: () => void;
 }
@@ -67,6 +73,16 @@ function EditPaymentDialogForm({
     new Date(payment.paidAt).toISOString().split("T")[0]!,
   );
   const [notes, setNotes] = React.useState(payment.notes || "");
+  const [proof, setProof] = React.useState<PaymentProofValue | null>(
+    payment.proofPath
+      ? {
+          storagePath: payment.proofPath,
+          mimeType: payment.proofMimeType || "image/jpeg",
+          fileName: "Existing payment proof",
+        }
+      : null,
+  );
+  const [clearProof, setClearProof] = React.useState(false);
   const [reason, setReason] = React.useState("");
   const [submitting, setSubmitting] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
@@ -90,6 +106,9 @@ function EditPaymentDialogForm({
         bank: bank.trim() || undefined,
         paidAt: paidAt ? new Date(paidAt).toISOString() : undefined,
         notes: notes.trim() || undefined,
+        proofPath: proof?.storagePath ?? null,
+        proofMimeType: proof?.mimeType ?? null,
+        clearProof,
         reason: reason.trim(),
       });
 
@@ -104,7 +123,7 @@ function EditPaymentDialogForm({
   }
 
   return (
-    <DialogContent className="max-w-md overflow-hidden p-0">
+    <DialogContent className="max-h-[90vh] max-w-md overflow-x-hidden overflow-y-auto p-0">
       <DialogHeader className="border-b border-line bg-subtle/30 p-4">
         <DialogTitle className="text-[16px] font-semibold text-ink">
           Edit Payment (Admin Only)
@@ -115,7 +134,7 @@ function EditPaymentDialogForm({
         </DialogDescription>
       </DialogHeader>
 
-      <form onSubmit={handleSubmit} className="flex flex-col gap-4 p-5">
+      <form onSubmit={handleSubmit} className="flex min-w-0 flex-col gap-4 p-5">
         {error && (
           <div className="flex items-center gap-2 rounded-[8px] border border-bad/25 bg-bad-soft p-3 text-[12px] text-bad">
             <Warning weight="light" className="size-4 shrink-0" />
@@ -208,6 +227,15 @@ function EditPaymentDialogForm({
             className="mt-1"
           />
         </div>
+
+        <PaymentProofUpload
+          value={proof}
+          onChange={(next) => {
+            setProof(next);
+            setClearProof(next === null && Boolean(payment.proofPath));
+          }}
+          disabled={submitting}
+        />
 
         <div>
           <label className="text-[11px] font-medium text-ink-muted uppercase">

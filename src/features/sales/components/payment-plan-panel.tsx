@@ -41,6 +41,10 @@ import {
   type OptionalMilestoneMode,
   type PaymentSchedule,
 } from "../calculator";
+import {
+  PaymentProofUpload,
+  type PaymentProofValue,
+} from "@/features/documents/components/payment-proof-upload";
 
 export interface PaymentPlanStateFields {
   discountType: DiscountType | "";
@@ -67,6 +71,7 @@ export interface PaymentPlanStateFields {
   chequeNo: string;
   bank: string;
   notes: string;
+  proof?: PaymentProofValue | null;
 }
 
 interface PaymentPlanPanelProps {
@@ -98,6 +103,7 @@ interface PaymentPlanPanelProps {
   chequeNo?: string;
   bank?: string;
   notes?: string;
+  proof?: PaymentProofValue | null;
   onChange: (fields: Partial<PaymentPlanStateFields>) => void;
 }
 
@@ -136,6 +142,7 @@ export function PaymentPlanPanel({
   chequeNo = "",
   bank = "",
   notes = "",
+  proof = null,
   onChange,
 }: PaymentPlanPanelProps) {
   const hasReservationToken = React.useMemo(() => {
@@ -1371,6 +1378,11 @@ export function PaymentPlanPanel({
               className="h-10"
             />
           </div>
+
+          <PaymentProofUpload
+            value={proof}
+            onChange={(next) => onChange({ proof: next })}
+          />
         </div>
       </Panel>
     </div>

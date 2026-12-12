@@ -23,6 +23,11 @@ import {
   Warning,
 } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
+import {
+  PaymentProofUpload,
+  type PaymentProofValue,
+} from "@/features/documents/components/payment-proof-upload";
+import { PaymentProofViewerButton } from "@/features/documents/components/payment-proof-viewer-dialog";
 import { PageHeader } from "@/components/page-header";
 import { StatStrip, StatCell } from "@/components/ui/stat-strip";
 import { Panel } from "@/components/ui/panel";
@@ -227,6 +232,7 @@ export function BookingDetailScreen({
   const [bank, setBank] = React.useState("");
   const [paidAt, setPaidAt] = React.useState(new Date().toISOString().slice(0, 10));
   const [notes, setNotes] = React.useState("");
+  const [paymentProof, setPaymentProof] = React.useState<PaymentProofValue | null>(null);
   const [isSubmittingPayment, setIsSubmittingPayment] = React.useState(false);
 
   // Return booking form state
@@ -274,6 +280,8 @@ export function BookingDetailScreen({
         chequeNo: chequeNo || undefined,
         bank: bank || undefined,
         paidAt,
+        proofPath: paymentProof?.storagePath ?? null,
+        proofMimeType: paymentProof?.mimeType ?? null,
         notes: notes || undefined,
       });
 
@@ -283,6 +291,7 @@ export function BookingDetailScreen({
       setChequeNo("");
       setBank("");
       setNotes("");
+      setPaymentProof(null);
       router.refresh();
     } catch (err: any) {
       toast.error(err?.message || "Failed to record payment");
@@ -1156,6 +1165,16 @@ export function BookingDetailScreen({
                         </td>
                         <td className="px-5 py-2.5 text-right">
                           <div className="flex items-center justify-end gap-1.5">
+                            {p.proofPath && (
+                              <PaymentProofViewerButton
+                                proofPath={p.proofPath}
+                                proofMimeType={p.proofMimeType}
+                                receiptNo={p.receiptNo}
+                                paidAt={p.paidAt}
+                                proofUploadedAt={p.proofUploadedAt}
+                                compact
+                              />
+                            )}
                             <Button
                               variant="secondary"
                               size="sm"
@@ -1504,6 +1523,12 @@ export function BookingDetailScreen({
                 </div>
               </div>
             </div>
+
+            <PaymentProofUpload
+              value={paymentProof}
+              onChange={setPaymentProof}
+              disabled={isSubmittingPayment}
+            />
 
             {/* Live Allocation Preview Box */}
             {allocationPreview && (
