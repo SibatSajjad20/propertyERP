@@ -141,7 +141,7 @@ function AdjustDownPaymentDialogInner({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-[16px]">
             <ArrowsSplit weight="light" className="size-4.5 text-primary" />
-            Roll Down Payment Shortfall into Installments
+            Move Down Payment Balance to Installments
           </DialogTitle>
           <DialogDescription>
             Move unpaid down payment balance for{" "}

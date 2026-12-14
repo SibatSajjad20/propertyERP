@@ -2,20 +2,20 @@
 
 import * as React from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useQuery } from "@tanstack/react-query";
 import {
   Printer,
   DownloadSimple,
   MagnifyingGlass,
   User,
-  UsersThree,
   Buildings,
   FileText,
-  CurrencyDollar,
   ArrowRight,
   Warning,
+  X,
 } from "@phosphor-icons/react";
 import { PageHeader } from "@/components/page-header";
-import { Pill } from "@/components/ui/badge";
+import { Badge, Pill } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { StatStrip, StatCell } from "@/components/ui/stat-strip";
 import { Panel } from "@/components/ui/panel";
@@ -32,6 +32,7 @@ import {
   type VoucherPreviewTarget,
 } from "@/features/billing/components/voucher-preview-dialog";
 import { toast } from "sonner";
+import { searchLedgerClientsAction } from "../actions";
 import { ReportTabs } from "./report-tabs";
 
 export interface ClientLedgerScreenProps {
@@ -232,7 +233,12 @@ function ClientLedgerScreenInner({
   const searchParams = useSearchParams();
 
   const currentPreset = (searchParams.get("preset") as ReportPreset) || "all";
-  const [searchVal, setSearchVal] = React.useState(searchParams.get("q") || "");
+  const urlQ = searchParams.get("q") || "";
+  const [searchVal, setSearchVal] = React.useState(urlQ);
+  const [debouncedQ, setDebouncedQ] = React.useState(urlQ.trim());
+  const [prevUrlQ, setPrevUrlQ] = React.useState(urlQ);
+  const [searchFocused, setSearchFocused] = React.useState(false);
+  const searchContainerRef = React.useRef<HTMLDivElement>(null);
   const [noticeDialogOpen, setNoticeDialogOpen] = React.useState(false);
   const [selectedNoticeRow, setSelectedNoticeRow] =
     React.useState<ClientLedgerScheduleRow | null>(null);
@@ -240,6 +246,41 @@ function ClientLedgerScreenInner({
   const [invoicePreview, setInvoicePreview] = React.useState<VoucherPreviewTarget | null>(
     null,
   );
+
+  if (urlQ !== prevUrlQ) {
+    setPrevUrlQ(urlQ);
+    setSearchVal(urlQ);
+    setDebouncedQ(urlQ.trim());
+  }
+
+  React.useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedQ(searchVal.trim());
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [searchVal]);
+
+  React.useEffect(() => {
+    function handleOutsideClick(e: MouseEvent) {
+      if (
+        searchContainerRef.current &&
+        !searchContainerRef.current.contains(e.target as Node)
+      ) {
+        setSearchFocused(false);
+      }
+    }
+    document.addEventListener("mousedown", handleOutsideClick);
+    return () => document.removeEventListener("mousedown", handleOutsideClick);
+  }, []);
+
+  const { data: liveSearchResults = [], isFetching: isSearchingClients } = useQuery({
+    queryKey: ["client-ledger-search", debouncedQ],
+    queryFn: () => searchLedgerClientsAction(debouncedQ),
+    enabled: debouncedQ.length >= 2,
+    staleTime: 30_000,
+  });
+
+  const showClientDropdown = searchFocused && debouncedQ.length >= 2;
 
   const activeUnitRow = ledgerData?.units.find(
     (u) => u.unitId === (ledgerData.selectedUnitId || ledgerData.units[0]?.unitId),
@@ -293,6 +334,7 @@ function ClientLedgerScreenInner({
 
   function handleSearchSubmit(e: React.FormEvent) {
     e.preventDefault();
+    setSearchFocused(false);
     const params = new URLSearchParams(searchParams.toString());
     if (searchVal.trim()) {
       params.set("q", searchVal.trim());
@@ -303,10 +345,24 @@ function ClientLedgerScreenInner({
   }
 
   function handleSelectClient(id: string) {
+    setSearchVal("");
+    setDebouncedQ("");
+    setSearchFocused(false);
     const params = new URLSearchParams(searchParams.toString());
     params.set("clientId", id);
     params.delete("unitId");
+    params.delete("q");
     router.push(`/reports/client-ledger?${params.toString()}` as never);
+  }
+
+  function handleClearSearch() {
+    setSearchVal("");
+    setDebouncedQ("");
+    if (urlQ) {
+      const params = new URLSearchParams(searchParams.toString());
+      params.delete("q");
+      router.push(`/reports/client-ledger?${params.toString()}` as never);
+    }
   }
 
   function handleSelectUnit(unitId: string) {
@@ -417,7 +473,10 @@ function ClientLedgerScreenInner({
       </div>
 
       {/* Search client input */}
-      <div className="card rounded-[12px] p-4 print:hidden">
+      <div
+        ref={searchContainerRef}
+        className="card relative rounded-[12px] p-4 print:hidden"
+      >
         <form onSubmit={handleSearchSubmit} className="flex flex-col gap-3 sm:flex-row">
           <div className="relative flex-1">
             <MagnifyingGlass
@@ -427,40 +486,137 @@ function ClientLedgerScreenInner({
             <input
               type="text"
               value={searchVal}
-              onChange={(e) => setSearchVal(e.target.value)}
+              onFocus={() => setSearchFocused(true)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") setSearchFocused(false);
+              }}
+              onChange={(e) => {
+                setSearchVal(e.target.value);
+                setSearchFocused(true);
+              }}
               placeholder="Search client by full name, CNIC (e.g. 12345-1234567-1), or phone number..."
-              className="h-9 w-full rounded-[8px] border border-line bg-surface pr-4 pl-9 text-[13px] text-ink placeholder:text-ink-faint focus:outline-primary"
+              className="h-9 w-full rounded-[8px] border border-line bg-surface pr-9 pl-9 text-[13px] text-ink placeholder:text-ink-faint focus:outline-primary"
             />
+            {searchVal && (
+              <button
+                type="button"
+                onClick={handleClearSearch}
+                aria-label="Clear search"
+                className="absolute top-1/2 right-2.5 -translate-y-1/2 cursor-pointer rounded p-0.5 text-ink-muted hover:bg-subtle hover:text-ink"
+              >
+                <X weight="light" className="size-3.5" />
+              </button>
+            )}
+
+            {/* Live instant client search dropdown */}
+            {showClientDropdown && (
+              <div className="absolute top-full right-0 left-0 z-30 mt-1.5 overflow-hidden rounded-[10px] border border-border bg-surface shadow-floating">
+                <div className="flex items-center justify-between border-b border-line bg-[#FAFBFC] px-3 py-2 text-[11px] font-medium text-ink-muted">
+                  <span>
+                    {isSearchingClients
+                      ? "Searching clients…"
+                      : `Matching Clients (${liveSearchResults.length})`}
+                  </span>
+                  <span className="text-[11px] text-ink-faint">Click to open ledger</span>
+                </div>
+                {isSearchingClients && liveSearchResults.length === 0 ? (
+                  <div className="px-3 py-4 text-center text-[12px] text-ink-muted">
+                    Looking up matching clients…
+                  </div>
+                ) : liveSearchResults.length === 0 ? (
+                  <div className="px-3 py-4 text-center text-[12px] text-ink-muted">
+                    No clients found matching &ldquo;{debouncedQ}&rdquo;.
+                  </div>
+                ) : (
+                  <div className="max-h-72 divide-y divide-line overflow-y-auto">
+                    {liveSearchResults.map((c) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => handleSelectClient(c.id)}
+                        className="flex w-full cursor-pointer items-center justify-between gap-3 px-3 py-2.5 text-left transition-colors hover:bg-[#F8FAFC]"
+                      >
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <div className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary-soft text-primary">
+                            <User weight="light" className="size-3.5" />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="truncate text-[13px] font-medium text-ink">
+                              {c.fullName}
+                            </p>
+                            <p className="truncate text-[11px] text-ink-muted tabular-nums">
+                              {c.cnic} · {c.phone}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          {c.bookings.slice(0, 2).map((b) => (
+                            <Badge
+                              key={b.id}
+                              tone="muted"
+                              showDot={false}
+                              className="text-[11px] tabular-nums"
+                            >
+                              {b.unitCode}
+                            </Badge>
+                          ))}
+                          {c.bookings.length > 2 && (
+                            <span className="text-[11px] text-ink-muted">
+                              +{c.bookings.length - 2}
+                            </span>
+                          )}
+                          <ArrowRight
+                            weight="light"
+                            className="size-3.5 text-ink-muted"
+                          />
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
           <Button type="submit" variant="primary">
             Search Client
           </Button>
         </form>
 
-        {/* Client Search Matches */}
-        {searchedClients.length > 0 && !currentClientId && (
+        {/* Client Search Matches (explicit form submit) */}
+        {urlQ.trim().length > 0 && !showClientDropdown && (
           <div className="mt-4 flex flex-col gap-1.5 border-t border-line/60 pt-3">
             <span className="text-[11px] font-medium tracking-wider text-ink-muted uppercase">
               Matching Clients ({searchedClients.length})
             </span>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-              {searchedClients.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => handleSelectClient(c.id)}
-                  className="flex cursor-pointer flex-col rounded-[8px] border border-border bg-surface p-2.5 text-left transition-colors hover:border-primary/40 hover:bg-primary-soft"
-                >
-                  <span className="text-[13px] font-medium text-ink">{c.fullName}</span>
-                  <span className="font-sans text-[11px] text-ink-muted tabular-nums">
-                    {c.cnic}
-                  </span>
-                  <span className="font-sans text-[11px] text-ink-muted tabular-nums">
-                    {c.phone}
-                  </span>
-                </button>
-              ))}
-            </div>
+            {searchedClients.length === 0 ? (
+              <p className="py-2 text-[12.5px] text-ink-muted">
+                No clients found matching &ldquo;{urlQ}&rdquo;.
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {searchedClients.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => handleSelectClient(c.id)}
+                    className={cn(
+                      "flex cursor-pointer flex-col rounded-[8px] border bg-surface p-2.5 text-left transition-colors hover:border-primary/40 hover:bg-primary-soft",
+                      c.id === currentClientId
+                        ? "border-primary bg-primary-soft/40"
+                        : "border-border",
+                    )}
+                  >
+                    <span className="text-[13px] font-medium text-ink">{c.fullName}</span>
+                    <span className="font-sans text-[11px] text-ink-muted tabular-nums">
+                      {c.cnic}
+                    </span>
+                    <span className="font-sans text-[11px] text-ink-muted tabular-nums">
+                      {c.phone}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -477,25 +633,77 @@ function ClientLedgerScreenInner({
         </div>
       ) : (
         <div className="flex flex-col gap-6">
-          {/* Associated Units Header / Switcher (Positioned at TOP of count cards) */}
+          {/* Client Credentials & Nominee Details (always shown first at top) */}
+          <ClientAndKinPanels
+            client={ledgerData.client}
+            nextOfKin={ledgerData.nextOfKin}
+          />
+
+          {/* Single Associated Units Section */}
           <div className="card rounded-[12px] p-4">
-            <div className="mb-3 flex items-center justify-between">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Buildings weight="light" className="size-4 text-primary" />
                 <h4 className="text-[13px] font-semibold text-ink">
                   Associated Units ({ledgerData.units.length})
                 </h4>
               </div>
-              {ledgerData.units.length > 1 && (
+              {ledgerData.requiresUnitSelection ? (
                 <span className="text-[11px] font-medium text-primary">
-                  Click a unit below to switch schedule
+                  Select a unit below to view its ledger &amp; Schedule-B payment plan
                 </span>
+              ) : (
+                ledgerData.units.length > 1 && (
+                  <span className="text-[11px] font-medium text-primary">
+                    Click a unit below to switch schedule
+                  </span>
+                )
               )}
             </div>
             {ledgerData.units.length === 0 ? (
               <p className="text-[12px] text-ink-muted">
                 No unit contracts found for this client.
               </p>
+            ) : ledgerData.requiresUnitSelection ? (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {ledgerData.units.map((u) => (
+                  <button
+                    key={u.unitId}
+                    type="button"
+                    onClick={() => handleSelectUnit(u.unitId)}
+                    className="group flex cursor-pointer flex-col rounded-[10px] border border-border bg-surface p-4 text-left transition-all hover:border-primary hover:shadow-md"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="unit-code text-[14px] font-bold text-ink group-hover:text-primary">
+                        {u.unitCode}
+                      </span>
+                      <Pill
+                        tone={
+                          u.relationType === "SOLD"
+                            ? "sold"
+                            : u.relationType === "BOOKED"
+                              ? "primary"
+                              : u.relationType === "RESERVED"
+                                ? "accent"
+                                : "muted"
+                        }
+                      >
+                        {u.relationType}
+                      </Pill>
+                    </div>
+                    <span className="mt-1 text-[12px] text-ink-muted">
+                      {u.floorName} {u.categoryName ? `• ${u.categoryName}` : ""}
+                    </span>
+                    <span className="mt-2 text-[14px] font-semibold text-ink tabular-nums">
+                      {formatPkr(u.amountPkr)}
+                    </span>
+                    <span className="mt-3 inline-flex items-center gap-1 text-[12px] font-medium text-primary group-hover:underline">
+                      <span>Select Unit &amp; View Schedule</span>
+                      <ArrowRight weight="light" className="size-3" />
+                    </span>
+                  </button>
+                ))}
+              </div>
             ) : (
               <div className="flex flex-wrap gap-2.5">
                 {ledgerData.units.map((u) => {
@@ -539,69 +747,7 @@ function ClientLedgerScreenInner({
             )}
           </div>
 
-          {/* If Unit Selection is Mandatory and Not Yet Picked */}
-          {ledgerData.requiresUnitSelection ? (
-            <>
-              <div className="card rounded-[12px] border-2 border-primary/40 bg-primary/5 p-6 text-center">
-                <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-primary/10 text-primary">
-                  <Buildings weight="light" className="size-6" />
-                </div>
-                <h3 className="mt-3 text-[16px] font-semibold text-ink">
-                  Unit Selection Required
-                </h3>
-                <p className="mx-auto mt-1 max-w-lg text-[13px] text-ink-muted">
-                  This client owns {ledgerData.units.length} booked / sold units. Please
-                  select an associated unit above to generate its official allotment
-                  ledger statement, financial summary, and Schedule-B payment plan.
-                </p>
-                <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                  {ledgerData.units.map((u) => (
-                    <button
-                      key={u.unitId}
-                      type="button"
-                      onClick={() => handleSelectUnit(u.unitId)}
-                      className="group flex cursor-pointer flex-col rounded-[10px] border border-border bg-surface p-4 text-left transition-all hover:border-primary hover:shadow-md"
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="unit-code text-[14px] font-bold text-ink group-hover:text-primary">
-                          {u.unitCode}
-                        </span>
-                        <Pill
-                          tone={
-                            u.relationType === "SOLD"
-                              ? "sold"
-                              : u.relationType === "BOOKED"
-                                ? "primary"
-                                : u.relationType === "RESERVED"
-                                  ? "accent"
-                                  : "muted"
-                          }
-                        >
-                          {u.relationType}
-                        </Pill>
-                      </div>
-                      <span className="mt-1 text-[12px] text-ink-muted">
-                        {u.floorName} {u.categoryName ? `• ${u.categoryName}` : ""}
-                      </span>
-                      <span className="mt-2 text-[14px] font-semibold text-ink tabular-nums">
-                        {formatPkr(u.amountPkr)}
-                      </span>
-                      <span className="mt-3 inline-flex items-center gap-1 text-[12px] font-medium text-primary group-hover:underline">
-                        <span>Select Unit &amp; View Schedule</span>
-                        <ArrowRight weight="light" className="size-3" />
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Client & Next of Kin Panels (Visible when unit is pending selection) */}
-              <ClientAndKinPanels
-                client={ledgerData.client}
-                nextOfKin={ledgerData.nextOfKin}
-              />
-            </>
-          ) : (
+          {!ledgerData.requiresUnitSelection && (
             <>
               {/* 4-Cell StatStrip (Count Cards shown once unit is selected) */}
               <StatStrip columns={4}>
@@ -634,12 +780,6 @@ function ClientLedgerScreenInner({
                   }
                 />
               </StatStrip>
-
-              {/* Client & Next of Kin Panels */}
-              <ClientAndKinPanels
-                client={ledgerData.client}
-                nextOfKin={ledgerData.nextOfKin}
-              />
 
               {/* Period Presets Filter (screen only) */}
               <div className="flex items-center gap-2 print:hidden">

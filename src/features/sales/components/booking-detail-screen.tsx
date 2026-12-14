@@ -628,7 +628,7 @@ export function BookingDetailScreen({
                   size="sm"
                   onClick={() => setAdjustDpOpen(true)}
                 >
-                  <span>Roll Shortfall to Installments</span>
+                  <span>Move to Installments</span>
                 </Button>
               )}
               <Button
@@ -637,7 +637,7 @@ export function BookingDetailScreen({
                 onClick={() => setRecordPaymentOpen(true)}
               >
                 <Plus weight="light" className="size-3.5" />
-                <span>Record DP Tranche</span>
+                <span>Record DP Payment</span>
               </Button>
             </div>
           </div>

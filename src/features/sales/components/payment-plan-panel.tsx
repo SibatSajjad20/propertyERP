@@ -446,8 +446,8 @@ export function PaymentPlanPanel({
                       })()}
                     </strong>
                     <p className="mt-0.5 text-[11px] text-ink-muted">
-                      Receipt stamps PARTIALLY PAID; collect tranches or roll shortfall
-                      into installments later.
+                      Receipt stamps PARTIALLY PAID; collect remaining payments or move
+                      balance to installments later.
                     </p>
                   </div>
                 </div>
@@ -1291,8 +1291,8 @@ export function PaymentPlanPanel({
                       })()}
                     </strong>
                     <p className="mt-0.5 text-[11px] text-ink-muted">
-                      Receipt stamps PARTIALLY PAID; collect tranches or roll shortfall
-                      into installments later.
+                      Receipt stamps PARTIALLY PAID; collect remaining payments or move
+                      balance to installments later.
                     </p>
                   </div>
                 </div>

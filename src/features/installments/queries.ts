@@ -152,6 +152,8 @@ export async function searchInstallmentsClients(
 
   return withTransientDbRetry(async () => {
     const term = `%${trimmed}%`;
+    const digits = trimmed.replace(/\D/g, "");
+    const digitsTerm = digits.length >= 2 ? `%${digits}%` : null;
 
     // Search clients directly or clients with matching booking/unit
     const clientRows = await db
@@ -175,6 +177,12 @@ export async function searchInstallmentsClients(
           ilike(clients.phone, term),
           ilike(bookings.bookingNo, term),
           ilike(units.unitCode, term),
+          ...(digitsTerm
+            ? [
+                sql`replace(${clients.cnic}, '-', '') ilike ${digitsTerm}`,
+                sql`replace(${clients.phone}, '-', '') ilike ${digitsTerm}`,
+              ]
+            : []),
         ),
       )
       .limit(50);
