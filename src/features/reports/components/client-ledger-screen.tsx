@@ -807,8 +807,13 @@ function ClientLedgerScreenInner({
               </div>
 
               {/* File Details & Financial Details Side-by-Side */}
-              <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
-                <Panel title="File Details" hint="Property allotment specifications">
+              <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+                <Panel
+                  title="File Details"
+                  hint="Property allotment specifications"
+                  className="flex h-full flex-col"
+                  bodyClassName="flex flex-1 flex-col"
+                >
                   <DefinitionList>
                     <DefinitionRow label="Project Name" value="Sardar's Mall" />
                     <DefinitionRow label="Provisional Sector" value="Commercial" />
@@ -845,7 +850,12 @@ function ClientLedgerScreenInner({
                   </DefinitionList>
                 </Panel>
 
-                <Panel title="Financial Details" hint="Price, discount, and receipts">
+                <Panel
+                  title="Financial Details"
+                  hint="Price, discount, and receipts"
+                  className="flex h-full flex-col"
+                  bodyClassName="flex flex-1 flex-col"
+                >
                   <DefinitionList>
                     <DefinitionRow
                       label="Price"
