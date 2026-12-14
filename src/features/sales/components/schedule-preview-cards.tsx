@@ -6,13 +6,16 @@ import { Badge } from "@/components/ui/badge";
 import { Panel } from "@/components/ui/panel";
 import type { PaymentPlan } from "@/db/schema/enums";
 import { cn } from "@/lib/cn";
-import { formatPkr, parseDecimal } from "@/lib/money";
+import { formatPkr, parseDecimal, summarizePricing } from "@/lib/money";
 import type { InstallmentDraft, PaymentSchedule } from "../calculator";
 
 export interface SchedulePreviewCardsProps {
   schedule: PaymentSchedule;
   plan: PaymentPlan;
   defaultExpanded?: boolean;
+  bookingDate?: string | null;
+  areaSqft?: string | null;
+  listRatePerSqftPkr?: string | null;
 }
 
 const PLAN_LABELS: Record<PaymentPlan, string> = {
@@ -43,8 +46,29 @@ export function SchedulePreviewCards({
   schedule,
   plan,
   defaultExpanded = false,
+  bookingDate,
+  areaSqft,
+  listRatePerSqftPkr,
 }: SchedulePreviewCardsProps) {
   const [isExpanded, setIsExpanded] = React.useState(defaultExpanded);
+  const bookingDateLabel = React.useMemo(() => {
+    if (!bookingDate) return null;
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(bookingDate.trim());
+    if (!match) return null;
+    const d = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+    return isNaN(d.getTime()) ? null : formatShortDate(d);
+  }, [bookingDate]);
+
+  const pricingSummary = React.useMemo(
+    () =>
+      summarizePricing({
+        listPricePkr: schedule.listPricePkr,
+        netPricePkr: schedule.netPricePkr,
+        areaSqft,
+        listRatePerSqftPkr,
+      }),
+    [schedule.listPricePkr, schedule.netPricePkr, areaSqft, listRatePerSqftPkr],
+  );
 
   const regularInsts = React.useMemo(
     () => schedule.installments.filter((inst) => inst.type === "REGULAR"),
@@ -100,6 +124,41 @@ export function SchedulePreviewCards({
         title="Schedule Preview"
         hint={`${schedule.installmentCount} ${schedule.installmentCount === 1 ? "installment" : "installments"}`}
       >
+        {pricingSummary.hasDiscount && (
+          <div className="mb-3 space-y-1.5 rounded-[8px] border border-primary/20 bg-primary-soft/20 px-3 py-2.5 text-[12px]">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-ink-muted">Total Price (List)</span>
+              <span className="font-medium text-ink tabular-nums">
+                {formatPkr(pricingSummary.listPricePkr)}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-ink-muted">
+                Discount ({pricingSummary.discountPercent}%)
+              </span>
+              <span className="font-medium text-available tabular-nums">
+                - {formatPkr(pricingSummary.discountAmountPkr)}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2 border-t border-primary/15 pt-1.5">
+              <span className="font-semibold text-ink">Price After Discount</span>
+              <span className="font-bold text-primary tabular-nums">
+                {formatPkr(pricingSummary.netPricePkr)}
+              </span>
+            </div>
+            {pricingSummary.discountedRatePerSqftPkr && (
+              <div className="flex items-center justify-between gap-2 text-[11px] text-ink-muted">
+                <span>Discounted Rate / sq ft</span>
+                <span className="font-medium text-ink tabular-nums">
+                  {formatPkr(pricingSummary.discountedRatePerSqftPkr)}
+                  {pricingSummary.baseRatePerSqftPkr
+                    ? ` (was ${formatPkr(pricingSummary.baseRatePerSqftPkr)})`
+                    : ""}
+                </span>
+              </div>
+            )}
+          </div>
+        )}
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-[12.5px]">
             <tbody className="divide-y divide-line/60">
@@ -235,7 +294,7 @@ export function SchedulePreviewCards({
                         </div>
                       </td>
                       <td className="px-2.5 py-2 whitespace-nowrap text-ink-muted">
-                        On Booking
+                        {bookingDateLabel ?? "On Booking"}
                       </td>
                       <td className="px-5 py-2 text-right font-semibold whitespace-nowrap text-primary tabular-nums">
                         {formatPkr(schedule.downPaymentPkr)}

@@ -19,6 +19,27 @@ export type InstallmentRoundingMode = (typeof installmentRoundingModes)[number];
 const HUNDRED_RUPEES_PAISA = 10_000n; // Rs 100 in paisa
 const ONE_RUPEE_PAISA = 100n; // Rs 1 in paisa
 
+export interface CalculatedCommission {
+  commissionAmountPkr: string;
+  effectivePercent: number;
+}
+
+/**
+ * Calculates middleman commission against the booking's net price.
+ * Strictly internal to the ERP — never deducted from or exposed to the client.
+ */
+export function calculateCommission(
+  netPricePkr: string,
+  commissionType: DiscountType | null | undefined,
+  commissionValue: string | null | undefined,
+): CalculatedCommission {
+  const resolved = resolveChargeAmount(netPricePkr, commissionType, commissionValue);
+  return {
+    commissionAmountPkr: resolved.amountPkr,
+    effectivePercent: resolved.effectivePercent,
+  };
+}
+
 export interface CalculatedDiscount {
   discountAmountPkr: string;
   effectivePercent: number;
@@ -585,25 +606,38 @@ export function calculateRefund(params: {
   paidTotalPkr: string;
   deductionType: "AMOUNT" | "PERCENT";
   deductionValue: string;
-}): { deductionPkr: string; refundAmountPkr: string } {
+  commissionDeductedPkr?: string;
+}): {
+  penaltyDeductionPkr: string;
+  commissionDeductedPkr: string;
+  deductionPkr: string;
+  refundAmountPkr: string;
+} {
   const paidPaisa = parseDecimal(params.paidTotalPkr);
   const valPaisa = parseDecimal(params.deductionValue || "0");
+  const rawCommPaisa = parseDecimal(params.commissionDeductedPkr || "0");
 
-  let deductionPaisa = 0n;
+  let penaltyPaisa = 0n;
   if (params.deductionType === "PERCENT") {
-    deductionPaisa = (paidPaisa * valPaisa + 5000n) / 10_000n;
+    penaltyPaisa = (paidPaisa * valPaisa + 5000n) / 10_000n;
   } else {
-    deductionPaisa = valPaisa;
+    penaltyPaisa = valPaisa;
   }
 
-  if (deductionPaisa > paidPaisa) {
-    deductionPaisa = paidPaisa;
+  if (penaltyPaisa > paidPaisa) {
+    penaltyPaisa = paidPaisa;
   }
 
-  const refundPaisa = paidPaisa - deductionPaisa;
+  const remainingForCommission = paidPaisa - penaltyPaisa;
+  const appliedCommPaisa =
+    rawCommPaisa > remainingForCommission ? remainingForCommission : rawCommPaisa;
+  const totalDeductionPaisa = penaltyPaisa + appliedCommPaisa;
+  const refundPaisa = paidPaisa - totalDeductionPaisa;
 
   return {
-    deductionPkr: formatDecimal(deductionPaisa),
+    penaltyDeductionPkr: formatDecimal(penaltyPaisa),
+    commissionDeductedPkr: formatDecimal(appliedCommPaisa),
+    deductionPkr: formatDecimal(totalDeductionPaisa),
     refundAmountPkr: formatDecimal(refundPaisa),
   };
 }
@@ -624,6 +658,35 @@ export function calculateBuyback(params: {
   return {
     originalPricePkr: formatDecimal(origPaisa),
     buybackAmountPkr: formatDecimal(buybackPaisa),
+    differencePkr: formatDecimal(diffPaisa < 0n ? -diffPaisa : diffPaisa),
+    isGain: diffPaisa >= 0n,
+  };
+}
+
+export function calculateBuybackWithCommission(params: {
+  originalPricePkr: string;
+  grossBuybackAmountPkr: string;
+  commissionDeductedPkr?: string;
+}): {
+  originalPricePkr: string;
+  grossBuybackAmountPkr: string;
+  commissionDeductedPkr: string;
+  netBuybackAmountPkr: string;
+  differencePkr: string;
+  isGain: boolean;
+} {
+  const origPaisa = parseDecimal(params.originalPricePkr);
+  const grossPaisa = parseDecimal(params.grossBuybackAmountPkr);
+  const rawCommPaisa = parseDecimal(params.commissionDeductedPkr || "0");
+  const commDeductedPaisa = rawCommPaisa > grossPaisa ? grossPaisa : rawCommPaisa;
+  const netPaisa = grossPaisa - commDeductedPaisa;
+  const diffPaisa = origPaisa - netPaisa;
+
+  return {
+    originalPricePkr: formatDecimal(origPaisa),
+    grossBuybackAmountPkr: formatDecimal(grossPaisa),
+    commissionDeductedPkr: formatDecimal(commDeductedPaisa),
+    netBuybackAmountPkr: formatDecimal(netPaisa),
     differencePkr: formatDecimal(diffPaisa < 0n ? -diffPaisa : diffPaisa),
     isGain: diffPaisa >= 0n,
   };

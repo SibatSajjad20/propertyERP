@@ -233,4 +233,42 @@ describe("booking form PDF legal text", () => {
     const pageMatches = text.match(/\/Type\s*\/Page\b/g) || [];
     expect(pageMatches.length).toBe(3);
   });
+
+  it("renders a discounted booking and discounted sale form within expected page counts", async () => {
+    registerPdfFonts();
+    const discountedBookingProps = {
+      ...sampleProps,
+      unit: {
+        ...sampleProps.unit,
+        grossAreaSqft: "1592.00",
+        ratePerSqftPkr: "24000.00",
+      },
+      payment: {
+        ...sampleProps.payment,
+        listPrice: "38208000.00",
+        discount: "4600000.00",
+        netPrice: "33608000.00",
+        downPayment: "8402000.00",
+      },
+      installments: Array.from({ length: 12 }, (_, i) => ({
+        seq: i + 1,
+        dueDate: new Date(2026, i, 5),
+        amount: "2100500.00",
+        status: "PENDING",
+      })),
+      appendix: { include: false },
+    };
+    const bookingBuf = await renderToBuffer(FormalFormPdf(discountedBookingProps));
+    const bookingPages = bookingBuf.toString("latin1").match(/\/Type\s*\/Page\b/g) || [];
+    expect(bookingPages.length).toBe(3);
+
+    const discountedSaleProps = {
+      ...discountedBookingProps,
+      kind: "sale" as const,
+      installments: undefined,
+    };
+    const saleBuf = await renderToBuffer(FormalFormPdf(discountedSaleProps));
+    const salePages = saleBuf.toString("latin1").match(/\/Type\s*\/Page\b/g) || [];
+    expect(salePages.length).toBe(2);
+  });
 });

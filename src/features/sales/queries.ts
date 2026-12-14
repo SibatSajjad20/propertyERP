@@ -10,6 +10,8 @@ import {
   bookings,
   buybacks,
   clients,
+  commissionPayments,
+  commissions,
   installments,
   nextOfKin,
   payments,
@@ -315,7 +317,7 @@ export const getBookingDetail = cache(async function getBookingDetail(id: string
 
     if (!booking) return null;
 
-    const [[kin], installmentRows, paymentRows, refundRows, documents] =
+    const [[kin], installmentRows, paymentRows, refundRows, documents, [commissionRow]] =
       await Promise.all([
         db
           .select()
@@ -356,6 +358,7 @@ export const getBookingDetail = cache(async function getBookingDetail(id: string
             id: refunds.id,
             paidTotal: refunds.paidTotal,
             deduction: refunds.deduction,
+            commissionDeducted: refunds.commissionDeducted,
             refundAmount: refunds.refundAmount,
             method: refunds.method,
             chequeNo: refunds.chequeNo,
@@ -370,7 +373,69 @@ export const getBookingDetail = cache(async function getBookingDetail(id: string
           .where(eq(refunds.bookingId, booking.id))
           .orderBy(desc(refunds.createdAt)),
         listCurrentDocumentsForClient(booking.clientId),
+        db
+          .select({
+            id: commissions.id,
+            bookingId: commissions.bookingId,
+            unitId: commissions.unitId,
+            brokerName: commissions.brokerName,
+            brokerCnic: commissions.brokerCnic,
+            brokerPhone: commissions.brokerPhone,
+            commissionType: commissions.commissionType,
+            commissionInputValue: commissions.commissionInputValue,
+            commissionAmount: commissions.commissionAmount,
+            paidAmount: commissions.paidAmount,
+            recoveredAmount: commissions.recoveredAmount,
+            status: commissions.status,
+            notes: commissions.notes,
+            createdAt: commissions.createdAt,
+            createdByName: user.name,
+          })
+          .from(commissions)
+          .leftJoin(user, eq(commissions.createdBy, user.id))
+          .where(eq(commissions.bookingId, booking.id))
+          .limit(1),
       ]);
+
+    const commissionPaymentRows = commissionRow
+      ? await db
+          .select({
+            id: commissionPayments.id,
+            commissionId: commissionPayments.commissionId,
+            amount: commissionPayments.amount,
+            method: commissionPayments.method,
+            receiptNo: commissionPayments.receiptNo,
+            chequeNo: commissionPayments.chequeNo,
+            bank: commissionPayments.bank,
+            paidAt: commissionPayments.paidAt,
+            proofPath: commissionPayments.proofPath,
+            proofMimeType: commissionPayments.proofMimeType,
+            proofUploadedAt: commissionPayments.proofUploadedAt,
+            notes: commissionPayments.notes,
+            isVoided: commissionPayments.isVoided,
+            voidedReason: commissionPayments.voidedReason,
+            paidByName: user.name,
+            createdAt: commissionPayments.createdAt,
+          })
+          .from(commissionPayments)
+          .leftJoin(user, eq(commissionPayments.paidBy, user.id))
+          .where(eq(commissionPayments.commissionId, commissionRow.id))
+          .orderBy(desc(commissionPayments.paidAt))
+      : [];
+
+    const commission = commissionRow
+      ? {
+          ...commissionRow,
+          pendingAmount: formatDecimal(
+            (() => {
+              const total = parseDecimal(commissionRow.commissionAmount);
+              const paid = parseDecimal(commissionRow.paidAmount);
+              return total > paid ? total - paid : 0n;
+            })(),
+          ),
+          payments: commissionPaymentRows,
+        }
+      : null;
 
     const now = new Date();
     const schedule = installmentRows.map((inst) => {
@@ -408,6 +473,7 @@ export const getBookingDetail = cache(async function getBookingDetail(id: string
       installments: schedule,
       payments: paymentRows,
       refunds: refundRows,
+      commission,
     };
   });
 });
@@ -892,6 +958,8 @@ export const getSoldDetail = cache(async function getSoldDetail(id: string) {
           .select({
             id: buybacks.id,
             buybackAmount: buybacks.buybackAmount,
+            grossBuybackAmount: buybacks.grossBuybackAmount,
+            commissionDeducted: buybacks.commissionDeducted,
             originalPrice: buybacks.originalPrice,
             method: buybacks.method,
             chequeNo: buybacks.chequeNo,
@@ -933,6 +1001,8 @@ export const getSoldDetail = cache(async function getSoldDetail(id: string) {
         .select({
           id: buybacks.id,
           buybackAmount: buybacks.buybackAmount,
+          grossBuybackAmount: buybacks.grossBuybackAmount,
+          commissionDeducted: buybacks.commissionDeducted,
           originalPrice: buybacks.originalPrice,
           method: buybacks.method,
           chequeNo: buybacks.chequeNo,

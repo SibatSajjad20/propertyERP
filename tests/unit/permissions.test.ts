@@ -32,6 +32,8 @@ const allowed: Record<UserRole, ReadonlySet<string>> = {
     "reports.read",
     "sales.read",
     "sales.create",
+    "commissions.read",
+    "commissions.manage",
   ]),
   SALES: new Set([
     "units.read",
@@ -53,6 +55,8 @@ const allowed: Record<UserRole, ReadonlySet<string>> = {
     "reports.read",
     "sales.read",
     "sales.create",
+    "commissions.read",
+    "commissions.manage",
   ]),
 };
 

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   generateBookedUnitsExcel,
   generateClientLedgerExcel,
+  generateCommissionsExcel,
   generateDetailedCollectionsExcel,
   generateInstallmentsExcel,
   generateReservedUnitsExcel,
@@ -11,6 +12,7 @@ import {
 import {
   getBookedUnitsReport,
   getClientLedgerReport,
+  getCommissionsReport,
   getDetailedCollectionsReport,
   getInstallmentsReport,
   getReservedUnitsReport,
@@ -80,6 +82,13 @@ export async function GET(
         const data = await getDetailedCollectionsReport(parsedFilters);
         buffer = await generateDetailedCollectionsExcel(data, filterDesc);
         filename = `sardars-mall-collections-${stamp}.xlsx`;
+        break;
+      }
+      case "commissions": {
+        assertCan(session.user.role, "commissions.read");
+        const data = await getCommissionsReport(parsedFilters);
+        buffer = await generateCommissionsExcel(data, filterDesc);
+        filename = `sardars-mall-commissions-${stamp}.xlsx`;
         break;
       }
       case "client-ledger": {

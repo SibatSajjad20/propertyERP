@@ -1,7 +1,7 @@
 /* eslint-disable jsx-a11y/alt-text, react/no-unescaped-entities */
 import { Document, Image, Page, Text, View } from "@react-pdf/renderer";
-import { formatPkr } from "@/lib/money";
-import { formatUnitDisplayCode } from "@/lib/area";
+import { formatPkr, summarizePricing } from "@/lib/money";
+import { effectivePricingArea, formatUnitDisplayCode } from "@/lib/area";
 import { BOOKING_FORM_CONTENT, COMPANY_LEGAL_NAME } from "../booking-form-content";
 import { pdfStyles, BRAND, INK, MUTED, BG_LIGHT, BG_WHITE } from "./styles";
 import { SARDARS_MALL_MARK_DATA_URL } from "./logo-base64";
@@ -256,6 +256,16 @@ export function FormalFormPdf(props: FormPdfProps) {
   const netPriceNum = parseFloat(props.payment.netPrice) || 0;
   const downPaymentNum = parseFloat(props.payment.downPayment || "0") || 0;
   const balanceNum = Math.max(0, netPriceNum - downPaymentNum);
+  const pricingArea = effectivePricingArea(
+    props.unit.grossAreaSqft,
+    props.unit.netAreaSqft || "0",
+  );
+  const pricingSummary = summarizePricing({
+    listPricePkr: props.payment.listPrice || props.payment.netPrice,
+    netPricePkr: props.payment.netPrice,
+    areaSqft: pricingArea,
+    listRatePerSqftPkr: props.unit.ratePerSqftPkr,
+  });
 
   const totalScheduledInstallments = (props.installments ?? []).reduce(
     (sum, inst) => sum + (parseFloat(inst.amount) || 0),
@@ -344,19 +354,58 @@ export function FormalFormPdf(props: FormPdfProps) {
                 value={`${props.unit.grossAreaSqft || props.unit.netAreaSqft || "—"} sft`}
               />
               <GridField
-                label="Total Unit Price (PKR)"
-                value={formatPkr(props.payment.netPrice)}
-                isPrice
+                label="Rate / Sq Ft"
+                value={
+                  pricingSummary.baseRatePerSqftPkr
+                    ? formatPkr(pricingSummary.baseRatePerSqftPkr)
+                    : "—"
+                }
               />
+              <GridField
+                label={
+                  pricingSummary.hasDiscount
+                    ? "Actual / List Price (PKR)"
+                    : "Total Unit Price (PKR)"
+                }
+                value={formatPkr(
+                  pricingSummary.hasDiscount
+                    ? pricingSummary.listPricePkr
+                    : props.payment.netPrice,
+                )}
+                isPrice={!pricingSummary.hasDiscount}
+              />
+            </View>
+            {pricingSummary.hasDiscount && (
+              <View style={pdfStyles.fieldRow}>
+                <GridField
+                  label="Discount Allowed"
+                  value={`- ${formatPkr(pricingSummary.discountAmountPkr)} (${pricingSummary.discountPercent}%)`}
+                />
+                <GridField
+                  label="Discounted Rate / Sq Ft"
+                  value={
+                    pricingSummary.discountedRatePerSqftPkr
+                      ? formatPkr(pricingSummary.discountedRatePerSqftPkr)
+                      : "—"
+                  }
+                  isPrice
+                />
+                <GridField
+                  label="Net Price After Discount (PKR)"
+                  value={formatPkr(pricingSummary.netPricePkr)}
+                  isPrice
+                />
+              </View>
+            )}
+            <View style={[pdfStyles.fieldRow, { marginBottom: 0 }]}>
               <GridField
                 label="Down Payment Amount"
                 value={
                   props.payment.downPayment ? formatPkr(props.payment.downPayment) : "—"
                 }
                 isPrice
+                style={{ minWidth: "22%" }}
               />
-            </View>
-            <View style={[pdfStyles.fieldRow, { marginBottom: 0 }]}>
               {props.payment.postPossessionAmount &&
               Number(props.payment.postPossessionAmount) > 0 ? (
                 <GridField
@@ -367,6 +416,7 @@ export function FormalFormPdf(props: FormPdfProps) {
                       : formatPkr(props.payment.postPossessionAmount)
                   }
                   isPrice
+                  style={{ minWidth: "22%" }}
                 />
               ) : (
                 <GridField
@@ -378,6 +428,7 @@ export function FormalFormPdf(props: FormPdfProps) {
                       : "None"
                   }
                   isPrice
+                  style={{ minWidth: "22%" }}
                 />
               )}
               <GridField
@@ -389,6 +440,7 @@ export function FormalFormPdf(props: FormPdfProps) {
                     : "None"
                 }
                 isPrice
+                style={{ minWidth: "22%" }}
               />
               <GridField
                 label="Payment Plan Structure"
@@ -397,6 +449,7 @@ export function FormalFormPdf(props: FormPdfProps) {
                     ? props.payment.plan.replace(/_/g, " ")
                     : "Standard Plan"
                 }
+                style={{ minWidth: "22%" }}
               />
             </View>
             {Boolean(
@@ -607,8 +660,15 @@ export function FormalFormPdf(props: FormPdfProps) {
           {/* KPI Overview Tiles */}
           <View style={pdfStyles.kpiGrid}>
             <View style={pdfStyles.kpiCard}>
-              <Text style={pdfStyles.kpiLabel}>Total Unit Price</Text>
+              <Text style={pdfStyles.kpiLabel}>
+                {pricingSummary.hasDiscount ? "Net Unit Price" : "Total Unit Price"}
+              </Text>
               <Text style={pdfStyles.kpiValue}>{formatPkr(props.payment.netPrice)}</Text>
+              {pricingSummary.hasDiscount && (
+                <Text style={{ fontSize: 6, color: MUTED, marginTop: 1 }}>
+                  {`List ${formatPkr(pricingSummary.listPricePkr)} (-${formatPkr(pricingSummary.discountAmountPkr)})`}
+                </Text>
+              )}
             </View>
             <View style={pdfStyles.kpiCard}>
               <Text style={pdfStyles.kpiLabel}>Down Payment</Text>

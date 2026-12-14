@@ -838,6 +838,24 @@ function ClientLedgerScreenInner({
                       }
                     />
                     <DefinitionRow
+                      label="Rate / Sq Ft"
+                      value={
+                        selectedUnitDetails?.ratePerSqftPkr
+                          ? formatPkr(selectedUnitDetails.ratePerSqftPkr)
+                          : "—"
+                      }
+                    />
+                    {selectedUnitDetails?.discountedRatePerSqftPkr ? (
+                      <DefinitionRow
+                        label="Discounted Rate / Sq Ft"
+                        value={
+                          <span className="font-semibold text-primary">
+                            {formatPkr(selectedUnitDetails.discountedRatePerSqftPkr)}
+                          </span>
+                        }
+                      />
+                    ) : null}
+                    <DefinitionRow
                       label="Form No"
                       value={
                         <span className="font-semibold text-primary">
@@ -867,7 +885,11 @@ function ClientLedgerScreenInner({
                       label="Discount"
                       value={
                         financials?.discountValue && Number(financials.discountValue) > 0
-                          ? formatPkr(financials.discountValue)
+                          ? `${formatPkr(financials.discountValue)}${
+                              financials.discountPercent
+                                ? ` (${financials.discountPercent}%)`
+                                : ""
+                            }`
                           : "Rs 0"
                       }
                     />

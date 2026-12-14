@@ -126,6 +126,16 @@ export const invoiceCategories = [
 export type InvoiceCategory = (typeof invoiceCategories)[number];
 export const invoiceCategoryEnum = pgEnum("invoice_category", invoiceCategories);
 
+export const commissionStatuses = [
+  "PENDING",
+  "PARTIAL",
+  "PAID",
+  "RECOVERED",
+  "CANCELLED",
+] as const;
+export type CommissionStatus = (typeof commissionStatuses)[number];
+export const commissionStatusEnum = pgEnum("commission_status", commissionStatuses);
+
 export const auditActions = [
   "CREATE",
   "UPDATE",
@@ -158,6 +168,9 @@ export const auditActions = [
   "RESERVATION_PAYMENT_RECORD",
   "RESERVATION_PAYMENT_VOID",
   "DOWN_PAYMENT_ADJUST",
+  "COMMISSION_CREATE",
+  "COMMISSION_PAYOUT",
+  "COMMISSION_VOID",
 ] as const;
 export type AuditAction = (typeof auditActions)[number];
 export const auditActionEnum = pgEnum("audit_action", auditActions);

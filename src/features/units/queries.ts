@@ -466,6 +466,7 @@ export type UnitActiveBookingInfo = {
   bookingId: string;
   bookingNo: string;
   clientName: string;
+  listPrice: string;
   netPrice: string;
   paidTotal: string;
 };
@@ -478,6 +479,7 @@ export async function getUnitActiveBooking(
       bookingId: bookings.id,
       bookingNo: bookings.bookingNo,
       clientName: clients.fullName,
+      listPrice: bookings.listPrice,
       netPrice: bookings.netPrice,
       paidTotal: bookings.paidTotal,
     })

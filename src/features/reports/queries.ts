@@ -17,6 +17,7 @@ import { db, withTransientDbRetry } from "@/db";
 import { blocks, categories, floors, properties } from "@/db/schema/property";
 import type {
   BookingStatus,
+  CommissionStatus,
   InstallmentStatus,
   ReservationStatus,
 } from "@/db/schema/enums";
@@ -24,6 +25,8 @@ import {
   bookings,
   buybacks,
   clients,
+  commissionPayments,
+  commissions,
   installments,
   nextOfKin,
   payments,
@@ -32,6 +35,7 @@ import {
   reservations,
   sales,
 } from "@/db/schema/sales";
+import { createSignedPaymentProofUrls } from "@/features/documents/payment-proof-urls";
 import { units } from "@/db/schema/units";
 import {
   listCurrentDocumentsForClient,
@@ -41,9 +45,14 @@ import {
   calculateInstallmentSurcharge,
   summarizeBookingSurcharges,
 } from "@/features/installments/surcharge";
-import { formatUnitDisplayCode } from "@/lib/area";
+import { effectivePricingArea, formatUnitDisplayCode } from "@/lib/area";
 import { logger } from "@/lib/logger";
-import { formatDecimal, parseDecimal } from "@/lib/money";
+import {
+  computeTotalPrice,
+  formatDecimal,
+  parseDecimal,
+  summarizePricing,
+} from "@/lib/money";
 import {
   calculateClientLedger,
   type LedgerRawEntry,
@@ -580,7 +589,11 @@ export async function getSoldUnitsReport(
       }
 
       const listPrice = r.bookingListPrice || r.unitAskingPrice || r.salePrice;
-      const discount = r.bookingDiscount || "0.00";
+      const pricing = summarizePricing({
+        listPricePkr: listPrice,
+        netPricePkr: r.salePrice,
+      });
+      const discount = pricing.discountAmountPkr;
 
       return {
         saleId: r.saleId,
@@ -1238,6 +1251,8 @@ export interface ClientLedgerReportData {
     categoryName: string;
     grossAreaSqft: string;
     netAreaSqft: string;
+    ratePerSqftPkr?: string | null;
+    discountedRatePerSqftPkr?: string | null;
     bookingNo: string | null;
     applicationFormNo: string | null;
     plan: string | null;
@@ -1246,6 +1261,7 @@ export interface ClientLedgerReportData {
   financials?: {
     listPrice: string;
     discountValue: string;
+    discountPercent?: number;
     netPrice: string;
     downPayment: string;
     paidTotal: string;
@@ -1321,6 +1337,8 @@ export async function getClientLedgerReport(
           unitCode: units.unitCode,
           grossAreaSqft: units.grossAreaSqft,
           netAreaSqft: units.netAreaSqft,
+          ratePerSqftPkr: units.ratePerSqftPkr,
+          priceAdjustmentPkr: units.priceAdjustmentPkr,
           categoryName: categories.name,
           floorName: floors.name,
           netPrice: bookings.netPrice,
@@ -1341,6 +1359,8 @@ export async function getClientLedgerReport(
           unitCode: units.unitCode,
           grossAreaSqft: units.grossAreaSqft,
           netAreaSqft: units.netAreaSqft,
+          ratePerSqftPkr: units.ratePerSqftPkr,
+          priceAdjustmentPkr: units.priceAdjustmentPkr,
           categoryName: categories.name,
           floorName: floors.name,
           salePrice: sales.salePrice,
@@ -1359,6 +1379,7 @@ export async function getClientLedgerReport(
           unitCode: units.unitCode,
           grossAreaSqft: units.grossAreaSqft,
           netAreaSqft: units.netAreaSqft,
+          ratePerSqftPkr: units.ratePerSqftPkr,
           categoryName: categories.name,
           floorName: floors.name,
           status: reservations.status,
@@ -1579,10 +1600,18 @@ export async function getClientLedgerReport(
         const netNum = Number(b.netPrice) || 0;
         const paidNum = Number(b.paidTotal) || 0;
         const balanceNum = Math.max(0, netNum - paidNum) + surchargeNum + govtChargesNum;
+        const pricingArea = effectivePricingArea(b.grossAreaSqft, b.netAreaSqft);
+        const pricing = summarizePricing({
+          listPricePkr: b.listPrice,
+          netPricePkr: b.netPrice,
+          areaSqft: pricingArea,
+          listRatePerSqftPkr: b.ratePerSqftPkr,
+        });
 
         financials = {
           listPrice: b.listPrice,
-          discountValue: b.discountValue || "0.00",
+          discountValue: pricing.discountAmountPkr,
+          discountPercent: pricing.discountPercent,
           netPrice: b.netPrice,
           downPayment: b.downPayment,
           paidTotal: b.paidTotal,
@@ -1598,6 +1627,8 @@ export async function getClientLedgerReport(
           categoryName: b.categoryName,
           grossAreaSqft: b.grossAreaSqft || b.netAreaSqft || "—",
           netAreaSqft: b.netAreaSqft || b.grossAreaSqft || "—",
+          ratePerSqftPkr: pricing.baseRatePerSqftPkr,
+          discountedRatePerSqftPkr: pricing.discountedRatePerSqftPkr,
           bookingNo: b.bookingNo,
           applicationFormNo: b.applicationFormNo || b.bookingNo,
           plan: b.plan,
@@ -1641,9 +1672,23 @@ export async function getClientLedgerReport(
       } else {
         const s = clientSales.find((item) => item.unitId === selectedUnitId);
         if (s) {
+          const pricingArea = effectivePricingArea(s.grossAreaSqft, s.netAreaSqft);
+          const askingPrice = computeTotalPrice(
+            s.ratePerSqftPkr,
+            pricingArea,
+            s.priceAdjustmentPkr,
+          );
+          const pricing = summarizePricing({
+            listPricePkr: askingPrice,
+            netPricePkr: s.salePrice,
+            areaSqft: pricingArea,
+            listRatePerSqftPkr: s.ratePerSqftPkr,
+          });
+
           financials = {
-            listPrice: s.salePrice,
-            discountValue: "0.00",
+            listPrice: pricing.hasDiscount ? pricing.listPricePkr : s.salePrice,
+            discountValue: pricing.discountAmountPkr,
+            discountPercent: pricing.discountPercent,
             netPrice: s.salePrice,
             downPayment: s.salePrice,
             paidTotal: s.salePrice,
@@ -1659,6 +1704,8 @@ export async function getClientLedgerReport(
             categoryName: s.categoryName,
             grossAreaSqft: s.grossAreaSqft || s.netAreaSqft || "—",
             netAreaSqft: s.netAreaSqft || s.grossAreaSqft || "—",
+            ratePerSqftPkr: pricing.baseRatePerSqftPkr,
+            discountedRatePerSqftPkr: pricing.discountedRatePerSqftPkr,
             bookingNo: "DIRECT-SALE",
             applicationFormNo: "—",
             plan: "FULL_PAYMENT",
@@ -1700,6 +1747,8 @@ export async function getClientLedgerReport(
               categoryName: r.categoryName,
               grossAreaSqft: r.grossAreaSqft || r.netAreaSqft || "—",
               netAreaSqft: r.netAreaSqft || r.grossAreaSqft || "—",
+              ratePerSqftPkr: r.ratePerSqftPkr,
+              discountedRatePerSqftPkr: null,
               bookingNo: "RESERVATION",
               applicationFormNo: "—",
               plan: "RESERVATION",
@@ -2347,6 +2396,232 @@ export async function getDetailedCollectionsReport(
       postPossessions,
       balloons,
       surcharges,
+    };
+  });
+}
+
+export interface CommissionsReportRow {
+  commissionId: string;
+  bookingId: string;
+  bookingNo: string;
+  bookingStatus: BookingStatus;
+  unitId: string;
+  unitCode: string;
+  floorName: string;
+  blockName: string;
+  categoryName: string;
+  clientName: string;
+  brokerName: string;
+  brokerCnic: string;
+  brokerPhone: string;
+  commissionType: "AMOUNT" | "PERCENT";
+  commissionInputValue: string;
+  netPricePkr: string;
+  commissionAmountPkr: string;
+  paidAmountPkr: string;
+  pendingAmountPkr: string;
+  recoveredAmountPkr: string;
+  status: CommissionStatus;
+  latestMethod: string | null;
+  latestReceiptNo: string | null;
+  latestProofPath: string | null;
+  latestProofMimeType: string | null;
+  latestProofSignedUrl: string | null;
+  latestPaidAt: Date | null;
+  createdAt: Date;
+}
+
+export interface CommissionsReportData {
+  kpi: {
+    totalDeals: number;
+    totalAgreedPkr: string;
+    totalPaidPkr: string;
+    totalPendingPkr: string;
+    totalRecoveredPkr: string;
+  };
+  rows: CommissionsReportRow[];
+}
+
+export async function getCommissionsReport(
+  filters: ReportFilters,
+): Promise<CommissionsReportData> {
+  return withTransientDbRetry(async () => {
+    const { startDate, endDate } = resolvePresetDates(
+      filters.preset,
+      filters.startDate,
+      filters.endDate,
+    );
+
+    const conditions = [
+      gte(commissions.createdAt, startDate),
+      lte(commissions.createdAt, endDate),
+    ];
+
+    if (filters.floorId && filters.floorId !== "ALL") {
+      conditions.push(eq(units.floorId, filters.floorId));
+    }
+    if (filters.blockId && filters.blockId !== "ALL") {
+      conditions.push(eq(floors.blockId, filters.blockId));
+    }
+    if (filters.categoryId && filters.categoryId !== "ALL") {
+      conditions.push(eq(units.categoryId, filters.categoryId));
+    }
+    if (filters.status && filters.status !== "ALL") {
+      conditions.push(eq(commissions.status, filters.status as CommissionStatus));
+    }
+    if (filters.q && filters.q.trim() !== "") {
+      const q = `%${filters.q.trim()}%`;
+      conditions.push(
+        or(
+          ilike(commissions.brokerName, q),
+          ilike(commissions.brokerCnic, q),
+          ilike(commissions.brokerPhone, q),
+          ilike(bookings.bookingNo, q),
+          ilike(units.unitCode, q),
+          ilike(clients.fullName, q),
+        )!,
+      );
+    }
+
+    const rowsRaw = await db
+      .select({
+        commissionId: commissions.id,
+        bookingId: bookings.id,
+        bookingNo: bookings.bookingNo,
+        bookingStatus: bookings.status,
+        unitId: units.id,
+        unitCode: units.unitCode,
+        floorName: floors.name,
+        blockName: blocks.name,
+        categoryName: categories.name,
+        clientName: clients.fullName,
+        brokerName: commissions.brokerName,
+        brokerCnic: commissions.brokerCnic,
+        brokerPhone: commissions.brokerPhone,
+        commissionType: commissions.commissionType,
+        commissionInputValue: commissions.commissionInputValue,
+        netPrice: bookings.netPrice,
+        commissionAmount: commissions.commissionAmount,
+        paidAmount: commissions.paidAmount,
+        recoveredAmount: commissions.recoveredAmount,
+        status: commissions.status,
+        createdAt: commissions.createdAt,
+      })
+      .from(commissions)
+      .innerJoin(bookings, eq(commissions.bookingId, bookings.id))
+      .innerJoin(units, eq(commissions.unitId, units.id))
+      .innerJoin(floors, eq(units.floorId, floors.id))
+      .innerJoin(blocks, eq(floors.blockId, blocks.id))
+      .innerJoin(categories, eq(units.categoryId, categories.id))
+      .innerJoin(clients, eq(bookings.clientId, clients.id))
+      .where(and(...conditions))
+      .orderBy(desc(commissions.createdAt));
+
+    const commissionIds = rowsRaw.map((r) => r.commissionId);
+    const payoutRows =
+      commissionIds.length > 0
+        ? await db
+            .select({
+              commissionId: commissionPayments.commissionId,
+              method: commissionPayments.method,
+              receiptNo: commissionPayments.receiptNo,
+              chequeNo: commissionPayments.chequeNo,
+              proofPath: commissionPayments.proofPath,
+              proofMimeType: commissionPayments.proofMimeType,
+              paidAt: commissionPayments.paidAt,
+            })
+            .from(commissionPayments)
+            .where(
+              and(
+                inArray(commissionPayments.commissionId, commissionIds),
+                eq(commissionPayments.isVoided, false),
+              ),
+            )
+            .orderBy(desc(commissionPayments.paidAt))
+        : [];
+
+    const latestPayoutByComm = new Map<string, (typeof payoutRows)[number]>();
+    for (const p of payoutRows) {
+      if (!latestPayoutByComm.has(p.commissionId)) {
+        latestPayoutByComm.set(p.commissionId, p);
+      }
+    }
+
+    const proofPathsToSign = payoutRows
+      .map((p) => p.proofPath)
+      .filter((p): p is string => Boolean(p));
+    const signedProofMap =
+      proofPathsToSign.length > 0
+        ? await createSignedPaymentProofUrls(proofPathsToSign)
+        : new Map<string, string>();
+
+    let totalAgreedPaisa = 0n;
+    let totalPaidPaisa = 0n;
+    let totalPendingPaisa = 0n;
+    let totalRecoveredPaisa = 0n;
+
+    const rows: CommissionsReportRow[] = rowsRaw.map((r) => {
+      const agreedPaisa = parseDecimal(r.commissionAmount);
+      const paidPaisa = parseDecimal(r.paidAmount);
+      const recoveredPaisa = parseDecimal(r.recoveredAmount);
+      const pendingPaisa =
+        r.status === "CANCELLED"
+          ? 0n
+          : agreedPaisa > paidPaisa
+            ? agreedPaisa - paidPaisa
+            : 0n;
+
+      totalAgreedPaisa += agreedPaisa;
+      totalPaidPaisa += paidPaisa;
+      totalPendingPaisa += pendingPaisa;
+      totalRecoveredPaisa += recoveredPaisa;
+
+      const latest = latestPayoutByComm.get(r.commissionId);
+      const refLabel = latest?.receiptNo || latest?.chequeNo || null;
+
+      return {
+        commissionId: r.commissionId,
+        bookingId: r.bookingId,
+        bookingNo: r.bookingNo,
+        bookingStatus: r.bookingStatus,
+        unitId: r.unitId,
+        unitCode: formatUnitDisplayCode(r.unitCode, r.categoryName),
+        floorName: r.floorName,
+        blockName: r.blockName,
+        categoryName: r.categoryName,
+        clientName: r.clientName,
+        brokerName: r.brokerName,
+        brokerCnic: r.brokerCnic,
+        brokerPhone: r.brokerPhone,
+        commissionType: r.commissionType,
+        commissionInputValue: r.commissionInputValue,
+        netPricePkr: r.netPrice,
+        commissionAmountPkr: r.commissionAmount,
+        paidAmountPkr: r.paidAmount,
+        pendingAmountPkr: formatDecimal(pendingPaisa),
+        recoveredAmountPkr: r.recoveredAmount,
+        status: r.status,
+        latestMethod: latest?.method ?? null,
+        latestReceiptNo: refLabel,
+        latestProofPath: latest?.proofPath ?? null,
+        latestProofMimeType: latest?.proofMimeType ?? null,
+        latestProofSignedUrl: latest?.proofPath
+          ? (signedProofMap.get(latest.proofPath) ?? null)
+          : null,
+        latestPaidAt: latest?.paidAt ?? null,
+        createdAt: r.createdAt,
+      };
+    });
+
+    return {
+      kpi: {
+        totalDeals: rows.length,
+        totalAgreedPkr: formatDecimal(totalAgreedPaisa),
+        totalPaidPkr: formatDecimal(totalPaidPaisa),
+        totalPendingPkr: formatDecimal(totalPendingPaisa),
+        totalRecoveredPkr: formatDecimal(totalRecoveredPaisa),
+      },
+      rows,
     };
   });
 }

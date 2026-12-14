@@ -16,6 +16,7 @@ import { user } from "./auth";
 import {
   agreementStatusEnum,
   bookingStatusEnum,
+  commissionStatusEnum,
   discountTypeEnum,
   documentOwnerTypeEnum,
   documentTypeEnum,
@@ -456,6 +457,10 @@ export const buybacks = pgTable(
       onDelete: "set null",
     }),
     originalPrice: numeric("original_price", { precision: 14, scale: 2 }).notNull(),
+    grossBuybackAmount: numeric("gross_buyback_amount", { precision: 14, scale: 2 }),
+    commissionDeducted: numeric("commission_deducted", { precision: 14, scale: 2 })
+      .default("0")
+      .notNull(),
     buybackAmount: numeric("buyback_amount", { precision: 14, scale: 2 }).notNull(),
     method: paymentMethodEnum("method").notNull(),
     chequeNo: text("cheque_no"),
@@ -539,6 +544,9 @@ export const refunds = pgTable(
     clientId: uuid("client_id").references(() => clients.id, { onDelete: "set null" }),
     paidTotal: numeric("paid_total", { precision: 14, scale: 2 }).notNull(),
     deduction: numeric("deduction", { precision: 14, scale: 2 }).notNull(),
+    commissionDeducted: numeric("commission_deducted", { precision: 14, scale: 2 })
+      .default("0")
+      .notNull(),
     refundAmount: numeric("refund_amount", { precision: 14, scale: 2 }).notNull(),
     method: paymentMethodEnum("method").notNull(),
     chequeNo: text("cheque_no"),
@@ -655,5 +663,77 @@ export const invoices = pgTable(
     index("invoices_status_idx").on(table.status),
     index("invoices_due_date_idx").on(table.dueDate),
     index("invoices_issue_date_idx").on(table.issueDate),
+  ],
+);
+
+export const commissions = pgTable(
+  "commissions",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    bookingId: uuid("booking_id")
+      .notNull()
+      .references(() => bookings.id, { onDelete: "cascade" }),
+    unitId: uuid("unit_id")
+      .notNull()
+      .references(() => units.id, { onDelete: "restrict" }),
+    brokerName: text("broker_name").notNull(),
+    brokerCnic: text("broker_cnic").notNull(),
+    brokerPhone: text("broker_phone").notNull(),
+    commissionType: discountTypeEnum("commission_type").default("PERCENT").notNull(),
+    commissionInputValue: numeric("commission_input_value", {
+      precision: 14,
+      scale: 2,
+    }).notNull(),
+    commissionAmount: numeric("commission_amount", { precision: 14, scale: 2 }).notNull(),
+    paidAmount: numeric("paid_amount", { precision: 14, scale: 2 })
+      .default("0")
+      .notNull(),
+    recoveredAmount: numeric("recovered_amount", { precision: 14, scale: 2 })
+      .default("0")
+      .notNull(),
+    status: commissionStatusEnum("status").default("PENDING").notNull(),
+    notes: text("notes"),
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("commissions_booking_id_idx").on(table.bookingId),
+    index("commissions_unit_id_idx").on(table.unitId),
+    index("commissions_broker_cnic_idx").on(table.brokerCnic),
+    index("commissions_status_idx").on(table.status),
+    index("commissions_created_at_idx").on(table.createdAt),
+  ],
+);
+
+export const commissionPayments = pgTable(
+  "commission_payments",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    commissionId: uuid("commission_id")
+      .notNull()
+      .references(() => commissions.id, { onDelete: "cascade" }),
+    amount: numeric("amount", { precision: 14, scale: 2 }).notNull(),
+    method: paymentMethodEnum("method").notNull(),
+    receiptNo: text("receipt_no"),
+    chequeNo: text("cheque_no"),
+    bank: text("bank"),
+    paidAt: timestamp("paid_at").defaultNow().notNull(),
+    proofPath: text("proof_path"),
+    proofMimeType: text("proof_mime_type"),
+    proofUploadedAt: timestamp("proof_uploaded_at"),
+    notes: text("notes"),
+    paidBy: text("paid_by").references(() => user.id, { onDelete: "set null" }),
+    isVoided: boolean("is_voided").default(false).notNull(),
+    voidedAt: timestamp("voided_at"),
+    voidedReason: text("voided_reason"),
+    voidedBy: text("voided_by").references(() => user.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (table) => [
+    index("commission_payments_commission_id_idx").on(table.commissionId),
+    index("commission_payments_paid_at_idx").on(table.paidAt),
+    index("commission_payments_is_voided_idx").on(table.isVoided),
   ],
 );

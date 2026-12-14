@@ -49,6 +49,9 @@ export const actions = [
   "sales.create",
   "sales.buyback",
   "sales.large_discount",
+  "commissions.read",
+  "commissions.manage",
+  "commissions.void",
   "settings.manage",
 ] as const;
 
@@ -112,6 +115,9 @@ const matrix: Record<Action, readonly UserRole[]> = {
   "sales.create": allRoles,
   "sales.buyback": ["ADMIN"],
   "sales.large_discount": ["ADMIN"],
+  "commissions.read": allRoles,
+  "commissions.manage": allRoles,
+  "commissions.void": ["ADMIN"],
   "settings.manage": ["ADMIN"],
 };
 

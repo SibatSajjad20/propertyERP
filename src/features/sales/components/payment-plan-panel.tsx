@@ -22,7 +22,7 @@ import {
 } from "@/components/ui/tooltip";
 import { Panel } from "@/components/ui/panel";
 import { Button } from "@/components/ui/button";
-import { formatDecimal, formatPkr, parseDecimal } from "@/lib/money";
+import { formatDecimal, formatPkr, parseDecimal, summarizePricing } from "@/lib/money";
 import { cn } from "@/lib/cn";
 import type {
   PaymentPlan,
@@ -31,6 +31,7 @@ import type {
   UserRole,
 } from "@/db/schema/enums";
 import {
+  calculateCommission,
   calculateDiscount,
   DEFAULT_BALLOON_PERCENT,
   DEFAULT_POST_POSSESSION_PERCENT,
@@ -41,10 +42,47 @@ import {
   type OptionalMilestoneMode,
   type PaymentSchedule,
 } from "../calculator";
+import { formatCnic } from "../schema";
 import {
   PaymentProofUpload,
   type PaymentProofValue,
 } from "@/features/documents/components/payment-proof-upload";
+
+export type CommissionPayoutMode = "FULL" | "PARTIAL" | "PENDING";
+
+export interface CommissionDraftState {
+  enabled: boolean;
+  brokerName: string;
+  brokerCnic: string;
+  brokerPhone: string;
+  commissionType: DiscountType;
+  commissionValue: string;
+  payoutMode: CommissionPayoutMode;
+  paidNowPkr: string;
+  method: PaymentMethod;
+  receiptNo: string;
+  chequeNo: string;
+  bank: string;
+  proof: PaymentProofValue | null;
+  notes: string;
+}
+
+export const DEFAULT_COMMISSION_DRAFT: CommissionDraftState = {
+  enabled: false,
+  brokerName: "",
+  brokerCnic: "",
+  brokerPhone: "",
+  commissionType: "PERCENT",
+  commissionValue: "",
+  payoutMode: "FULL",
+  paidNowPkr: "",
+  method: "CASH",
+  receiptNo: "",
+  chequeNo: "",
+  bank: "",
+  proof: null,
+  notes: "",
+};
 
 export interface PaymentPlanStateFields {
   discountType: DiscountType | "";
@@ -66,16 +104,20 @@ export interface PaymentPlanStateFields {
   plan: PaymentPlan;
   installmentCount: number;
   installmentRounding: InstallmentRoundingMode;
+  bookingDate: string;
   startDate: string;
   paymentMethod: PaymentMethod;
   chequeNo: string;
   bank: string;
   notes: string;
   proof?: PaymentProofValue | null;
+  commission?: CommissionDraftState;
 }
 
 interface PaymentPlanPanelProps {
   listPricePkr: string;
+  areaSqft?: string | null;
+  ratePerSqftPkr?: string | null;
   role?: UserRole;
   discountType?: DiscountType | "";
   discountValue: string;
@@ -98,12 +140,14 @@ interface PaymentPlanPanelProps {
   plan: PaymentPlan;
   installmentCount: number;
   installmentRounding?: InstallmentRoundingMode;
+  bookingDate?: string;
   startDate: string;
   paymentMethod: PaymentMethod;
   chequeNo?: string;
   bank?: string;
   notes?: string;
   proof?: PaymentProofValue | null;
+  commission?: CommissionDraftState;
   onChange: (fields: Partial<PaymentPlanStateFields>) => void;
 }
 
@@ -115,6 +159,8 @@ function defaultPostPossessionDateIso(possessionDueDate: Date): string {
 
 export function PaymentPlanPanel({
   listPricePkr,
+  areaSqft,
+  ratePerSqftPkr,
   role = "SALES",
   discountType,
   discountValue,
@@ -137,12 +183,14 @@ export function PaymentPlanPanel({
   plan,
   installmentCount,
   installmentRounding = "NEAREST_100",
+  bookingDate = "",
   startDate,
   paymentMethod,
   chequeNo = "",
   bank = "",
   notes = "",
   proof = null,
+  commission = DEFAULT_COMMISSION_DRAFT,
   onChange,
 }: PaymentPlanPanelProps) {
   const hasReservationToken = React.useMemo(() => {
@@ -206,6 +254,34 @@ export function PaymentPlanPanel({
   const discountCalc = React.useMemo(() => {
     return calculateDiscount(listPricePkr, discountType || null, discountValue || null);
   }, [listPricePkr, discountType, discountValue]);
+
+  const commissionCalc = React.useMemo(() => {
+    return calculateCommission(
+      schedule.netPricePkr,
+      commission.commissionType,
+      commission.commissionValue,
+    );
+  }, [schedule.netPricePkr, commission.commissionType, commission.commissionValue]);
+
+  function updateCommission(patch: Partial<CommissionDraftState>) {
+    onChange({
+      commission: {
+        ...commission,
+        ...patch,
+      },
+    });
+  }
+
+  const pricingSummary = React.useMemo(
+    () =>
+      summarizePricing({
+        listPricePkr,
+        netPricePkr: discountCalc.netPricePkr,
+        areaSqft,
+        listRatePerSqftPkr: ratePerSqftPkr,
+      }),
+    [listPricePkr, discountCalc.netPricePkr, areaSqft, ratePerSqftPkr],
+  );
 
   const isAdmin = role === "ADMIN";
 
@@ -387,74 +463,6 @@ export function PaymentPlanPanel({
         hint="Base list price and applicable promotional discount"
       >
         <div className="space-y-4">
-          {parseDecimal(schedule.payableDownPaymentNowPkr || "0") > 0n && (
-            <div className="rounded-[8px] border border-line bg-subtle/40 p-3.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <label className="flex cursor-pointer items-center gap-2 text-[12.5px] font-medium text-ink">
-                  <Checkbox
-                    checked={partialDownPayment}
-                    onCheckedChange={(v) => {
-                      const next = Boolean(v);
-                      onChange({
-                        partialDownPayment: next,
-                        amountReceivedNowPkr: next ? amountReceivedNowPkr : "",
-                      });
-                    }}
-                  />
-                  <span>Client is paying partial down payment today</span>
-                </label>
-                <span className="text-[12px] text-ink-muted tabular-nums">
-                  Full payable today:{" "}
-                  <strong className="text-ink">
-                    {formatPkr(schedule.payableDownPaymentNowPkr)}
-                  </strong>
-                </span>
-              </div>
-
-              {partialDownPayment && (
-                <div className="mt-3 grid grid-cols-1 items-end gap-3 sm:grid-cols-2">
-                  <div>
-                    <Label
-                      htmlFor="amount-received-now"
-                      className="mb-1 block text-[12px]"
-                    >
-                      Amount Received Today (PKR)
-                    </Label>
-                    <MoneyInput
-                      id="amount-received-now"
-                      value={amountReceivedNowPkr}
-                      onValueChange={(val) => onChange({ amountReceivedNowPkr: val })}
-                      placeholder="e.g. 1,00,00,000"
-                    />
-                  </div>
-                  <div className="rounded-[6px] border border-line bg-surface px-3 py-2 text-[12px]">
-                    <span className="text-ink-muted">Remaining DP Shortfall: </span>
-                    <strong className="text-bad tabular-nums">
-                      {(() => {
-                        try {
-                          const payable = parseDecimal(
-                            schedule.payableDownPaymentNowPkr || "0",
-                          );
-                          const rec = amountReceivedNowPkr.trim()
-                            ? parseDecimal(amountReceivedNowPkr)
-                            : 0n;
-                          const rem = payable > rec ? payable - rec : 0n;
-                          return formatPkr(formatDecimal(rem));
-                        } catch {
-                          return "—";
-                        }
-                      })()}
-                    </strong>
-                    <p className="mt-0.5 text-[11px] text-ink-muted">
-                      Receipt stamps PARTIALLY PAID; collect remaining payments or move
-                      balance to installments later.
-                    </p>
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div>
               <Label className="mb-1.5 block text-[12px] font-medium text-ink-muted">
@@ -522,6 +530,42 @@ export function PaymentPlanPanel({
               )}
             </div>
           </div>
+
+          {pricingSummary.hasDiscount && (
+            <div className="grid grid-cols-1 gap-3 rounded-[8px] border border-primary/20 bg-primary-soft/20 px-3.5 py-2.5 sm:grid-cols-3">
+              <div>
+                <span className="block text-[11px] font-medium text-ink-muted">
+                  Discount Given ({pricingSummary.discountPercent}%)
+                </span>
+                <span className="text-[13.5px] font-semibold text-available tabular-nums">
+                  - {formatPkr(pricingSummary.discountAmountPkr)}
+                </span>
+              </div>
+              <div>
+                <span className="block text-[11px] font-medium text-ink-muted">
+                  Price After Discount
+                </span>
+                <span className="text-[14px] font-bold text-primary tabular-nums">
+                  {formatPkr(pricingSummary.netPricePkr)}
+                </span>
+              </div>
+              {pricingSummary.discountedRatePerSqftPkr && (
+                <div>
+                  <span className="block text-[11px] font-medium text-ink-muted">
+                    Discounted Rate / sq ft
+                  </span>
+                  <span className="text-[13.5px] font-semibold text-ink tabular-nums">
+                    {formatPkr(pricingSummary.discountedRatePerSqftPkr)}
+                  </span>
+                  {pricingSummary.baseRatePerSqftPkr && (
+                    <span className="ml-1.5 text-[11px] text-ink-muted tabular-nums line-through">
+                      {formatPkr(pricingSummary.baseRatePerSqftPkr)}
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
 
           {discountCalc.requiresAdmin && (
             <div className="rounded-[8px] border border-amber-200 bg-amber-50 p-3.5 text-amber-900">
@@ -1131,8 +1175,26 @@ export function PaymentPlanPanel({
             </div>
           </div>
 
-          {/* Installment count and start date */}
-          <div className="grid grid-cols-1 gap-4 border-t border-line/60 pt-3 sm:grid-cols-2">
+          {/* Booking date, installment count, and first due date */}
+          <div className="grid grid-cols-1 gap-4 border-t border-line/60 pt-3 sm:grid-cols-3">
+            <div>
+              <Label
+                htmlFor="booking-date"
+                className="mb-1.5 block text-[12px] font-medium text-ink"
+              >
+                Booking Date
+              </Label>
+              <DatePicker
+                id="booking-date"
+                value={bookingDate}
+                onChange={(val) => onChange({ bookingDate: val })}
+                triggerClassName="h-10"
+              />
+              <p className="mt-1 text-[11px] text-ink-muted">
+                Select today or a past date for backdated bookings
+              </p>
+            </div>
+
             <div>
               <Label
                 htmlFor="installment-count"
@@ -1383,6 +1445,349 @@ export function PaymentPlanPanel({
             value={proof}
             onChange={(next) => onChange({ proof: next })}
           />
+        </div>
+      </Panel>
+
+      {/* 5. Commission Section (Internal Only) */}
+      <Panel title="Commission" hint="Internal only — hidden from client">
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-line bg-subtle/40 px-3.5 py-2.5">
+            <label className="flex cursor-pointer items-center gap-2 text-[12.5px] font-medium text-ink">
+              <Checkbox
+                checked={commission.enabled}
+                onCheckedChange={(v) => updateCommission({ enabled: Boolean(v) })}
+              />
+              <span>Add commission</span>
+            </label>
+            {commission.enabled && (
+              <span className="text-[12px] text-ink-muted tabular-nums">
+                Total:{" "}
+                <strong className="text-ink">
+                  {formatPkr(commissionCalc.commissionAmountPkr)}
+                </strong>
+                {commissionCalc.effectivePercent > 0
+                  ? ` (${commissionCalc.effectivePercent}%)`
+                  : ""}
+              </span>
+            )}
+          </div>
+
+          {commission.enabled && (
+            <div className="space-y-4">
+              {/* Rate / Amount */}
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <div>
+                  <Label
+                    htmlFor="comm-type"
+                    className="mb-1.5 block text-[12px] font-medium text-ink"
+                  >
+                    Type
+                  </Label>
+                  <Select
+                    value={commission.commissionType}
+                    onValueChange={(val) =>
+                      updateCommission({
+                        commissionType: val as DiscountType,
+                        commissionValue: "",
+                      })
+                    }
+                  >
+                    <SelectTrigger id="comm-type" className="h-10">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="PERCENT">Percentage (%)</SelectItem>
+                      <SelectItem value="AMOUNT">Fixed Amount (PKR)</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div>
+                  <Label
+                    htmlFor="comm-value"
+                    className="mb-1.5 block text-[12px] font-medium text-ink"
+                  >
+                    Value <span className="text-bad">*</span>
+                  </Label>
+                  {commission.commissionType === "AMOUNT" ? (
+                    <MoneyInput
+                      id="comm-value"
+                      value={commission.commissionValue}
+                      onValueChange={(v) => updateCommission({ commissionValue: v })}
+                      placeholder="e.g. 20,00,000"
+                      className="h-10 tabular-nums"
+                    />
+                  ) : (
+                    <Input
+                      id="comm-value"
+                      value={commission.commissionValue}
+                      onChange={(e) =>
+                        updateCommission({ commissionValue: e.target.value })
+                      }
+                      placeholder="e.g. 20"
+                      className="h-10 tabular-nums"
+                    />
+                  )}
+                </div>
+
+                <div>
+                  <Label className="mb-1.5 block text-[12px] font-medium text-ink-muted">
+                    Amount
+                  </Label>
+                  <div className="flex h-10 items-center rounded-[8px] border border-line bg-subtle/50 px-3 font-sans text-[13.5px] font-semibold text-ink tabular-nums">
+                    {formatPkr(commissionCalc.commissionAmountPkr)}
+                  </div>
+                </div>
+              </div>
+
+              {/* Middleman Identity */}
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <div>
+                  <Label
+                    htmlFor="comm-broker-name"
+                    className="mb-1.5 block text-[12px] font-medium text-ink"
+                  >
+                    Full Name <span className="text-bad">*</span>
+                  </Label>
+                  <Input
+                    id="comm-broker-name"
+                    value={commission.brokerName}
+                    onChange={(e) => updateCommission({ brokerName: e.target.value })}
+                    placeholder="e.g. Tariq Mahmood"
+                    className="h-10"
+                  />
+                </div>
+
+                <div>
+                  <Label
+                    htmlFor="comm-broker-cnic"
+                    className="mb-1.5 block text-[12px] font-medium text-ink"
+                  >
+                    CNIC <span className="text-bad">*</span>
+                  </Label>
+                  <Input
+                    id="comm-broker-cnic"
+                    value={commission.brokerCnic}
+                    onChange={(e) =>
+                      updateCommission({ brokerCnic: formatCnic(e.target.value) })
+                    }
+                    placeholder="35201-1234567-1"
+                    className="h-10 tabular-nums"
+                  />
+                </div>
+
+                <div>
+                  <Label
+                    htmlFor="comm-broker-phone"
+                    className="mb-1.5 block text-[12px] font-medium text-ink"
+                  >
+                    Phone <span className="text-bad">*</span>
+                  </Label>
+                  <Input
+                    id="comm-broker-phone"
+                    value={commission.brokerPhone}
+                    onChange={(e) => updateCommission({ brokerPhone: e.target.value })}
+                    placeholder="0300-1234567"
+                    className="h-10 tabular-nums"
+                  />
+                </div>
+              </div>
+
+              {/* Payout */}
+              <div className="space-y-4 border-t border-line pt-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[12.5px] font-semibold text-ink">Payout</span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(
+                      [
+                        { id: "FULL", label: "Paid Full" },
+                        { id: "PARTIAL", label: "Partial" },
+                        { id: "PENDING", label: "Pending" },
+                      ] as const
+                    ).map((mode) => (
+                      <button
+                        key={mode.id}
+                        type="button"
+                        aria-pressed={commission.payoutMode === mode.id}
+                        onClick={() => updateCommission({ payoutMode: mode.id })}
+                        className={cn(
+                          "rounded-[6px] border px-2.5 py-1 text-[11.5px] font-medium transition-colors",
+                          commission.payoutMode === mode.id
+                            ? "border-primary bg-primary-soft/50 text-primary"
+                            : "border-line bg-surface text-ink-muted hover:text-ink",
+                        )}
+                      >
+                        {mode.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {commission.payoutMode === "PENDING" ? (
+                  <p className="text-[12px] text-ink-muted">
+                    Saved as pending payable (
+                    {formatPkr(commissionCalc.commissionAmountPkr)}
+                    ). You can record payout later on the booking page.
+                  </p>
+                ) : (
+                  <div className="space-y-4">
+                    {commission.payoutMode === "PARTIAL" && (
+                      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                        <div>
+                          <Label
+                            htmlFor="comm-paid-now"
+                            className="mb-1.5 block text-[12px] font-medium text-ink"
+                          >
+                            Paid Today (PKR)
+                          </Label>
+                          <MoneyInput
+                            id="comm-paid-now"
+                            value={commission.paidNowPkr}
+                            onValueChange={(v) => updateCommission({ paidNowPkr: v })}
+                            placeholder="e.g. 10,00,000"
+                            className="h-10 tabular-nums"
+                          />
+                        </div>
+                        <div>
+                          <Label className="mb-1.5 block text-[12px] font-medium text-ink-muted">
+                            Remaining
+                          </Label>
+                          <div className="flex h-10 items-center rounded-[8px] border border-line bg-subtle/50 px-3 font-sans text-[13.5px] font-semibold text-ink tabular-nums">
+                            {(() => {
+                              try {
+                                const total = parseDecimal(
+                                  commissionCalc.commissionAmountPkr || "0",
+                                );
+                                const paid = commission.paidNowPkr.trim()
+                                  ? parseDecimal(commission.paidNowPkr)
+                                  : 0n;
+                                const rem = total > paid ? total - paid : 0n;
+                                return formatPkr(formatDecimal(rem));
+                              } catch {
+                                return "—";
+                              }
+                            })()}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      <div>
+                        <Label
+                          htmlFor="comm-method"
+                          className="mb-1.5 block text-[12px] font-medium text-ink"
+                        >
+                          Payment Method
+                        </Label>
+                        <Select
+                          value={commission.method}
+                          onValueChange={(val) =>
+                            updateCommission({ method: val as PaymentMethod })
+                          }
+                        >
+                          <SelectTrigger id="comm-method" className="h-10">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="CASH">Cash</SelectItem>
+                            <SelectItem value="BANK_TRANSFER">Bank Transfer</SelectItem>
+                            <SelectItem value="CHEQUE">Cheque</SelectItem>
+                            <SelectItem value="PAY_ORDER">Pay Order</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+
+                      <div>
+                        <Label
+                          htmlFor="comm-receipt-no"
+                          className="mb-1.5 block text-[12px] font-medium text-ink"
+                        >
+                          Receipt / Ref No
+                        </Label>
+                        <Input
+                          id="comm-receipt-no"
+                          value={commission.receiptNo}
+                          onChange={(e) =>
+                            updateCommission({ receiptNo: e.target.value })
+                          }
+                          placeholder="Optional (e.g. TXN-44219)"
+                          className="h-10"
+                        />
+                      </div>
+                    </div>
+
+                    {commission.method !== "CASH" && (
+                      <div
+                        className={cn(
+                          "grid grid-cols-1 gap-4",
+                          commission.method === "CHEQUE" ? "sm:grid-cols-2" : "",
+                        )}
+                      >
+                        <div>
+                          <Label
+                            htmlFor="comm-bank"
+                            className="mb-1.5 block text-[12px] font-medium text-ink"
+                          >
+                            Bank Name
+                          </Label>
+                          <Input
+                            id="comm-bank"
+                            value={commission.bank}
+                            onChange={(e) => updateCommission({ bank: e.target.value })}
+                            placeholder="Optional (e.g. Meezan Bank)"
+                            className="h-10"
+                          />
+                        </div>
+
+                        {commission.method === "CHEQUE" && (
+                          <div>
+                            <Label
+                              htmlFor="comm-cheque-no"
+                              className="mb-1.5 block text-[12px] font-medium text-ink"
+                            >
+                              Cheque No
+                            </Label>
+                            <Input
+                              id="comm-cheque-no"
+                              value={commission.chequeNo}
+                              onChange={(e) =>
+                                updateCommission({ chequeNo: e.target.value })
+                              }
+                              placeholder="Optional (e.g. CHQ-123456)"
+                              className="h-10"
+                            />
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    <PaymentProofUpload
+                      value={commission.proof}
+                      onChange={(next) => updateCommission({ proof: next })}
+                      label="Payment Proof (optional)"
+                    />
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <Label
+                  htmlFor="comm-notes"
+                  className="mb-1.5 block text-[12px] font-medium text-ink"
+                >
+                  Notes
+                </Label>
+                <Input
+                  id="comm-notes"
+                  value={commission.notes}
+                  onChange={(e) => updateCommission({ notes: e.target.value })}
+                  placeholder="Optional internal note"
+                  className="h-10"
+                />
+              </div>
+            </div>
+          )}
         </div>
       </Panel>
     </div>

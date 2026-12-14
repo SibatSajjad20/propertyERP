@@ -11,6 +11,8 @@ import {
   buybacks,
   clientDocuments,
   clients,
+  commissionPayments,
+  commissions,
   installments,
   nextOfKin,
   payments,
@@ -20,6 +22,7 @@ import {
   reservations,
   sales,
 } from "@/db/schema/sales";
+import type { CommissionStatus } from "@/db/schema/enums";
 import { upsertClientAndKin } from "./client-upsert";
 import { resolveOptionalPaymentProof } from "@/features/documents/payment-proof-helpers";
 import {
@@ -129,6 +132,8 @@ import { recordInstallmentPayment } from "@/features/installments/actions";
 import {
   allocatePayment,
   calculateBuyback,
+  calculateBuybackWithCommission,
+  calculateCommission,
   calculateDiscount,
   calculateRefund,
   generateSchedule,
@@ -142,11 +147,24 @@ import {
   createDirectSaleSchema,
   createReservationSchema,
   extendReservationSchema,
+  recordCommissionPayoutSchema,
   recordPaymentSchema,
   recordReservationTokenPaymentSchema,
   returnBookingSchema,
+  voidCommissionPaymentSchema,
   voidReservationTokenPaymentSchema,
 } from "./schema";
+
+function deriveCommissionStatus(
+  commissionAmountPaisa: bigint,
+  paidPaisa: bigint,
+  recoveredPaisa: bigint,
+): CommissionStatus {
+  if (recoveredPaisa > 0n && recoveredPaisa >= paidPaisa) return "RECOVERED";
+  if (commissionAmountPaisa > 0n && paidPaisa >= commissionAmountPaisa) return "PAID";
+  if (paidPaisa > 0n) return "PARTIAL";
+  return "PENDING";
+}
 
 function revalidateSalesPaths(unitId?: string, bookingId?: string) {
   invalidateDashboardBundleCache();
@@ -157,9 +175,13 @@ function revalidateSalesPaths(unitId?: string, bookingId?: string) {
   revalidatePath("/reservations");
   revalidatePath("/billing");
   revalidatePath("/sold");
+  revalidatePath("/reports/commissions");
   revalidatePath("/");
   if (unitId) revalidatePath(`/units/${unitId}`);
-  if (bookingId) revalidatePath(`/bookings/${bookingId}`);
+  if (bookingId) {
+    revalidatePath(`/bookings/${bookingId}`);
+    revalidatePath(`/sold/${bookingId}`);
+  }
 }
 
 async function requireClientDocuments(
@@ -467,6 +489,27 @@ export async function extendReservation(input: unknown) {
   return updated;
 }
 
+function resolveBookingDate(bookingDate?: string): Date {
+  if (!bookingDate || bookingDate.trim() === "") {
+    return new Date();
+  }
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(bookingDate.trim());
+  if (match) {
+    const y = Number(match[1]);
+    const m = Number(match[2]);
+    const d = Number(match[3]);
+    const dt = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
+    if (
+      dt.getUTCFullYear() === y &&
+      dt.getUTCMonth() + 1 === m &&
+      dt.getUTCDate() === d
+    ) {
+      return dt;
+    }
+  }
+  throw new ValidationError("Please provide a valid booking date.");
+}
+
 export async function createBooking(input: unknown) {
   try {
     const parsed = parseInput(createBookingSchema, input);
@@ -644,9 +687,9 @@ export async function createBooking(input: unknown) {
         );
       }
 
-      const bookingNo = await nextBookingNumber(tx);
-      const receiptNo = await nextReceiptNumber(tx);
-      const bookedAt = new Date();
+      const bookedAt = resolveBookingDate(parsed.bookingDate);
+      const bookingNo = await nextBookingNumber(tx, bookedAt);
+      const receiptNo = await nextReceiptNumber(tx, bookedAt);
       const numbers = await allocateDocumentNumbers(tx, unit.unitCode, bookedAt);
 
       const netDownPaymentPayablePaisa = parseDecimal(schedule.payableDownPaymentNowPkr);
@@ -715,6 +758,7 @@ export async function createBooking(input: unknown) {
           salesAgent: session.user.name,
           bookingOffice: "SARDAR'S MALL",
           createdBy: session.user.id,
+          createdAt: bookedAt,
         })
         .returning();
 
@@ -773,12 +817,108 @@ export async function createBooking(input: unknown) {
           chequeNo: parsed.chequeNo?.trim() || null,
           bank: parsed.bank?.trim() || null,
           reference: parsed.notes?.trim() || parsed.chequeNo?.trim() || "Down payment",
-          paidAt: new Date(),
+          paidAt: bookedAt,
           proofPath: dpProof.proofPath,
           proofMimeType: dpProof.proofMimeType,
           proofUploadedAt: dpProof.proofUploadedAt,
           notes: `${parsed.notes?.trim() || "Down payment on booking"}${partialNote}${tokenNote}`,
           receivedBy: session.user.id,
+        });
+      }
+
+      // Insert commission (strictly internal; never touches client netPrice, schedule, or payments)
+      if (parsed.commission?.enabled) {
+        assertCan(session.user.role, "commissions.manage");
+        const commInput = parsed.commission;
+        const commCalc = calculateCommission(
+          netPricePkr,
+          commInput.commissionType,
+          commInput.commissionValue,
+        );
+        const commissionPaisa = parseDecimal(commCalc.commissionAmountPkr);
+        if (commissionPaisa <= 0n) {
+          throw new ValidationError("Commission amount must be greater than 0.");
+        }
+        if (commissionPaisa > netPricePaisa) {
+          throw new ValidationError(
+            "Commission amount cannot exceed the net unit price.",
+          );
+        }
+
+        const paidNowPaisa =
+          commInput.paidNowPkr !== undefined && commInput.paidNowPkr.trim() !== ""
+            ? parseDecimal(commInput.paidNowPkr)
+            : 0n;
+        if (paidNowPaisa < 0n) {
+          throw new ValidationError("Commission paid amount cannot be negative.");
+        }
+        if (paidNowPaisa > commissionPaisa) {
+          throw new ValidationError(
+            `Commission paid today (${formatDecimal(paidNowPaisa)}) cannot exceed total commission (${commCalc.commissionAmountPkr}).`,
+          );
+        }
+
+        const initialStatus = deriveCommissionStatus(commissionPaisa, paidNowPaisa, 0n);
+
+        const [commissionRow] = await tx
+          .insert(commissions)
+          .values({
+            bookingId: booking.id,
+            unitId: unit.id,
+            brokerName: commInput.brokerName.trim(),
+            brokerCnic: commInput.brokerCnic,
+            brokerPhone: commInput.brokerPhone.trim(),
+            commissionType: commInput.commissionType,
+            commissionInputValue: commInput.commissionValue,
+            commissionAmount: commCalc.commissionAmountPkr,
+            paidAmount: formatDecimal(paidNowPaisa),
+            recoveredAmount: "0.00",
+            status: initialStatus,
+            notes: commInput.notes?.trim() || null,
+            createdBy: session.user.id,
+          })
+          .returning();
+
+        if (!commissionRow) {
+          throw new Error("Failed to save commission");
+        }
+
+        if (paidNowPaisa > 0n) {
+          const commProof = resolveOptionalPaymentProof(
+            commInput.proofPath,
+            commInput.proofMimeType,
+          );
+          await tx.insert(commissionPayments).values({
+            commissionId: commissionRow.id,
+            amount: formatDecimal(paidNowPaisa),
+            method: commInput.method,
+            receiptNo: commInput.receiptNo?.trim() || null,
+            chequeNo: commInput.chequeNo?.trim() || null,
+            bank: commInput.bank?.trim() || null,
+            paidAt: bookedAt,
+            proofPath: commProof.proofPath,
+            proofMimeType: commProof.proofMimeType,
+            proofUploadedAt: commProof.proofUploadedAt,
+            notes: commInput.notes?.trim() || "Initial commission payout on booking",
+            paidBy: session.user.id,
+          });
+        }
+
+        await tx.insert(auditLog).values({
+          actorId: session.user.id,
+          entity: "commission",
+          entityId: commissionRow.id,
+          action: "COMMISSION_CREATE",
+          after: {
+            bookingId: booking.id,
+            bookingNo,
+            unitCode: unit.unitCode,
+            brokerName: commissionRow.brokerName,
+            brokerCnic: commissionRow.brokerCnic,
+            commissionAmount: commissionRow.commissionAmount,
+            paidAmount: commissionRow.paidAmount,
+            status: commissionRow.status,
+          },
         });
       }
 
@@ -807,7 +947,7 @@ export async function createBooking(input: unknown) {
           applicationFormNo: numbers.applicationFormNo,
           registrationNo: numbers.registrationNo,
           salePrice: netPricePkr,
-          soldAt: new Date(),
+          soldAt: bookedAt,
           notes: `Completed booking ${bookingNo}`,
           status: "ACTIVE",
           createdBy: session.user.id,
@@ -885,10 +1025,39 @@ export async function returnBooking(input: unknown) {
       throw new NotFoundError("Unit not found");
     }
 
-    const { deductionPkr, refundAmountPkr } = calculateRefund({
+    const [commissionRow] = await tx
+      .select()
+      .from(commissions)
+      .where(eq(commissions.bookingId, booking.id))
+      .for("update");
+
+    const requestedCommDeductPaisa =
+      parsed.commissionDeductedPkr && parsed.commissionDeductedPkr.trim() !== ""
+        ? parseDecimal(parsed.commissionDeductedPkr)
+        : 0n;
+
+    if (requestedCommDeductPaisa > 0n) {
+      if (!commissionRow) {
+        throw new ValidationError("No middleman commission exists on this booking.");
+      }
+      const paidCommPaisa = parseDecimal(commissionRow.paidAmount);
+      const alreadyRecoveredPaisa = parseDecimal(commissionRow.recoveredAmount);
+      const recoverablePaisa =
+        paidCommPaisa > alreadyRecoveredPaisa
+          ? paidCommPaisa - alreadyRecoveredPaisa
+          : 0n;
+      if (requestedCommDeductPaisa > recoverablePaisa) {
+        throw new ValidationError(
+          `Commission deduction (${formatDecimal(requestedCommDeductPaisa)}) cannot exceed paid commission (${formatDecimal(recoverablePaisa)}).`,
+        );
+      }
+    }
+
+    const { deductionPkr, commissionDeductedPkr, refundAmountPkr } = calculateRefund({
       paidTotalPkr: booking.paidTotal,
       deductionType: parsed.deductionType,
       deductionValue: parsed.deductionValue,
+      commissionDeductedPkr: formatDecimal(requestedCommDeductPaisa),
     });
 
     const [refundRecord] = await tx
@@ -899,6 +1068,7 @@ export async function returnBooking(input: unknown) {
         clientId: booking.clientId,
         paidTotal: booking.paidTotal,
         deduction: deductionPkr,
+        commissionDeducted: commissionDeductedPkr,
         refundAmount: refundAmountPkr,
         method: parsed.method,
         chequeNo: parsed.chequeNo?.trim() || null,
@@ -908,6 +1078,29 @@ export async function returnBooking(input: unknown) {
         approvedBy: session.user.id,
       })
       .returning();
+
+    if (commissionRow && commissionRow.commissionAmount !== undefined) {
+      const appliedCommPaisa = parseDecimal(commissionDeductedPkr);
+      const paidCommPaisa = parseDecimal(commissionRow.paidAmount ?? "0");
+      const newRecoveredPaisa =
+        parseDecimal(commissionRow.recoveredAmount ?? "0") + appliedCommPaisa;
+      const nextCommStatus =
+        paidCommPaisa === 0n
+          ? ("CANCELLED" as const)
+          : deriveCommissionStatus(
+              parseDecimal(commissionRow.commissionAmount),
+              paidCommPaisa,
+              newRecoveredPaisa,
+            );
+      await tx
+        .update(commissions)
+        .set({
+          recoveredAmount: formatDecimal(newRecoveredPaisa),
+          status: nextCommStatus,
+          updatedAt: new Date(),
+        })
+        .where(eq(commissions.id, commissionRow.id));
+    }
 
     // Mark booking RETURNED
     await tx
@@ -961,6 +1154,7 @@ export async function returnBooking(input: unknown) {
         refundId: refundRecord.id,
         status: "RETURNED",
         deduction: deductionPkr,
+        commissionDeducted: commissionDeductedPkr,
         refundAmount: refundAmountPkr,
         reason: parsed.reason,
       },
@@ -1234,6 +1428,60 @@ export async function buybackSale(input: unknown) {
       );
     }
 
+    const [commissionRow] = resolvedBookingId
+      ? await tx
+          .select()
+          .from(commissions)
+          .where(eq(commissions.bookingId, resolvedBookingId))
+          .for("update")
+      : [];
+
+    const hasGrossInput =
+      parsed.grossBuybackAmountPkr !== undefined &&
+      parsed.grossBuybackAmountPkr.trim() !== "";
+    const grossBuybackPkr = hasGrossInput
+      ? parsed.grossBuybackAmountPkr!
+      : parsed.buybackAmountPkr;
+    const grossBuybackPaisa = parseDecimal(grossBuybackPkr);
+    const requestedCommDeductPaisa =
+      parsed.commissionDeductedPkr && parsed.commissionDeductedPkr.trim() !== ""
+        ? parseDecimal(parsed.commissionDeductedPkr)
+        : 0n;
+
+    if (requestedCommDeductPaisa > 0n) {
+      if (!commissionRow) {
+        throw new ValidationError(
+          "No middleman commission exists on the linked booking.",
+        );
+      }
+      const paidCommPaisa = parseDecimal(commissionRow.paidAmount);
+      const alreadyRecoveredPaisa = parseDecimal(commissionRow.recoveredAmount);
+      const recoverablePaisa =
+        paidCommPaisa > alreadyRecoveredPaisa
+          ? paidCommPaisa - alreadyRecoveredPaisa
+          : 0n;
+      if (requestedCommDeductPaisa > recoverablePaisa) {
+        throw new ValidationError(
+          `Commission deduction (${formatDecimal(requestedCommDeductPaisa)}) cannot exceed paid commission (${formatDecimal(recoverablePaisa)}).`,
+        );
+      }
+      if (requestedCommDeductPaisa > grossBuybackPaisa) {
+        throw new ValidationError(
+          `Commission deduction (${formatDecimal(requestedCommDeductPaisa)}) cannot exceed gross buyback amount (${formatDecimal(grossBuybackPaisa)}).`,
+        );
+      }
+    }
+
+    const buybackWithComm = calculateBuybackWithCommission({
+      originalPricePkr,
+      grossBuybackAmountPkr: grossBuybackPkr,
+      commissionDeductedPkr: formatDecimal(requestedCommDeductPaisa),
+    });
+
+    const netBuybackAmountPkr = hasGrossInput
+      ? buybackWithComm.netBuybackAmountPkr
+      : formatDecimal(parseDecimal(parsed.buybackAmountPkr));
+
     const [buybackRecord] = await tx
       .insert(buybacks)
       .values({
@@ -1242,7 +1490,9 @@ export async function buybackSale(input: unknown) {
         saleId: resolvedSaleId,
         bookingId: resolvedBookingId,
         originalPrice: originalPricePkr,
-        buybackAmount: parsed.buybackAmountPkr,
+        grossBuybackAmount: buybackWithComm.grossBuybackAmountPkr,
+        commissionDeducted: buybackWithComm.commissionDeductedPkr,
+        buybackAmount: netBuybackAmountPkr,
         method: parsed.method,
         chequeNo: parsed.chequeNo?.trim() || null,
         bank: parsed.bank?.trim() || null,
@@ -1251,6 +1501,29 @@ export async function buybackSale(input: unknown) {
         approvedBy: session.user.id,
       })
       .returning();
+
+    if (commissionRow && commissionRow.commissionAmount !== undefined) {
+      const appliedCommPaisa = parseDecimal(buybackWithComm.commissionDeductedPkr);
+      const paidCommPaisa = parseDecimal(commissionRow.paidAmount ?? "0");
+      const newRecoveredPaisa =
+        parseDecimal(commissionRow.recoveredAmount ?? "0") + appliedCommPaisa;
+      const nextCommStatus =
+        paidCommPaisa === 0n
+          ? ("CANCELLED" as const)
+          : deriveCommissionStatus(
+              parseDecimal(commissionRow.commissionAmount),
+              paidCommPaisa,
+              newRecoveredPaisa,
+            );
+      await tx
+        .update(commissions)
+        .set({
+          recoveredAmount: formatDecimal(newRecoveredPaisa),
+          status: nextCommStatus,
+          updatedAt: new Date(),
+        })
+        .where(eq(commissions.id, commissionRow.id));
+    }
 
     // Unit status: SOLD -> AVAILABLE
     await changeUnitStatusInTx(
@@ -1281,7 +1554,9 @@ export async function buybackSale(input: unknown) {
       after: {
         buybackId: buybackRecord.id,
         clientId,
-        buybackAmount: parsed.buybackAmountPkr,
+        grossBuybackAmount: buybackRecord.grossBuybackAmount,
+        commissionDeducted: buybackRecord.commissionDeducted,
+        buybackAmount: buybackRecord.buybackAmount,
         reason: parsed.reason,
       },
     });
@@ -1688,5 +1963,216 @@ export async function adjustDownPaymentShortfall(input: unknown) {
   revalidateSalesPaths(result.unitId, result.bookingId);
   revalidatePath("/installments");
   revalidatePath("/reports/client-ledger");
+  return result;
+}
+
+export async function recordCommissionPayout(input: unknown) {
+  const session = await requireSession();
+  assertCan(session.user.role, "commissions.manage");
+
+  const parsed = parseInput(recordCommissionPayoutSchema, input);
+
+  const result = await db.transaction(async (tx) => {
+    const [commission] = await tx
+      .select()
+      .from(commissions)
+      .where(eq(commissions.id, parsed.commissionId))
+      .for("update");
+
+    if (!commission) {
+      throw new NotFoundError("Commission record not found");
+    }
+
+    if (commission.status === "CANCELLED" || commission.status === "RECOVERED") {
+      throw new ValidationError(
+        `Cannot record payout for a commission with status ${commission.status}.`,
+      );
+    }
+
+    const totalPaisa = parseDecimal(commission.commissionAmount);
+    const paidPaisa = parseDecimal(commission.paidAmount);
+    const amountPaisa = parseDecimal(parsed.amountPkr);
+    const remainingPaisa = totalPaisa > paidPaisa ? totalPaisa - paidPaisa : 0n;
+
+    if (amountPaisa <= 0n) {
+      throw new ValidationError("Payout amount must be greater than 0.");
+    }
+    if (amountPaisa > remainingPaisa) {
+      throw new ValidationError(
+        `Payout amount (${formatDecimal(amountPaisa)}) exceeds pending commission balance (${formatDecimal(remainingPaisa)}).`,
+      );
+    }
+
+    const proof = resolveOptionalPaymentProof(parsed.proofPath, parsed.proofMimeType);
+    const paidAt = parsed.paidAt ? new Date(parsed.paidAt) : new Date();
+
+    const [payout] = await tx
+      .insert(commissionPayments)
+      .values({
+        commissionId: commission.id,
+        amount: formatDecimal(amountPaisa),
+        method: parsed.method,
+        receiptNo: parsed.receiptNo?.trim() || null,
+        chequeNo: parsed.chequeNo?.trim() || null,
+        bank: parsed.bank?.trim() || null,
+        paidAt,
+        proofPath: proof.proofPath,
+        proofMimeType: proof.proofMimeType,
+        proofUploadedAt: proof.proofUploadedAt,
+        notes: parsed.notes?.trim() || null,
+        paidBy: session.user.id,
+      })
+      .returning();
+
+    if (!payout) throw new Error("Failed to record commission payout");
+
+    const newPaidPaisa = paidPaisa + amountPaisa;
+    const nextStatus = deriveCommissionStatus(
+      totalPaisa,
+      newPaidPaisa,
+      parseDecimal(commission.recoveredAmount),
+    );
+
+    const [updated] = await tx
+      .update(commissions)
+      .set({
+        paidAmount: formatDecimal(newPaidPaisa),
+        status: nextStatus,
+        updatedAt: new Date(),
+      })
+      .where(eq(commissions.id, commission.id))
+      .returning();
+
+    await tx.insert(auditLog).values({
+      actorId: session.user.id,
+      entity: "commission",
+      entityId: commission.id,
+      action: "COMMISSION_PAYOUT",
+      before: {
+        paidAmount: commission.paidAmount,
+        status: commission.status,
+      },
+      after: {
+        payoutId: payout.id,
+        amount: payout.amount,
+        method: payout.method,
+        receiptNo: payout.receiptNo,
+        paidAmount: updated?.paidAmount,
+        status: updated?.status,
+      },
+    });
+
+    return {
+      commission: updated,
+      payout,
+      bookingId: commission.bookingId,
+      unitId: commission.unitId,
+    };
+  });
+
+  revalidateSalesPaths(result.unitId, result.bookingId);
+  return result;
+}
+
+export async function voidCommissionPayment(input: unknown) {
+  const session = await requireSession();
+  assertCan(session.user.role, "commissions.void");
+
+  const parsed = parseInput(voidCommissionPaymentSchema, input);
+
+  const result = await db.transaction(async (tx) => {
+    const [payout] = await tx
+      .select()
+      .from(commissionPayments)
+      .where(eq(commissionPayments.id, parsed.paymentId))
+      .for("update");
+
+    if (!payout) {
+      throw new NotFoundError("Commission payout not found");
+    }
+    if (payout.isVoided) {
+      throw new ValidationError("This commission payout is already voided.");
+    }
+
+    const [commission] = await tx
+      .select()
+      .from(commissions)
+      .where(eq(commissions.id, payout.commissionId))
+      .for("update");
+
+    if (!commission) {
+      throw new NotFoundError("Commission record not found");
+    }
+
+    const now = new Date();
+    await tx
+      .update(commissionPayments)
+      .set({
+        isVoided: true,
+        voidedAt: now,
+        voidedReason: parsed.reason.trim(),
+        voidedBy: session.user.id,
+        updatedAt: now,
+      })
+      .where(eq(commissionPayments.id, payout.id));
+
+    const activePayouts = await tx
+      .select({ amount: commissionPayments.amount })
+      .from(commissionPayments)
+      .where(
+        and(
+          eq(commissionPayments.commissionId, commission.id),
+          eq(commissionPayments.isVoided, false),
+        ),
+      );
+
+    let newPaidPaisa = 0n;
+    for (const row of activePayouts) {
+      newPaidPaisa += parseDecimal(row.amount);
+    }
+
+    const nextStatus = deriveCommissionStatus(
+      parseDecimal(commission.commissionAmount),
+      newPaidPaisa,
+      parseDecimal(commission.recoveredAmount),
+    );
+
+    const [updated] = await tx
+      .update(commissions)
+      .set({
+        paidAmount: formatDecimal(newPaidPaisa),
+        status: nextStatus,
+        updatedAt: now,
+      })
+      .where(eq(commissions.id, commission.id))
+      .returning();
+
+    await tx.insert(auditLog).values({
+      actorId: session.user.id,
+      entity: "commission",
+      entityId: commission.id,
+      action: "COMMISSION_VOID",
+      before: {
+        payoutId: payout.id,
+        payoutAmount: payout.amount,
+        paidAmount: commission.paidAmount,
+        status: commission.status,
+      },
+      after: {
+        isVoided: true,
+        reason: parsed.reason.trim(),
+        paidAmount: updated?.paidAmount,
+        status: updated?.status,
+      },
+    });
+
+    return {
+      commission: updated,
+      bookingId: commission.bookingId,
+      unitId: commission.unitId,
+    };
+  });
+
+  revalidateSalesPaths(result.unitId, result.bookingId);
   return result;
 }

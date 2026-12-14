@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
   cleanMoneyInput,
+  computeRatePerSqft,
   computeTotalPrice,
   formatMoneyInput,
   formatPkr,
   formatPkrCompact,
   formatPkrLedger,
   parseDecimal,
+  summarizePricing,
 } from "@/lib/money";
 
 describe("computeTotalPrice", () => {
@@ -65,5 +67,38 @@ describe("formatPkrCompact", () => {
   it("uses Lac and Cr for large PKR amounts", () => {
     expect(formatPkrCompact("4500000.00")).toBe("45 Lac");
     expect(formatPkrCompact("84000000.00")).toBe("8.4 Cr");
+  });
+});
+
+describe("computeRatePerSqft and summarizePricing", () => {
+  it("computes per sq ft rate rounded half-up to 2 decimals", () => {
+    expect(computeRatePerSqft("38208000.00", "1592.00")).toBe("24000.00");
+    expect(computeRatePerSqft("33608000.00", "1592.00")).toBe("21110.55");
+    expect(computeRatePerSqft("1000000.00", "0")).toBeNull();
+  });
+
+  it("summarizes list price, discount, net price, and discounted rate per sq ft", () => {
+    const discounted = summarizePricing({
+      listPricePkr: "38208000.00",
+      netPricePkr: "33608000.00",
+      areaSqft: "1592.00",
+      listRatePerSqftPkr: "24000.00",
+    });
+    expect(discounted.hasDiscount).toBe(true);
+    expect(discounted.discountAmountPkr).toBe("4600000.00");
+    expect(discounted.discountPercent).toBe(12.04);
+    expect(discounted.baseRatePerSqftPkr).toBe("24000.00");
+    expect(discounted.discountedRatePerSqftPkr).toBe("21110.55");
+
+    const fullPrice = summarizePricing({
+      listPricePkr: "450300000.00",
+      netPricePkr: "450300000.00",
+      areaSqft: "474.00",
+      listRatePerSqftPkr: "950000.00",
+    });
+    expect(fullPrice.hasDiscount).toBe(false);
+    expect(fullPrice.discountAmountPkr).toBe("0.00");
+    expect(fullPrice.baseRatePerSqftPkr).toBe("950000.00");
+    expect(fullPrice.discountedRatePerSqftPkr).toBeNull();
   });
 });

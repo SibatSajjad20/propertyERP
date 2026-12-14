@@ -62,7 +62,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { effectivePricingArea, formatUnitDisplayCode } from "@/lib/area";
-import { formatDecimal, formatPkr, parseDecimal } from "@/lib/money";
+import { formatDecimal, formatPkr, parseDecimal, summarizePricing } from "@/lib/money";
 import { cn } from "@/lib/cn";
 import { toast } from "sonner";
 import type { UserRole, PaymentMethod, DocumentType } from "@/db/schema/enums";
@@ -92,6 +92,8 @@ import {
 import { CreateInvoiceDialog } from "@/features/billing/components/create-invoice-dialog";
 import type { BillingInvoiceListItem } from "@/features/billing/queries";
 import { AdjustDownPaymentDialog } from "./adjust-down-payment-dialog";
+import { CommissionPanel, type CommissionDetailData } from "./commission-panel";
+import { Checkbox } from "@/components/ui/checkbox";
 
 interface BookingDetailScreenProps {
   data: any;
@@ -110,6 +112,14 @@ export function BookingDetailScreen({
 }: BookingDetailScreenProps) {
   const router = useRouter();
   const { booking, nextOfKin, installments, payments, refunds, documents } = data;
+  const commission: CommissionDetailData | null = data.commission ?? null;
+
+  const recoverableCommissionPaisa = React.useMemo(() => {
+    if (!commission) return 0n;
+    const paid = parseDecimal(commission.paidAmount || "0");
+    const rec = parseDecimal(commission.recoveredAmount || "0");
+    return paid > rec ? paid - rec : 0n;
+  }, [commission]);
 
   const validTabs = ["overview", "schedule", "documents", "activity"];
   const [activeTab, setActiveTab] = React.useState(() => {
@@ -240,6 +250,7 @@ export function BookingDetailScreen({
     "PERCENT",
   );
   const [deductionValue, setDeductionValue] = React.useState("10"); // default 10%
+  const [deductCommissionOnReturn, setDeductCommissionOnReturn] = React.useState(true);
   const [refundMethod, setRefundMethod] = React.useState<PaymentMethod>("CHEQUE");
   const [refundChequeNo, setRefundChequeNo] = React.useState("");
   const [refundBank, setRefundBank] = React.useState("");
@@ -263,8 +274,18 @@ export function BookingDetailScreen({
       paidTotalPkr: booking.paidTotal,
       deductionType,
       deductionValue,
+      commissionDeductedPkr:
+        deductCommissionOnReturn && recoverableCommissionPaisa > 0n
+          ? formatDecimal(recoverableCommissionPaisa)
+          : "0",
     });
-  }, [booking.paidTotal, deductionType, deductionValue]);
+  }, [
+    booking.paidTotal,
+    deductionType,
+    deductionValue,
+    deductCommissionOnReturn,
+    recoverableCommissionPaisa,
+  ]);
 
   async function handleRecordPayment() {
     if (!paymentAmount || Number(paymentAmount) <= 0) {
@@ -311,6 +332,10 @@ export function BookingDetailScreen({
         bookingId: booking.id,
         deductionType,
         deductionValue,
+        commissionDeductedPkr:
+          deductCommissionOnReturn && recoverableCommissionPaisa > 0n
+            ? formatDecimal(recoverableCommissionPaisa)
+            : "0",
         method: refundMethod,
         chequeNo: refundChequeNo || undefined,
         bank: refundBank || undefined,
@@ -329,6 +354,17 @@ export function BookingDetailScreen({
 
   const isAdmin = role === "ADMIN";
   const isActive = booking.status === "ACTIVE";
+  const pricingArea = effectivePricingArea(booking.grossAreaSqft, booking.netAreaSqft);
+  const pricingSummary = React.useMemo(
+    () =>
+      summarizePricing({
+        listPricePkr: booking.listPrice,
+        netPricePkr: booking.netPrice,
+        areaSqft: pricingArea,
+        listRatePerSqftPkr: booking.ratePerSqftPkr,
+      }),
+    [booking.listPrice, booking.netPrice, pricingArea, booking.ratePerSqftPkr],
+  );
 
   // Document numbers and map
   const activeDocs = React.useMemo(() => {
@@ -650,7 +686,11 @@ export function BookingDetailScreen({
           label="Total price"
           value={formatPkr(booking.netPrice)}
           valueClassName="whitespace-nowrap text-[20px] xl:text-[22px] 2xl:text-[24px]"
-          subLine={`${booking.categoryName} ${booking.unitCode} · ${effectivePricingArea(booking.grossAreaSqft, booking.netAreaSqft)} sq ft`}
+          subLine={
+            pricingSummary.hasDiscount
+              ? `${booking.categoryName} ${booking.unitCode} · ${pricingArea} sq ft · ${pricingSummary.discountPercent}% off`
+              : `${booking.categoryName} ${booking.unitCode} · ${pricingArea} sq ft`
+          }
         />
 
         {/* Cell 2: Paid So Far */}
@@ -775,6 +815,19 @@ export function BookingDetailScreen({
                       </span>
                     ),
                   },
+                  ...(pricingSummary.hasDiscount &&
+                  pricingSummary.discountedRatePerSqftPkr
+                    ? [
+                        {
+                          label: "Discounted Rate / sq ft",
+                          value: (
+                            <span className="font-semibold text-primary tabular-nums">
+                              {formatPkr(pricingSummary.discountedRatePerSqftPkr)}
+                            </span>
+                          ),
+                        },
+                      ]
+                    : []),
                   {
                     label: "List Price",
                     value: (
@@ -783,6 +836,27 @@ export function BookingDetailScreen({
                       </span>
                     ),
                   },
+                  ...(pricingSummary.hasDiscount
+                    ? [
+                        {
+                          label: "Discount",
+                          value: (
+                            <span className="font-medium text-available tabular-nums">
+                              - {formatPkr(pricingSummary.discountAmountPkr)} (
+                              {pricingSummary.discountPercent}%)
+                            </span>
+                          ),
+                        },
+                        {
+                          label: "Net Price",
+                          value: (
+                            <span className="font-semibold text-primary tabular-nums">
+                              {formatPkr(pricingSummary.netPricePkr)}
+                            </span>
+                          ),
+                        },
+                      ]
+                    : []),
                 ]}
               />
             </Panel>
@@ -906,6 +980,9 @@ export function BookingDetailScreen({
               </div>
             </Panel>
           </div>
+
+          {/* Internal Middleman Commission Panel */}
+          <CommissionPanel commission={commission} role={role} />
         </TabsContent>
 
         {/* 2. Payment Schedule Tab */}
@@ -1643,6 +1720,24 @@ export function BookingDetailScreen({
               </div>
             </div>
 
+            {/* Commission Recovery Notice if paid commission exists */}
+            {recoverableCommissionPaisa > 0n && (
+              <div className="rounded-[8px] border border-reserved/40 bg-reserved/10 p-3">
+                <label className="flex cursor-pointer items-center justify-between gap-2 text-[12.5px] font-medium text-ink">
+                  <span className="flex items-center gap-2">
+                    <Checkbox
+                      checked={deductCommissionOnReturn}
+                      onCheckedChange={(v) => setDeductCommissionOnReturn(Boolean(v))}
+                    />
+                    <span>Deduct paid middleman commission from refund</span>
+                  </span>
+                  <strong className="text-bad tabular-nums">
+                    {formatPkr(formatDecimal(recoverableCommissionPaisa))}
+                  </strong>
+                </label>
+              </div>
+            )}
+
             {/* Live Refund Preview */}
             <div className="flex items-center justify-between rounded-[8px] border border-line bg-white p-3">
               <div>
@@ -1653,8 +1748,13 @@ export function BookingDetailScreen({
                   {formatPkr(refundPreview.refundAmountPkr)}
                 </span>
               </div>
-              <div className="text-right text-[11px] text-ink-muted">
-                Deduction: {formatPkr(refundPreview.deductionPkr)}
+              <div className="text-right text-[11px] text-ink-muted tabular-nums">
+                <div>Total Deduction: {formatPkr(refundPreview.deductionPkr)}</div>
+                {parseDecimal(refundPreview.commissionDeductedPkr) > 0n && (
+                  <div className="text-bad">
+                    Includes {formatPkr(refundPreview.commissionDeductedPkr)} commission
+                  </div>
+                )}
               </div>
             </div>
 

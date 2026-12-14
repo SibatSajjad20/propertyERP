@@ -46,6 +46,7 @@ export interface ReportShellProps {
     | "reserved"
     | "installments"
     | "collections"
+    | "commissions"
     | "client-ledger";
   stats?: ReportStatCard[];
   filterConfig?: ReportFilterConfig;

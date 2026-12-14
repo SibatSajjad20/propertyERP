@@ -21,7 +21,12 @@ import {
 } from "@/features/units/queries";
 import { requireSession } from "@/lib/auth";
 import { assertCan, can } from "@/lib/permissions";
-import { computeTotalPrice, formatPkrCompact, formatPkrLedger } from "@/lib/money";
+import {
+  computeTotalPrice,
+  formatPkrCompact,
+  formatPkrLedger,
+  summarizePricing,
+} from "@/lib/money";
 import {
   effectivePricingArea,
   formatSqft,
@@ -100,6 +105,22 @@ export default async function UnitDetailPage({
 
   const pricingArea = effectivePricingArea(unit.grossAreaSqft, unit.netAreaSqft);
   const baseValuation = computeTotalPrice(unit.ratePerSqftPkr, pricingArea, "0");
+  const contractPricing =
+    isSold && unit.soldPricePkr
+      ? summarizePricing({
+          listPricePkr: unit.computedPricePkr,
+          netPricePkr: unit.soldPricePkr,
+          areaSqft: pricingArea,
+          listRatePerSqftPkr: unit.ratePerSqftPkr,
+        })
+      : activeBooking
+        ? summarizePricing({
+            listPricePkr: activeBooking.listPrice,
+            netPricePkr: activeBooking.netPrice,
+            areaSqft: pricingArea,
+            listRatePerSqftPkr: unit.ratePerSqftPkr,
+          })
+        : null;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col space-y-6">
@@ -168,7 +189,11 @@ export default async function UnitDetailPage({
           label="Rate per sq ft"
           value={formatPkrCompact(unit.ratePerSqftPkr)}
           prefixRs
-          subLine={`${formatPkrLedger(unit.ratePerSqftPkr)} / sq ft`}
+          subLine={
+            contractPricing?.hasDiscount && contractPricing.discountedRatePerSqftPkr
+              ? `${formatPkrLedger(unit.ratePerSqftPkr)} / sq ft · Discounted ${formatPkrLedger(contractPricing.discountedRatePerSqftPkr)}`
+              : `${formatPkrLedger(unit.ratePerSqftPkr)} / sq ft`
+          }
         />
         <StatCell
           label="Gross area"
@@ -274,6 +299,45 @@ export default async function UnitDetailPage({
                   </span>
                 ),
               },
+              ...(contractPricing?.hasDiscount
+                ? [
+                    {
+                      label: isSold ? "Sale discount" : "Booking discount",
+                      value: (
+                        <span className="font-medium text-available">
+                          - {formatPkrLedger(contractPricing.discountAmountPkr)} (
+                          {contractPricing.discountPercent}%)
+                        </span>
+                      ),
+                    },
+                    ...(activeBooking && !isSold
+                      ? [
+                          {
+                            label: "Net booked price",
+                            value: (
+                              <span className="font-semibold text-primary">
+                                {formatPkrLedger(contractPricing.netPricePkr)}
+                              </span>
+                            ),
+                          },
+                        ]
+                      : []),
+                    ...(contractPricing.discountedRatePerSqftPkr
+                      ? [
+                          {
+                            label: "Discounted rate per sq ft",
+                            value: (
+                              <span className="font-semibold text-primary">
+                                {formatPkrLedger(
+                                  contractPricing.discountedRatePerSqftPkr,
+                                )}
+                              </span>
+                            ),
+                          },
+                        ]
+                      : []),
+                  ]
+                : []),
             ]}
           />
         </Panel>

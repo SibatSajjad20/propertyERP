@@ -16,7 +16,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/page-header";
 import { Panel } from "@/components/ui/panel";
-import { formatPkr, parseDecimal } from "@/lib/money";
+import { formatPkr, parseDecimal, summarizePricing } from "@/lib/money";
 import { effectivePricingArea, formatUnitDisplayCode } from "@/lib/area";
 import { cn } from "@/lib/cn";
 import type { PaymentProofValue } from "@/features/documents/components/payment-proof-upload";
@@ -38,10 +38,15 @@ import { collectPending, flushPendingUploads } from "@/features/documents/upload
 import { createBooking } from "../actions";
 import { CNIC_REGEX, formatCnic, type ClientInput, type NextOfKinInput } from "../schema";
 import { ClientForm } from "./client-form";
-import { PaymentPlanPanel } from "./payment-plan-panel";
+import {
+  DEFAULT_COMMISSION_DRAFT,
+  PaymentPlanPanel,
+  type CommissionDraftState,
+} from "./payment-plan-panel";
 import { SchedulePreviewCards } from "./schedule-preview-cards";
 import { UnitSelector, type SelectableUnit } from "./unit-selector";
 import {
+  calculateCommission,
   DEFAULT_DOWN_PAYMENT_PERCENT,
   DEFAULT_POSSESSION_PERCENT,
   generateSchedule,
@@ -72,6 +77,33 @@ const STEPS = [
   { id: 5, label: "Review & Confirm", icon: CheckCircle },
 ];
 
+function formatLocalIsoDate(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function addOneMonthIso(iso: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso.trim());
+  const base = match
+    ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
+    : new Date();
+  base.setMonth(base.getMonth() + 1);
+  return formatLocalIsoDate(base);
+}
+
+function formatBookingDisplayDate(iso: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso.trim());
+  if (!match) return iso;
+  const d = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  return d.toLocaleDateString("en-GB", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+}
+
 export function BookingWizard({
   units,
   floors,
@@ -91,39 +123,45 @@ export function BookingWizard({
   const [isAdvancing, setIsAdvancing] = React.useState(false);
   const advancingRef = React.useRef(false);
   const submittingRef = React.useRef(false);
+  const startDateEditedRef = React.useRef(false);
 
   // Form State
   const [selectedUnit, setSelectedUnit] = React.useState<SelectableUnit | null>(() => {
     return units.find((u) => u.id === preselectedUnitId) ?? null;
   });
 
-  const [paymentState, setPaymentState] = React.useState(() => ({
-    discountType: "" as DiscountType | "",
-    discountValue: "",
-    discountReason: "",
-    downPaymentType: "PERCENT" as DiscountType,
-    downPaymentValue: DEFAULT_DOWN_PAYMENT_PERCENT,
-    possessionType: "PERCENT" as DiscountType,
-    possessionValue: DEFAULT_POSSESSION_PERCENT,
-    optionalMilestoneMode: "NONE" as OptionalMilestoneMode,
-    balloonType: "PERCENT" as BalloonType,
-    balloonValue: "0",
-    postPossessionType: "PERCENT" as DiscountType,
-    postPossessionValue: "0",
-    postPossessionDueDate: "",
-    adjustTokenAmount: true,
-    partialDownPayment: false,
-    amountReceivedNowPkr: "",
-    plan: "MONTHLY" as PaymentPlan,
-    installmentCount: 36,
-    installmentRounding: "NEAREST_100" as InstallmentRoundingMode,
-    startDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
-    paymentMethod: "CASH" as PaymentMethod,
-    chequeNo: "",
-    bank: "",
-    notes: "",
-    proof: null as PaymentProofValue | null,
-  }));
+  const [paymentState, setPaymentState] = React.useState(() => {
+    const todayIso = formatLocalIsoDate(new Date());
+    return {
+      discountType: "" as DiscountType | "",
+      discountValue: "",
+      discountReason: "",
+      downPaymentType: "PERCENT" as DiscountType,
+      downPaymentValue: DEFAULT_DOWN_PAYMENT_PERCENT,
+      possessionType: "PERCENT" as DiscountType,
+      possessionValue: DEFAULT_POSSESSION_PERCENT,
+      optionalMilestoneMode: "NONE" as OptionalMilestoneMode,
+      balloonType: "PERCENT" as BalloonType,
+      balloonValue: "0",
+      postPossessionType: "PERCENT" as DiscountType,
+      postPossessionValue: "0",
+      postPossessionDueDate: "",
+      adjustTokenAmount: true,
+      partialDownPayment: false,
+      amountReceivedNowPkr: "",
+      plan: "MONTHLY" as PaymentPlan,
+      installmentCount: 36,
+      installmentRounding: "NEAREST_100" as InstallmentRoundingMode,
+      bookingDate: todayIso,
+      startDate: addOneMonthIso(todayIso),
+      paymentMethod: "CASH" as PaymentMethod,
+      chequeNo: "",
+      bank: "",
+      notes: "",
+      proof: null as PaymentProofValue | null,
+      commission: { ...DEFAULT_COMMISSION_DRAFT } as CommissionDraftState,
+    };
+  });
 
   const [client, setClient] = React.useState<ClientInput>(() => ({
     title: "Mr",
@@ -196,6 +234,37 @@ export function BookingWizard({
       startDate: paymentState.startDate ? new Date(paymentState.startDate) : new Date(),
     });
   }, [selectedUnit, paymentState, reservationTokenAmount]);
+
+  const liveCommission = React.useMemo(() => {
+    if (!liveSchedule || !paymentState.commission.enabled) return null;
+    const calc = calculateCommission(
+      liveSchedule.netPricePkr,
+      paymentState.commission.commissionType,
+      paymentState.commission.commissionValue,
+    );
+    const totalPaisa = parseDecimal(calc.commissionAmountPkr || "0");
+    let paidNowPaisa = 0n;
+    if (paymentState.commission.payoutMode === "FULL") {
+      paidNowPaisa = totalPaisa;
+    } else if (paymentState.commission.payoutMode === "PARTIAL") {
+      try {
+        paidNowPaisa = paymentState.commission.paidNowPkr.trim()
+          ? parseDecimal(paymentState.commission.paidNowPkr)
+          : 0n;
+      } catch {
+        paidNowPaisa = 0n;
+      }
+    }
+    return {
+      ...calc,
+      totalPaisa,
+      paidNowPaisa,
+      paidNowPkr:
+        paidNowPaisa === totalPaisa
+          ? calc.commissionAmountPkr
+          : paymentState.commission.paidNowPkr || "0",
+    };
+  }, [liveSchedule, paymentState.commission]);
 
   // Validation per step
   const hasPostPossessionAmount = Boolean(
@@ -324,6 +393,40 @@ export function BookingWizard({
         }
         return;
       }
+      if (step === 2 && paymentState.commission.enabled) {
+        const c = paymentState.commission;
+        const commTotalPaisa = liveCommission?.totalPaisa ?? 0n;
+        const netPaisa = liveSchedule ? parseDecimal(liveSchedule.netPricePkr) : 0n;
+        if (commTotalPaisa <= 0n) {
+          toast.error("Please enter a commission amount or percentage greater than 0");
+          return;
+        }
+        if (commTotalPaisa > netPaisa) {
+          toast.error("Commission cannot exceed the unit's net price");
+          return;
+        }
+        if (c.brokerName.trim().length < 2) {
+          toast.error("Please enter the middleman's full name");
+          return;
+        }
+        if (!CNIC_REGEX.test(formatCnic(c.brokerCnic))) {
+          toast.error("Middleman CNIC must be 13 digits (12345-1234567-1)");
+          return;
+        }
+        if (c.brokerPhone.trim().length < 10) {
+          toast.error("Please enter a valid middleman phone number");
+          return;
+        }
+        if (c.payoutMode === "PARTIAL") {
+          const paidNowPaisa = liveCommission?.paidNowPaisa ?? 0n;
+          if (paidNowPaisa <= 0n || paidNowPaisa >= commTotalPaisa) {
+            toast.error(
+              "For partial commission payout, enter an amount greater than 0 and less than total commission",
+            );
+            return;
+          }
+        }
+      }
       if (step === 3) {
         if (client.fullName.trim().length < 2) {
           toast.error("Please enter the client's full name (at least 2 characters)");
@@ -442,6 +545,7 @@ export function BookingWizard({
         plan: paymentState.plan,
         installmentCount: paymentState.installmentCount,
         installmentRounding: paymentState.installmentRounding,
+        bookingDate: paymentState.bookingDate,
         startDate: paymentState.startDate,
         paymentMethod: paymentState.paymentMethod,
         chequeNo: paymentState.chequeNo || undefined,
@@ -449,6 +553,29 @@ export function BookingWizard({
         proofPath: paymentState.proof?.storagePath ?? null,
         proofMimeType: paymentState.proof?.mimeType ?? null,
         notes: paymentState.notes || undefined,
+        commission: paymentState.commission.enabled
+          ? {
+              enabled: true as const,
+              brokerName: paymentState.commission.brokerName,
+              brokerCnic: paymentState.commission.brokerCnic,
+              brokerPhone: paymentState.commission.brokerPhone,
+              commissionType: paymentState.commission.commissionType,
+              commissionValue: paymentState.commission.commissionValue,
+              paidNowPkr:
+                paymentState.commission.payoutMode === "FULL"
+                  ? (liveCommission?.commissionAmountPkr ?? "0")
+                  : paymentState.commission.payoutMode === "PARTIAL"
+                    ? paymentState.commission.paidNowPkr || "0"
+                    : "0",
+              method: paymentState.commission.method,
+              receiptNo: paymentState.commission.receiptNo || undefined,
+              chequeNo: paymentState.commission.chequeNo || undefined,
+              bank: paymentState.commission.bank || undefined,
+              proofPath: paymentState.commission.proof?.storagePath ?? null,
+              proofMimeType: paymentState.commission.proof?.mimeType ?? null,
+              notes: paymentState.commission.notes || undefined,
+            }
+          : { enabled: false as const },
       });
 
       if (!response.ok) {
@@ -604,6 +731,9 @@ export function BookingWizard({
             selectedUnit
               ? `Unit ${formatUnitDisplayCode(selectedUnit.unitCode, selectedUnit.categoryName)}`
               : null,
+            paymentState.bookingDate
+              ? `Booking Date ${formatBookingDisplayDate(paymentState.bookingDate)}`
+              : null,
             client.fullName.trim() ? client.fullName.trim() : null,
           ].filter(Boolean) as React.ReactNode[]
         }
@@ -681,6 +811,11 @@ export function BookingWizard({
           {currentStep === 2 && selectedUnit && (
             <PaymentPlanPanel
               listPricePkr={selectedUnit.computedPricePkr || "0.00"}
+              areaSqft={effectivePricingArea(
+                selectedUnit.grossAreaSqft,
+                selectedUnit.netAreaSqft,
+              )}
+              ratePerSqftPkr={selectedUnit.ratePerSqftPkr}
               role={role}
               discountType={paymentState.discountType}
               discountValue={paymentState.discountValue}
@@ -703,13 +838,31 @@ export function BookingWizard({
               plan={paymentState.plan}
               installmentCount={paymentState.installmentCount}
               installmentRounding={paymentState.installmentRounding}
+              bookingDate={paymentState.bookingDate}
               startDate={paymentState.startDate}
               paymentMethod={paymentState.paymentMethod}
               chequeNo={paymentState.chequeNo}
               bank={paymentState.bank}
               notes={paymentState.notes}
               proof={paymentState.proof}
-              onChange={(fields) => setPaymentState((prev) => ({ ...prev, ...fields }))}
+              commission={paymentState.commission}
+              onChange={(fields) => {
+                if (fields.startDate !== undefined) {
+                  startDateEditedRef.current = true;
+                }
+                setPaymentState((prev) => {
+                  const next = { ...prev, ...fields };
+                  if (
+                    fields.bookingDate !== undefined &&
+                    fields.bookingDate.trim() !== "" &&
+                    !startDateEditedRef.current &&
+                    fields.startDate === undefined
+                  ) {
+                    next.startDate = addOneMonthIso(fields.bookingDate);
+                  }
+                  return next;
+                });
+              }}
             />
           )}
 
@@ -847,6 +1000,22 @@ export function BookingWizard({
                     <p className="mt-1 text-[13px] font-semibold text-ink tabular-nums">
                       {formatPkr(selectedUnit.ratePerSqftPkr)}
                     </p>
+                    {(() => {
+                      const summary = summarizePricing({
+                        listPricePkr: selectedUnit.computedPricePkr || "0",
+                        netPricePkr: liveSchedule?.netPricePkr || "0",
+                        areaSqft: effectivePricingArea(
+                          selectedUnit.grossAreaSqft,
+                          selectedUnit.netAreaSqft,
+                        ),
+                        listRatePerSqftPkr: selectedUnit.ratePerSqftPkr,
+                      });
+                      return summary.hasDiscount && summary.discountedRatePerSqftPkr ? (
+                        <p className="mt-0.5 text-[11px] font-semibold text-primary tabular-nums">
+                          After discount: {formatPkr(summary.discountedRatePerSqftPkr)}
+                        </p>
+                      ) : null;
+                    })()}
                   </div>
                   <div className="rounded-[8px] border border-line bg-subtle/30 p-3">
                     <span className="text-[11px] font-medium text-ink-muted uppercase">
@@ -1014,7 +1183,11 @@ export function BookingWizard({
                             <td className="px-4 py-2.5 font-medium text-ink">
                               Down Payment
                             </td>
-                            <td className="px-4 py-2.5 text-ink-muted">On Booking</td>
+                            <td className="px-4 py-2.5 text-ink-muted">
+                              {paymentState.bookingDate
+                                ? `On Booking (${formatBookingDisplayDate(paymentState.bookingDate)})`
+                                : "On Booking"}
+                            </td>
                             <td className="px-4 py-2.5 text-right font-semibold text-primary tabular-nums">
                               {formatPkr(liveSchedule?.downPaymentPkr || "0")}
                             </td>
@@ -1167,19 +1340,27 @@ export function BookingWizard({
 
                   {/* Payment Collection Details */}
                   <div className="flex flex-wrap items-center justify-between gap-3 rounded-[8px] border border-line bg-subtle/20 p-3 text-[12.5px]">
-                    <div className="flex items-center gap-2">
-                      <span className="font-medium text-ink-muted">
-                        Initial Payment Method:
-                      </span>
-                      <span className="font-semibold text-ink">
-                        {paymentState.paymentMethod}
-                      </span>
-                      {paymentState.chequeNo && (
-                        <span className="text-ink-muted">
-                          · Cheque #{paymentState.chequeNo}
-                          {paymentState.bank ? ` (${paymentState.bank})` : ""}
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-medium text-ink-muted">Booking Date:</span>
+                        <span className="font-semibold text-ink tabular-nums">
+                          {formatBookingDisplayDate(paymentState.bookingDate)}
                         </span>
-                      )}
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-medium text-ink-muted">
+                          Initial Payment Method:
+                        </span>
+                        <span className="font-semibold text-ink">
+                          {paymentState.paymentMethod}
+                        </span>
+                        {paymentState.chequeNo && (
+                          <span className="text-ink-muted">
+                            · Cheque #{paymentState.chequeNo}
+                            {paymentState.bank ? ` (${paymentState.bank})` : ""}
+                          </span>
+                        )}
+                      </div>
                     </div>
                     {paymentState.notes && (
                       <div className="text-ink-muted italic">
@@ -1187,6 +1368,54 @@ export function BookingWizard({
                       </div>
                     )}
                   </div>
+
+                  {/* Internal Middleman Commission Summary (Not shown to client) */}
+                  {paymentState.commission.enabled && liveCommission && (
+                    <div className="rounded-[8px] border border-reserved/40 bg-reserved/10 p-3.5 text-[12.5px]">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-semibold text-ink">
+                          Internal Middleman Commission (Hidden from Client)
+                        </span>
+                        <span className="font-bold text-ink tabular-nums">
+                          {formatPkr(liveCommission.commissionAmountPkr)}
+                          {paymentState.commission.commissionType === "PERCENT"
+                            ? ` (${paymentState.commission.commissionValue}%)`
+                            : ""}
+                        </span>
+                      </div>
+                      <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-ink-muted">
+                        <span>
+                          Middleman:{" "}
+                          <strong className="text-ink">
+                            {paymentState.commission.brokerName}
+                          </strong>{" "}
+                          ({paymentState.commission.brokerCnic} ·{" "}
+                          {paymentState.commission.brokerPhone})
+                        </span>
+                        <span>
+                          Paid Today:{" "}
+                          <strong className="text-ink tabular-nums">
+                            {paymentState.commission.payoutMode === "FULL"
+                              ? formatPkr(liveCommission.commissionAmountPkr)
+                              : paymentState.commission.payoutMode === "PARTIAL"
+                                ? formatPkr(paymentState.commission.paidNowPkr || "0")
+                                : "Rs 0 (Pending)"}
+                          </strong>
+                        </span>
+                        {paymentState.commission.payoutMode !== "PENDING" && (
+                          <span>
+                            Method:{" "}
+                            <strong className="text-ink">
+                              {paymentState.commission.method}
+                            </strong>
+                            {paymentState.commission.receiptNo
+                              ? ` · Ref #${paymentState.commission.receiptNo}`
+                              : ""}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  )}
                 </div>
               </Panel>
             </div>
@@ -1197,7 +1426,20 @@ export function BookingWizard({
         {isStep2 && liveSchedule ? (
           <div className="space-y-5 lg:col-span-5">
             <div className="sticky top-20">
-              <SchedulePreviewCards schedule={liveSchedule} plan={paymentState.plan} />
+              <SchedulePreviewCards
+                schedule={liveSchedule}
+                plan={paymentState.plan}
+                bookingDate={paymentState.bookingDate}
+                areaSqft={
+                  selectedUnit
+                    ? effectivePricingArea(
+                        selectedUnit.grossAreaSqft,
+                        selectedUnit.netAreaSqft,
+                      )
+                    : null
+                }
+                listRatePerSqftPkr={selectedUnit?.ratePerSqftPkr}
+              />
             </div>
           </div>
         ) : null}

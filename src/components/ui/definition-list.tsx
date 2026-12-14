@@ -14,14 +14,19 @@ export interface DefinitionListProps {
 
 export function DefinitionList({ items, children, className }: DefinitionListProps) {
   return (
-    <dl className={cn("grid grid-cols-[140px_1fr] text-[13px]", className)}>
+    <dl
+      className={cn(
+        "grid grid-cols-[minmax(140px,auto)_1fr] gap-x-4 text-[13px]",
+        className,
+      )}
+    >
       {items
         ? items.map((item, i) => (
             <React.Fragment key={i}>
               <dt className="border-t border-[#F2F4F6] py-2 text-muted first:border-t-0">
                 {item.label}
               </dt>
-              <dd className="border-t border-[#F2F4F6] py-2 text-right font-medium break-words text-ink first:border-t-0">
+              <dd className="min-w-0 border-t border-[#F2F4F6] py-2 text-right font-medium break-words text-ink first:border-t-0">
                 {item.value}
               </dd>
             </React.Fragment>
@@ -52,7 +57,7 @@ export function DefinitionRow({
       </dt>
       <dd
         className={cn(
-          "border-t border-[#F2F4F6] py-2 text-right font-medium break-words text-ink first:border-t-0",
+          "min-w-0 border-t border-[#F2F4F6] py-2 text-right font-medium break-words text-ink first:border-t-0",
           className,
         )}
       >

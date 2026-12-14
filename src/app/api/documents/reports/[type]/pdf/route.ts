@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { renderToBuffer } from "@react-pdf/renderer";
 import {
   getBookedUnitsReport,
+  getCommissionsReport,
   getDetailedCollectionsReport,
   getInstallmentsReport,
   getReservedUnitsReport,
@@ -336,6 +337,57 @@ export async function GET(
           availableUnits: String(f.availableCount),
           totalValuePkr: f.totalValuePkr,
         }));
+        break;
+      }
+
+      case "commissions": {
+        assertCan(session.user.role, "commissions.read");
+        title = "MIDDLEMAN COMMISSIONS REPORT";
+        subtitle =
+          "Internal register of middleman commissions, payouts, and buyback recoveries";
+        const data = await getCommissionsReport(parsedFilters);
+        stats = [
+          { label: "Deals", value: String(data.kpi.totalDeals) },
+          { label: "Agreed", value: formatPkr(data.kpi.totalAgreedPkr) },
+          { label: "Paid", value: formatPkr(data.kpi.totalPaidPkr) },
+          { label: "Pending", value: formatPkr(data.kpi.totalPendingPkr) },
+        ];
+        columns = [
+          { key: "bookingNo", label: "Booking #", width: "11%", align: "center" },
+          { key: "unitCode", label: "Unit", width: "9%", align: "center" },
+          { key: "brokerName", label: "Middleman", width: "17%", align: "left" },
+          { key: "brokerCnic", label: "CNIC", width: "14%", align: "center" },
+          { key: "brokerPhone", label: "Phone", width: "11%", align: "center" },
+          {
+            key: "commission",
+            label: "Commission",
+            width: "12%",
+            align: "right",
+            isMoney: true,
+          },
+          {
+            key: "paid",
+            label: "Paid",
+            width: "11%",
+            align: "right",
+            isMoney: true,
+          },
+          { key: "status", label: "Status", width: "15%", align: "center" },
+        ];
+        rows = data.rows.map((r) => ({
+          bookingNo: r.bookingNo,
+          unitCode: r.unitCode,
+          brokerName: r.brokerName,
+          brokerCnic: r.brokerCnic,
+          brokerPhone: r.brokerPhone,
+          commission: r.commissionAmountPkr,
+          paid: r.paidAmountPkr,
+          status: r.latestReceiptNo ? `${r.status} (${r.latestReceiptNo})` : r.status,
+        }));
+        totals = {
+          commission: formatPkr(data.kpi.totalAgreedPkr),
+          paid: formatPkr(data.kpi.totalPaidPkr),
+        };
         break;
       }
 

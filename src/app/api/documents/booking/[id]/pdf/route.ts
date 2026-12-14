@@ -3,6 +3,7 @@ import { getBookingDetail } from "@/features/sales/queries";
 import { enclosureFromDownPayment } from "@/features/documents/pdf/enclosure";
 import { renderFormPdf } from "@/features/documents/pdf/render";
 import { effectivePricingArea } from "@/lib/area";
+import { summarizePricing } from "@/lib/money";
 import { requireSession } from "@/lib/auth";
 import { assertCan } from "@/lib/permissions";
 import { errorMessage, errorStatus } from "@/lib/errors";
@@ -29,6 +30,16 @@ export async function GET(
     const downPayment = [...data.payments]
       .filter((p) => !p.isVoided)
       .sort((a, b) => new Date(a.paidAt).getTime() - new Date(b.paidAt).getTime())[0];
+    const pricingArea = effectivePricingArea(
+      data.booking.grossAreaSqft,
+      data.booking.netAreaSqft,
+    );
+    const pricing = summarizePricing({
+      listPricePkr: data.booking.listPrice,
+      netPricePkr: data.booking.netPrice,
+      areaSqft: pricingArea,
+      listRatePerSqftPkr: data.booking.ratePerSqftPkr,
+    });
 
     const pdf = await renderFormPdf({
       kind: "booking",
@@ -84,7 +95,7 @@ export async function GET(
       payment: {
         listPrice: data.booking.listPrice,
         netPrice: data.booking.netPrice,
-        discount: data.booking.discountValue,
+        discount: pricing.discountAmountPkr,
         downPayment: data.booking.downPayment,
         plan: data.booking.plan,
         installmentCount: data.booking.installmentCount,

@@ -221,6 +221,59 @@ export const adjustDownPaymentShortfallSchema = z.object({
   reason: z.string().trim().min(5, "A reason of at least 5 characters is required"),
 });
 
+export const bookingCommissionDisabledSchema = z.object({
+  enabled: z.literal(false),
+});
+
+export const bookingCommissionEnabledSchema = z.object({
+  enabled: z.literal(true),
+  brokerName: z.string().trim().min(2, "Middleman full name is required").max(120),
+  brokerCnic: z.preprocess(
+    formatCnic,
+    z
+      .string()
+      .trim()
+      .regex(
+        CNIC_REGEX,
+        "Middleman CNIC must be 13 digits matching format 12345-1234567-1",
+      ),
+  ),
+  brokerPhone: z.string().trim().min(10, "Middleman phone number is required").max(20),
+  commissionType: z.enum(discountTypes).default("PERCENT"),
+  commissionValue: moneyField("Commission value must be valid"),
+  paidNowPkr: optionalMoneyField("Commission paid amount must be valid"),
+  method: z.enum(paymentMethods).default("CASH"),
+  receiptNo: z.string().trim().max(80).optional(),
+  chequeNo: z.string().trim().max(50).optional(),
+  bank: z.string().trim().max(100).optional(),
+  proofPath: z.string().trim().max(300).optional().nullable(),
+  proofMimeType: z.string().trim().max(100).optional().nullable(),
+  notes: z.string().trim().max(500).optional(),
+});
+
+export const bookingCommissionSchema = z.discriminatedUnion("enabled", [
+  bookingCommissionDisabledSchema,
+  bookingCommissionEnabledSchema,
+]);
+
+export const recordCommissionPayoutSchema = z.object({
+  commissionId: z.string().uuid(),
+  amountPkr: moneyField("Payout amount must be greater than 0"),
+  method: z.enum(paymentMethods),
+  receiptNo: z.string().trim().max(80).optional(),
+  chequeNo: z.string().trim().max(50).optional(),
+  bank: z.string().trim().max(100).optional(),
+  paidAt: z.string().optional(),
+  proofPath: z.string().trim().max(300).optional().nullable(),
+  proofMimeType: z.string().trim().max(100).optional().nullable(),
+  notes: z.string().trim().max(500).optional(),
+});
+
+export const voidCommissionPaymentSchema = z.object({
+  paymentId: z.string().uuid(),
+  reason: z.string().trim().min(5, "A reason of at least 5 characters is required"),
+});
+
 export const createBookingSchema = z.object({
   unitId: z.string().uuid(),
   reservationId: z.string().uuid().optional(),
@@ -250,6 +303,22 @@ export const createBookingSchema = z.object({
   plan: z.enum(paymentPlans),
   installmentCount: z.number().int().min(1).max(120),
   installmentRounding: z.enum(installmentRoundingModes).default("NEAREST_100"),
+  bookingDate: z
+    .string()
+    .trim()
+    .refine((val) => {
+      if (val === "") return true;
+      const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(val);
+      if (!match) return false;
+      const y = Number(match[1]);
+      const m = Number(match[2]);
+      const d = Number(match[3]);
+      const dt = new Date(Date.UTC(y, m - 1, d));
+      return (
+        dt.getUTCFullYear() === y && dt.getUTCMonth() + 1 === m && dt.getUTCDate() === d
+      );
+    }, "Booking date must be a valid YYYY-MM-DD date")
+    .optional(),
   startDate: z.string().min(1, "Start date is required"),
   paymentMethod: z.enum(paymentMethods).default("CASH"),
   chequeNo: z.string().trim().max(50).optional(),
@@ -257,6 +326,7 @@ export const createBookingSchema = z.object({
   proofPath: z.string().trim().max(300).optional().nullable(),
   proofMimeType: z.string().trim().max(100).optional().nullable(),
   notes: z.string().trim().max(1000).optional(),
+  commission: bookingCommissionSchema.optional(),
 });
 
 export const recordPaymentSchema = z.object({
@@ -275,6 +345,7 @@ export const returnBookingSchema = z.object({
   bookingId: z.string().uuid(),
   deductionType: z.enum(["AMOUNT", "PERCENT"]),
   deductionValue: moneyField("Deduction value must be valid"),
+  commissionDeductedPkr: optionalMoneyField("Commission deduction must be valid"),
   method: z.enum(paymentMethods),
   chequeNo: z.string().trim().max(50).optional(),
   bank: z.string().trim().max(100).optional(),
@@ -299,6 +370,8 @@ export const buybackSaleSchema = z.object({
   unitId: z.string().uuid(),
   saleId: z.string().uuid().optional(),
   bookingId: z.string().uuid().optional(),
+  grossBuybackAmountPkr: optionalMoneyField("Gross buyback amount must be valid"),
+  commissionDeductedPkr: optionalMoneyField("Commission deduction must be valid"),
   buybackAmountPkr: moneyField("Buyback amount must be valid"),
   method: z.enum(paymentMethods),
   chequeNo: z.string().trim().max(50).optional(),
@@ -316,3 +389,6 @@ export type RecordPaymentInput = z.infer<typeof recordPaymentSchema>;
 export type ReturnBookingInput = z.infer<typeof returnBookingSchema>;
 export type CreateDirectSaleInput = z.infer<typeof createDirectSaleSchema>;
 export type BuybackSaleInput = z.infer<typeof buybackSaleSchema>;
+export type BookingCommissionInput = z.infer<typeof bookingCommissionSchema>;
+export type RecordCommissionPayoutInput = z.infer<typeof recordCommissionPayoutSchema>;
+export type VoidCommissionPaymentInput = z.infer<typeof voidCommissionPaymentSchema>;

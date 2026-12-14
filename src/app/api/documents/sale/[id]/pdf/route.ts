@@ -3,6 +3,7 @@ import { getSoldDetail } from "@/features/sales/queries";
 import { enclosureFromDownPayment } from "@/features/documents/pdf/enclosure";
 import { renderFormPdf } from "@/features/documents/pdf/render";
 import { effectivePricingArea } from "@/lib/area";
+import { computeTotalPrice, summarizePricing } from "@/lib/money";
 import { requireSession } from "@/lib/auth";
 import { assertCan } from "@/lib/permissions";
 import { errorMessage, errorStatus } from "@/lib/errors";
@@ -28,6 +29,18 @@ export async function GET(
 
     if (data.type === "DIRECT_SALE") {
       const sale = data.data;
+      const pricingArea = effectivePricingArea(sale.grossAreaSqft, sale.netAreaSqft);
+      const askingPrice = computeTotalPrice(
+        sale.ratePerSqftPkr,
+        pricingArea,
+        sale.priceAdjustmentPkr || "0",
+      );
+      const pricing = summarizePricing({
+        listPricePkr: askingPrice,
+        netPricePkr: sale.salePrice,
+        areaSqft: pricingArea,
+        listRatePerSqftPkr: sale.ratePerSqftPkr,
+      });
       const pdf = await renderFormPdf({
         kind: "sale",
         cacheKey: {
@@ -78,6 +91,8 @@ export async function GET(
             }
           : null,
         payment: {
+          listPrice: pricing.hasDiscount ? pricing.listPricePkr : sale.salePrice,
+          discount: pricing.discountAmountPkr,
           netPrice: sale.salePrice,
           downPayment: sale.salePrice,
         },
@@ -95,6 +110,13 @@ export async function GET(
     const downPayment = [...data.data.payments]
       .filter((p) => !p.isVoided)
       .sort((a, b) => new Date(a.paidAt).getTime() - new Date(b.paidAt).getTime())[0];
+    const bookingArea = effectivePricingArea(booking.grossAreaSqft, booking.netAreaSqft);
+    const bookingPricing = summarizePricing({
+      listPricePkr: booking.listPrice,
+      netPricePkr: booking.netPrice,
+      areaSqft: bookingArea,
+      listRatePerSqftPkr: booking.ratePerSqftPkr,
+    });
     const pdf = await renderFormPdf({
       kind: "sale",
       cacheKey: {
@@ -147,6 +169,7 @@ export async function GET(
       payment: {
         listPrice: booking.listPrice,
         netPrice: booking.netPrice,
+        discount: bookingPricing.discountAmountPkr,
         downPayment: booking.downPayment,
         plan: booking.plan,
         installmentCount: booking.installmentCount,

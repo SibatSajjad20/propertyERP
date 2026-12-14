@@ -6,7 +6,7 @@ import {
   calculateRefund,
   generateSchedule,
 } from "@/features/sales/calculator";
-import { formatCnic, clientSchema } from "@/features/sales/schema";
+import { formatCnic, clientSchema, createBookingSchema } from "@/features/sales/schema";
 import { STATUS_TRANSITIONS, canTransition } from "@/features/units/status";
 import { parseDecimal } from "@/lib/money";
 
@@ -360,5 +360,43 @@ describe("Sales Validation & CNIC Normalization", () => {
     if (!parsed.success) {
       expect(parsed.error.issues[0]?.message).toContain("CNIC must be 13 digits");
     }
+  });
+
+  it("createBookingSchema accepts past/valid bookingDate and rejects invalid dates", () => {
+    const basePayload = {
+      unitId: "11111111-1111-4111-8111-111111111111",
+      client: {
+        fullName: "Sibat Sajjad",
+        relationPrefix: "S/O" as const,
+        relationName: "Sajjad Ahmed",
+        cnic: "32532-3234324-1",
+        phone: "0300-1234567",
+        homeAddress: "Phase 8 Bahria Town, RWP",
+        postalAddress: "Phase 8 Bahria Town, RWP",
+      },
+      nextOfKin: {
+        name: "Ahmed Khan",
+        relationPrefix: "S/O" as const,
+        relationName: "Tariq Khan",
+        relation: "Father",
+        cnic: "35201-1234567-1",
+        phone: "0300-7654321",
+      },
+      plan: "MONTHLY" as const,
+      installmentCount: 12,
+      startDate: "2025-07-15",
+    };
+
+    const validPast = createBookingSchema.safeParse({
+      ...basePayload,
+      bookingDate: "2025-06-15",
+    });
+    expect(validPast.success).toBe(true);
+
+    const invalidDate = createBookingSchema.safeParse({
+      ...basePayload,
+      bookingDate: "2025-02-30",
+    });
+    expect(invalidDate.success).toBe(false);
   });
 });

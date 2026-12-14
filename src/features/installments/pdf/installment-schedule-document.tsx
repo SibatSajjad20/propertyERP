@@ -1,6 +1,7 @@
 import React from "react";
 import { Document, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
-import { formatPkr } from "@/lib/money";
+import { effectivePricingArea } from "@/lib/area";
+import { formatPkr, summarizePricing } from "@/lib/money";
 
 export interface InstallmentSchedulePdfProps {
   bookingNo: string;
@@ -19,6 +20,8 @@ export interface InstallmentSchedulePdfProps {
     floorName: string;
     categoryName: string;
     grossAreaSqft?: string | null;
+    netAreaSqft?: string | null;
+    ratePerSqftPkr?: string | null;
   };
   financials: {
     listPrice: string;
@@ -288,6 +291,16 @@ export function InstallmentSchedulePdf(props: InstallmentSchedulePdfProps) {
     : props.client.fullName;
 
   const validPayments = props.payments.filter((p) => !p.isVoided);
+  const pricingArea =
+    props.unit.grossAreaSqft || props.unit.netAreaSqft
+      ? effectivePricingArea(props.unit.grossAreaSqft, props.unit.netAreaSqft || "0")
+      : null;
+  const pricingSummary = summarizePricing({
+    listPricePkr: props.financials.listPrice,
+    netPricePkr: props.financials.netPrice,
+    areaSqft: pricingArea,
+    listRatePerSqftPkr: props.unit.ratePerSqftPkr,
+  });
 
   // Compute total due, paid, balance
   let totalDue = 0;
@@ -365,16 +378,45 @@ export function InstallmentSchedulePdf(props: InstallmentSchedulePdfProps) {
               <Text style={styles.infoLabel}>Plan:</Text>
               <Text style={styles.infoValue}>{props.plan.replace(/_/g, " ")}</Text>
             </View>
+            {pricingArea && (
+              <View style={styles.infoRow}>
+                <Text style={styles.infoLabel}>Size:</Text>
+                <Text style={styles.infoValue}>{pricingArea} Sq Ft</Text>
+              </View>
+            )}
+            {pricingSummary.baseRatePerSqftPkr && (
+              <View style={styles.infoRow}>
+                <Text style={styles.infoLabel}>Rate / Sq Ft:</Text>
+                <Text style={styles.infoValue}>
+                  {formatPkr(pricingSummary.baseRatePerSqftPkr)}
+                </Text>
+              </View>
+            )}
+            {pricingSummary.hasDiscount && pricingSummary.discountedRatePerSqftPkr && (
+              <View style={styles.infoRow}>
+                <Text style={styles.infoLabel}>Discounted Rate / Sq Ft:</Text>
+                <Text style={[styles.infoValue, { color: "#0B558B" }]}>
+                  {formatPkr(pricingSummary.discountedRatePerSqftPkr)}
+                </Text>
+              </View>
+            )}
           </View>
         </View>
 
         {/* Financial KPI Summary */}
         <View style={styles.kpiRow}>
           <View style={styles.kpiTile}>
-            <Text style={styles.kpiLabel}>Net Price</Text>
+            <Text style={styles.kpiLabel}>
+              {pricingSummary.hasDiscount ? "Net Price (After Discount)" : "Net Price"}
+            </Text>
             <Text style={[styles.kpiValue, { color: "#0F172A" }]}>
               {formatPkr(props.financials.netPrice)}
             </Text>
+            {pricingSummary.hasDiscount && (
+              <Text style={{ fontSize: 6.2, color: "#475569", marginTop: 2 }}>
+                {`List: ${formatPkr(pricingSummary.listPricePkr)} (-${formatPkr(pricingSummary.discountAmountPkr)}, ${pricingSummary.discountPercent}%)`}
+              </Text>
+            )}
           </View>
           <View style={styles.kpiTile}>
             <Text style={styles.kpiLabel}>Down Payment</Text>

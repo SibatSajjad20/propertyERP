@@ -173,4 +173,45 @@ describe("SchedulePreviewCards", () => {
     expect(within(content!).queryByText(/Balloon/i)).not.toBeInTheDocument();
     expect(within(content!).queryByText(/Post-Possession/i)).not.toBeInTheDocument();
   });
+
+  it("shows list price, discount, price after discount, and discounted rate per sq ft when discounted", () => {
+    const schedule = generateSchedule({
+      listPricePkr: "38208000.00",
+      discountType: "AMOUNT",
+      discountValue: "4600000.00",
+      downPaymentType: "PERCENT",
+      downPaymentValue: "25",
+      possessionType: "PERCENT",
+      possessionValue: "15",
+      plan: "MONTHLY",
+      installmentCount: 12,
+      startDate: new Date("2027-01-01T00:00:00.000Z"),
+    });
+
+    render(
+      <SchedulePreviewCards
+        schedule={schedule}
+        plan="MONTHLY"
+        bookingDate="2025-06-15"
+        areaSqft="1592.00"
+        listRatePerSqftPkr="24000.00"
+      />,
+    );
+
+    expect(screen.getByText("Total Price (List)")).toBeInTheDocument();
+    expect(screen.getByText(formatPkr("38208000.00"))).toBeInTheDocument();
+    expect(screen.getByText(/Discount \(12\.04%\)/)).toBeInTheDocument();
+    expect(screen.getByText(`- ${formatPkr("4600000.00")}`)).toBeInTheDocument();
+    expect(screen.getByText("Price After Discount")).toBeInTheDocument();
+    expect(screen.getAllByText(formatPkr("33608000.00")).length).toBeGreaterThanOrEqual(
+      1,
+    );
+    expect(screen.getByText("Discounted Rate / sq ft")).toBeInTheDocument();
+    expect(screen.getByText(/Rs 21,110\.55/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Full Schedule Preview/i }));
+    const content = document.getElementById("full-schedule-preview-content");
+    expect(content).not.toBeNull();
+    expect(within(content!).getByText("15 Jun 2025")).toBeInTheDocument();
+  });
 });

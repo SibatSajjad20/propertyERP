@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { renderToBuffer } from "@react-pdf/renderer";
 import { getBookingDetail } from "@/features/sales/queries";
+import { effectivePricingArea } from "@/lib/area";
+import { summarizePricing } from "@/lib/money";
 import { InstallmentSchedulePdf } from "@/features/installments/pdf/installment-schedule-document";
 import { requireSession } from "@/lib/auth";
 import { assertCan } from "@/lib/permissions";
@@ -29,6 +31,13 @@ export async function GET(
     const netNum = Number(booking.netPrice) || 0;
     const paidNum = Number(booking.paidTotal) || 0;
     const balanceNum = Math.max(0, netNum - paidNum);
+    const pricingArea = effectivePricingArea(booking.grossAreaSqft, booking.netAreaSqft);
+    const pricingSummary = summarizePricing({
+      listPricePkr: booking.listPrice,
+      netPricePkr: booking.netPrice,
+      areaSqft: pricingArea,
+      listRatePerSqftPkr: booking.ratePerSqftPkr,
+    });
 
     const pdfBuffer = await renderToBuffer(
       InstallmentSchedulePdf({
@@ -48,10 +57,12 @@ export async function GET(
           floorName: booking.floorName,
           categoryName: booking.categoryName,
           grossAreaSqft: booking.grossAreaSqft,
+          netAreaSqft: booking.netAreaSqft,
+          ratePerSqftPkr: booking.ratePerSqftPkr,
         },
         financials: {
           listPrice: booking.listPrice,
-          discountValue: booking.discountValue,
+          discountValue: pricingSummary.discountAmountPkr,
           netPrice: booking.netPrice,
           downPayment: booking.downPayment,
           paidTotal: booking.paidTotal,

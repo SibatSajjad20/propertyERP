@@ -729,6 +729,22 @@ export function ClientLedgerPdf({
                 </Text>
               </View>
               <View style={styles.dataRow}>
+                <Text style={styles.dataLabel}>Rate / Sq Ft :</Text>
+                <Text style={styles.dataValue}>
+                  {selectedUnitDetails?.ratePerSqftPkr
+                    ? formatPkr(selectedUnitDetails.ratePerSqftPkr)
+                    : "—"}
+                </Text>
+              </View>
+              {selectedUnitDetails?.discountedRatePerSqftPkr ? (
+                <View style={styles.dataRow}>
+                  <Text style={styles.dataLabel}>Discounted Rate / Sq Ft :</Text>
+                  <Text style={[styles.dataValue, { color: "#0B558B" }]}>
+                    {formatPkr(selectedUnitDetails.discountedRatePerSqftPkr)}
+                  </Text>
+                </View>
+              ) : null}
+              <View style={styles.dataRow}>
                 <Text style={styles.dataLabel}>Form No :</Text>
                 <Text style={styles.dataValue}>{formNoDisplay}</Text>
               </View>
@@ -749,7 +765,11 @@ export function ClientLedgerPdf({
                 <Text style={styles.dataLabel}>Discount :</Text>
                 <Text style={styles.dataValue}>
                   {financials?.discountValue && Number(financials.discountValue) > 0
-                    ? formatPkr(financials.discountValue)
+                    ? `${formatPkr(financials.discountValue)}${
+                        financials.discountPercent
+                          ? ` (${financials.discountPercent}%)`
+                          : ""
+                      }`
                     : "Rs 0"}
                 </Text>
               </View>

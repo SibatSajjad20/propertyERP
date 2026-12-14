@@ -11,6 +11,7 @@ export const REPORT_TABS: ReadonlyArray<{ href: Route; label: string }> = [
   { href: "/reports/reserved" as Route, label: "Reserved" },
   { href: "/reports/installments" as Route, label: "Installment Logistics" },
   { href: "/reports/payment-proofs" as Route, label: "Payment Proofs" },
+  { href: "/reports/commissions" as Route, label: "Commissions" },
   { href: "/reports/client-ledger" as Route, label: "Client ledger" },
 ];
 

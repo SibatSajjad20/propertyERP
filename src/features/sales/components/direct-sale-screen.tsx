@@ -19,7 +19,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { formatPkr } from "@/lib/money";
+import { effectivePricingArea } from "@/lib/area";
+import { formatPkr, summarizePricing } from "@/lib/money";
 import { cn } from "@/lib/cn";
 import { toast } from "sonner";
 import type { UserRole, PaymentMethod } from "@/db/schema/enums";
@@ -118,6 +119,19 @@ export function DirectSaleScreen({
 
   const isCustomPrice = Boolean(
     salePrice && Math.round(saleNum * 100) !== Math.round(askingNum * 100),
+  );
+  const pricingArea = selectedUnit
+    ? effectivePricingArea(selectedUnit.grossAreaSqft, selectedUnit.netAreaSqft)
+    : null;
+  const pricingSummary = React.useMemo(
+    () =>
+      summarizePricing({
+        listPricePkr: askingPrice,
+        netPricePkr: salePrice || askingPrice,
+        areaSqft: pricingArea,
+        listRatePerSqftPkr: selectedUnit?.ratePerSqftPkr,
+      }),
+    [askingPrice, salePrice, pricingArea, selectedUnit?.ratePerSqftPkr],
   );
   const isAdmin = role === "ADMIN";
 
@@ -494,6 +508,41 @@ export function DirectSaleScreen({
                     </div>
                   </div>
 
+                  {pricingSummary.baseRatePerSqftPkr && (
+                    <div className="mt-3 grid grid-cols-1 gap-3 rounded-[8px] border border-line bg-subtle/40 px-3.5 py-2.5 text-[12px] sm:grid-cols-3">
+                      <div>
+                        <span className="block text-[11px] text-ink-muted">
+                          Rate / sq ft
+                        </span>
+                        <span className="font-semibold text-ink tabular-nums">
+                          {formatPkr(pricingSummary.baseRatePerSqftPkr)}
+                        </span>
+                      </div>
+                      {pricingSummary.hasDiscount && (
+                        <>
+                          <div>
+                            <span className="block text-[11px] text-ink-muted">
+                              Discount ({pricingSummary.discountPercent}%)
+                            </span>
+                            <span className="font-semibold text-available tabular-nums">
+                              - {formatPkr(pricingSummary.discountAmountPkr)}
+                            </span>
+                          </div>
+                          {pricingSummary.discountedRatePerSqftPkr && (
+                            <div>
+                              <span className="block text-[11px] text-ink-muted">
+                                Discounted Rate / sq ft
+                              </span>
+                              <span className="font-semibold text-primary tabular-nums">
+                                {formatPkr(pricingSummary.discountedRatePerSqftPkr)}
+                              </span>
+                            </div>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  )}
+
                   {isCustomPrice && (
                     <div className="mt-3 rounded-[8px] border border-amber-200 bg-amber-50 p-3">
                       <span className="block text-[12px] font-semibold text-amber-900">
@@ -612,12 +661,27 @@ export function DirectSaleScreen({
                   />
                   <DefinitionRow
                     label="Gross Area"
+                    value={pricingArea ? `${pricingArea} sq ft` : "—"}
+                  />
+                  <DefinitionRow
+                    label="Rate / sq ft"
                     value={
-                      selectedUnit?.grossAreaSqft
-                        ? `${selectedUnit.grossAreaSqft} sq ft`
+                      pricingSummary.baseRatePerSqftPkr
+                        ? formatPkr(pricingSummary.baseRatePerSqftPkr)
                         : "—"
                     }
                   />
+                  {pricingSummary.hasDiscount &&
+                    pricingSummary.discountedRatePerSqftPkr && (
+                      <DefinitionRow
+                        label="Discounted Rate / sq ft"
+                        value={
+                          <span className="font-semibold text-primary tabular-nums">
+                            {formatPkr(pricingSummary.discountedRatePerSqftPkr)}
+                          </span>
+                        }
+                      />
+                    )}
                   <DefinitionRow
                     label="List Asking Price"
                     value={

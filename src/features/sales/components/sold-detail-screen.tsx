@@ -46,15 +46,23 @@ import {
 } from "@/components/ui/select";
 import { DatePicker } from "@/components/ui/date-picker";
 import { effectivePricingArea, formatUnitDisplayCode } from "@/lib/area";
-import { formatPkr } from "@/lib/money";
+import {
+  computeTotalPrice,
+  formatDecimal,
+  formatPkr,
+  parseDecimal,
+  summarizePricing,
+} from "@/lib/money";
 import { cn } from "@/lib/cn";
 import { toast } from "sonner";
 import type { UserRole, PaymentMethod } from "@/db/schema/enums";
 import { DocumentsSection } from "@/features/documents/components/documents-section";
 import { buybackSale } from "../actions";
-import { calculateBuyback } from "../calculator";
+import { calculateBuybackWithCommission } from "../calculator";
 import { PrintableReceiptDialog } from "./printable-documents";
 import { VoucherPreviewDialog } from "@/features/billing/components/voucher-preview-dialog";
+import { CommissionPanel, type CommissionDetailData } from "./commission-panel";
+import { Checkbox } from "@/components/ui/checkbox";
 
 interface SoldDetailScreenProps {
   data: any;
@@ -78,8 +86,13 @@ export function SoldDetailScreen({
   );
   const [appendix, setAppendix] = React.useState(true);
 
+  const isDirect = data.type === "DIRECT_SALE";
+  const item = isDirect ? data.data : data.data.booking;
+  const originalPrice = isDirect ? item.salePrice : item.netPrice;
+
   // Buyback form fields
-  const [buybackAmount, setBuybackAmount] = React.useState("");
+  const [buybackAmount, setBuybackAmount] = React.useState(originalPrice ?? "");
+  const [deductCommissionOnBuyback, setDeductCommissionOnBuyback] = React.useState(true);
   const [buybackMethod, setBuybackMethod] = React.useState<PaymentMethod>("CHEQUE");
   const [chequeNo, setChequeNo] = React.useState("");
   const [bank, setBank] = React.useState("");
@@ -87,33 +100,68 @@ export function SoldDetailScreen({
   const [reason, setReason] = React.useState("");
   const [isSubmitting, setIsSubmitting] = React.useState(false);
 
-  const isDirect = data.type === "DIRECT_SALE";
-  const item = isDirect ? data.data : data.data.booking;
   const buybackRecord = data.buyback;
+  const commission: CommissionDetailData | null = !isDirect
+    ? (data.data.commission ?? null)
+    : null;
+  const recoverableCommissionPaisa = React.useMemo(() => {
+    if (!commission) return 0n;
+    const paid = parseDecimal(commission.paidAmount || "0");
+    const rec = parseDecimal(commission.recoveredAmount || "0");
+    return paid > rec ? paid - rec : 0n;
+  }, [commission]);
   const clientId = isDirect ? data.data.clientId : data.data.booking.clientId;
   const kin = isDirect ? data.data.nextOfKin : data.data.nextOfKin;
   const documents = isDirect ? data.data.documents : data.data.documents;
   const installments = !isDirect ? (data.data.installments ?? []) : [];
   const payments = !isDirect ? (data.data.payments ?? []) : [];
 
-  const originalPrice = isDirect ? item.salePrice : item.netPrice;
   const isBoughtBack = item.status === "BOUGHT_BACK" || Boolean(buybackRecord);
+  const pricingArea = effectivePricingArea(item.grossAreaSqft, item.netAreaSqft);
+  const pricingSummary = React.useMemo(() => {
+    const computedAsking = isDirect
+      ? computeTotalPrice(
+          item.ratePerSqftPkr,
+          pricingArea,
+          item.priceAdjustmentPkr || "0",
+        )
+      : item.listPrice;
+    return summarizePricing({
+      listPricePkr: computedAsking,
+      netPricePkr: originalPrice,
+      areaSqft: pricingArea,
+      listRatePerSqftPkr: item.ratePerSqftPkr,
+    });
+  }, [
+    isDirect,
+    item.ratePerSqftPkr,
+    item.priceAdjustmentPkr,
+    item.listPrice,
+    pricingArea,
+    originalPrice,
+  ]);
 
-  // Initialize default buyback amount to original sale price
-  React.useEffect(() => {
-    if (!buybackAmount && originalPrice) {
-      setBuybackAmount(originalPrice);
-    }
-  }, [buybackAmount, originalPrice]);
-
-  // Live calculation of Gain / Loss for Sardar's Mall
+  // Live calculation of Net Buyback Payout & Gain / Loss for Sardar's Mall
   const buybackCalc = React.useMemo(() => {
     if (!buybackAmount) return null;
-    return calculateBuyback({
-      originalPricePkr: originalPrice,
-      buybackAmountPkr: buybackAmount,
-    });
-  }, [originalPrice, buybackAmount]);
+    try {
+      return calculateBuybackWithCommission({
+        originalPricePkr: originalPrice,
+        grossBuybackAmountPkr: buybackAmount,
+        commissionDeductedPkr:
+          deductCommissionOnBuyback && recoverableCommissionPaisa > 0n
+            ? formatDecimal(recoverableCommissionPaisa)
+            : "0",
+      });
+    } catch {
+      return null;
+    }
+  }, [
+    originalPrice,
+    buybackAmount,
+    deductCommissionOnBuyback,
+    recoverableCommissionPaisa,
+  ]);
 
   const isAdmin = role === "ADMIN";
 
@@ -144,11 +192,17 @@ export function SoldDetailScreen({
 
     setIsSubmitting(true);
     try {
+      const commissionDeductedPkr =
+        deductCommissionOnBuyback && recoverableCommissionPaisa > 0n
+          ? formatDecimal(recoverableCommissionPaisa)
+          : "0";
       await buybackSale({
         unitId: item.unitId,
         saleId: isDirect ? item.id : undefined,
         bookingId: !isDirect ? item.id : undefined,
-        buybackAmountPkr: buybackAmount,
+        grossBuybackAmountPkr: buybackAmount,
+        commissionDeductedPkr,
+        buybackAmountPkr: buybackCalc?.netBuybackAmountPkr ?? buybackAmount,
         method: buybackMethod,
         chequeNo: chequeNo || undefined,
         bank: bank || undefined,
@@ -299,7 +353,11 @@ export function SoldDetailScreen({
             day: "2-digit",
             month: "short",
             year: "numeric",
-          })}`}
+          })}${
+            pricingSummary.hasDiscount
+              ? ` · List ${formatPkr(pricingSummary.listPricePkr)} (${pricingSummary.discountPercent}% off)`
+              : ""
+          }`}
           valueClassName="text-sold"
         />
         <StatCell
@@ -355,10 +413,59 @@ export function SoldDetailScreen({
                   value={`${item.floorName} · ${item.blockName}`}
                 />
                 <DefinitionRow label="Category" value={item.categoryName} />
+                <DefinitionRow label="Gross Area" value={`${pricingArea} sq ft`} />
                 <DefinitionRow
-                  label="Gross Area"
-                  value={`${effectivePricingArea(item.grossAreaSqft, item.netAreaSqft)} sq ft`}
+                  label="Rate / sq ft"
+                  value={
+                    pricingSummary.baseRatePerSqftPkr
+                      ? formatPkr(pricingSummary.baseRatePerSqftPkr)
+                      : "—"
+                  }
                 />
+                {pricingSummary.hasDiscount && pricingSummary.discountedRatePerSqftPkr ? (
+                  <DefinitionRow
+                    label="Discounted Rate / sq ft"
+                    value={
+                      <span className="font-semibold text-primary">
+                        {formatPkr(pricingSummary.discountedRatePerSqftPkr)}
+                      </span>
+                    }
+                  />
+                ) : null}
+                {pricingSummary.hasDiscount ? (
+                  <>
+                    <DefinitionRow
+                      label="List Price"
+                      value={formatPkr(pricingSummary.listPricePkr)}
+                    />
+                    <DefinitionRow
+                      label="Discount"
+                      value={
+                        <span className="font-medium text-available">
+                          - {formatPkr(pricingSummary.discountAmountPkr)} (
+                          {pricingSummary.discountPercent}%)
+                        </span>
+                      }
+                    />
+                    <DefinitionRow
+                      label="Net / Sale Price"
+                      value={
+                        <span className="font-semibold text-ink">
+                          {formatPkr(pricingSummary.netPricePkr)}
+                        </span>
+                      }
+                    />
+                  </>
+                ) : (
+                  <DefinitionRow
+                    label="Sale Price"
+                    value={
+                      <span className="font-semibold text-ink">
+                        {formatPkr(pricingSummary.netPricePkr)}
+                      </span>
+                    }
+                  />
+                )}
               </DefinitionList>
             </Panel>
 
@@ -390,6 +497,9 @@ export function SoldDetailScreen({
             </Panel>
           )}
 
+          {/* Internal Middleman Commission Panel */}
+          <CommissionPanel commission={commission} role={role} />
+
           {/* Official Buyback Record if present */}
           {buybackRecord && (
             <Panel
@@ -401,8 +511,25 @@ export function SoldDetailScreen({
                   label="Original Sale Price"
                   value={formatPkr(buybackRecord.originalPrice)}
                 />
+                {buybackRecord.grossBuybackAmount &&
+                  parseDecimal(buybackRecord.commissionDeducted || "0") > 0n && (
+                    <>
+                      <DefinitionRow
+                        label="Gross Buyback Valuation"
+                        value={formatPkr(buybackRecord.grossBuybackAmount)}
+                      />
+                      <DefinitionRow
+                        label="Less: Commission Deducted"
+                        value={
+                          <span className="font-semibold text-bad tabular-nums">
+                            - {formatPkr(buybackRecord.commissionDeducted)}
+                          </span>
+                        }
+                      />
+                    </>
+                  )}
                 <DefinitionRow
-                  label="Buyback Amount Paid"
+                  label="Net Buyback Amount Paid"
                   value={formatPkr(buybackRecord.buybackAmount)}
                 />
                 <DefinitionRow
@@ -557,40 +684,69 @@ export function SoldDetailScreen({
 
             <div>
               <Label className="text-[12px]">
-                Agreed Buyback Amount (PKR) <span className="text-bad">*</span>
+                {recoverableCommissionPaisa > 0n
+                  ? "Gross Buyback Amount (before commission deduction) *"
+                  : "Agreed Buyback Amount (PKR) *"}
               </Label>
               <MoneyInput
                 value={buybackAmount}
-                onChange={(e) => setBuybackAmount(e.target.value)}
-                placeholder="e.g. 26,00,000"
+                onValueChange={setBuybackAmount}
+                placeholder="e.g. 1,00,00,000"
                 className="font-bold tabular-nums"
                 autoFocus
               />
             </div>
 
-            {/* Live Difference / Gain / Loss Preview */}
+            {recoverableCommissionPaisa > 0n && (
+              <div className="rounded-[8px] border border-reserved/40 bg-reserved/10 p-3">
+                <label className="flex cursor-pointer items-center justify-between gap-2 text-[12.5px] font-medium text-ink">
+                  <span className="flex items-center gap-2">
+                    <Checkbox
+                      checked={deductCommissionOnBuyback}
+                      onCheckedChange={(v) => setDeductCommissionOnBuyback(Boolean(v))}
+                    />
+                    <span>Deduct paid commission from buyback refund</span>
+                  </span>
+                  <strong className="text-bad tabular-nums">
+                    - {formatPkr(formatDecimal(recoverableCommissionPaisa))}
+                  </strong>
+                </label>
+              </div>
+            )}
+
+            {/* Live Difference / Net Payout Preview */}
             {buybackCalc && (
               <div
                 className={cn(
-                  "flex items-center justify-between rounded-[8px] border p-3",
+                  "space-y-2 rounded-[8px] border p-3",
                   buybackCalc.isGain
                     ? "border-available/30 bg-available/5 text-available"
                     : "border-bad/30 bg-bad-soft/70 text-bad",
                 )}
               >
-                <div>
-                  <span className="block text-[11px] font-semibold uppercase">
-                    {buybackCalc.isGain
-                      ? "Gain for Sardar's Mall"
-                      : "Loss / Premium Paid"}
-                  </span>
-                  <span className="text-[16px] font-bold tabular-nums">
-                    {buybackCalc.isGain ? "+" : "-"}{" "}
-                    {formatPkr(buybackCalc.differencePkr)}
-                  </span>
-                </div>
-                <div className="text-right text-[11px] text-ink-muted">
-                  vs. Original Sale ({formatPkr(originalPrice)})
+                {parseDecimal(buybackCalc.commissionDeductedPkr) > 0n && (
+                  <div className="flex items-center justify-between border-b border-line/60 pb-2 text-[12px] text-ink">
+                    <span>Net Refund Payable to Client</span>
+                    <strong className="text-[15px] text-primary tabular-nums">
+                      {formatPkr(buybackCalc.netBuybackAmountPkr)}
+                    </strong>
+                  </div>
+                )}
+                <div className="flex items-center justify-between">
+                  <div>
+                    <span className="block text-[11px] font-semibold uppercase">
+                      {buybackCalc.isGain
+                        ? "Gain for Sardar's Mall"
+                        : "Loss / Premium Paid"}
+                    </span>
+                    <span className="text-[16px] font-bold tabular-nums">
+                      {buybackCalc.isGain ? "+" : "-"}{" "}
+                      {formatPkr(buybackCalc.differencePkr)}
+                    </span>
+                  </div>
+                  <div className="text-right text-[11px] text-ink-muted">
+                    vs. Original Sale ({formatPkr(originalPrice)})
+                  </div>
                 </div>
               </div>
             )}

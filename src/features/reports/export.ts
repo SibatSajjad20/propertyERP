@@ -4,6 +4,7 @@ import { sanitizeSpreadsheetText } from "@/lib/spreadsheet-sanitize";
 import type {
   BookedUnitsReportData,
   ClientLedgerReportData,
+  CommissionsReportData,
   DetailedCollectionsReportData,
   DetailedCollectionTxRow,
   InstallmentsReportData,
@@ -757,6 +758,86 @@ export async function generateDetailedCollectionsExcel(
     row.getCell(6).numFmt = PKR_NUMBER_FORMAT;
     row.getCell(7).numFmt = PKR_NUMBER_FORMAT;
     row.getCell(8).numFmt = PKR_NUMBER_FORMAT;
+  }
+
+  const buffer = await wb.xlsx.writeBuffer();
+  return Buffer.from(buffer);
+}
+
+// -------------------------------------------------------------
+// 8. Middleman Commissions Excel
+// -------------------------------------------------------------
+export async function generateCommissionsExcel(
+  data: CommissionsReportData,
+  filterDesc: string,
+): Promise<Buffer> {
+  const wb = new ExcelJS.Workbook();
+  wb.creator = "Sardar's Mall ERP";
+  wb.created = new Date();
+
+  const ws = wb.addWorksheet("Commissions", {
+    views: [{ state: "frozen", xSplit: 0, ySplit: 4, activeCell: "A5" }],
+  });
+
+  applyBrandHeader(ws, "Middleman Commissions Report", filterDesc, 12);
+
+  const headerRow = ws.getRow(4);
+  headerRow.values = [
+    "Booking #",
+    "Unit Code",
+    "Floor",
+    "Middleman Name",
+    "Middleman CNIC",
+    "Phone",
+    "Deal Net Price (PKR)",
+    "Commission (PKR)",
+    "Paid (PKR)",
+    "Pending (PKR)",
+    "Recovered (PKR)",
+    "Status / Method / Ref",
+  ];
+  applyTableHeaderStyles(headerRow);
+
+  ws.columns = [
+    { key: "bookingNo", width: 18 },
+    { key: "unitCode", width: 16 },
+    { key: "floorName", width: 14 },
+    { key: "brokerName", width: 22 },
+    { key: "brokerCnic", width: 18 },
+    { key: "brokerPhone", width: 16 },
+    { key: "netPrice", width: 20 },
+    { key: "commission", width: 18 },
+    { key: "paid", width: 18 },
+    { key: "pending", width: 18 },
+    { key: "recovered", width: 18 },
+    { key: "statusMeta", width: 28 },
+  ];
+
+  for (const r of data.rows) {
+    const statusParts = [
+      r.status,
+      r.latestMethod || null,
+      r.latestReceiptNo ? `Ref #${r.latestReceiptNo}` : null,
+    ].filter(Boolean);
+
+    const row = ws.addRow({
+      bookingNo: r.bookingNo,
+      unitCode: r.unitCode,
+      floorName: r.floorName,
+      brokerName: r.brokerName,
+      brokerCnic: r.brokerCnic,
+      brokerPhone: r.brokerPhone,
+      netPrice: Number(parseDecimal(r.netPricePkr)) / 100,
+      commission: Number(parseDecimal(r.commissionAmountPkr)) / 100,
+      paid: Number(parseDecimal(r.paidAmountPkr)) / 100,
+      pending: Number(parseDecimal(r.pendingAmountPkr)) / 100,
+      recovered: Number(parseDecimal(r.recoveredAmountPkr)) / 100,
+      statusMeta: statusParts.join(" · "),
+    });
+    applyDataRowStyles(row);
+    for (let c = 7; c <= 11; c++) {
+      row.getCell(c).numFmt = PKR_NUMBER_FORMAT;
+    }
   }
 
   const buffer = await wb.xlsx.writeBuffer();

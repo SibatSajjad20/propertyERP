@@ -75,6 +75,91 @@ export function computeTotalPrice(
   return formatDecimal(rupees * PAISA_SCALE);
 }
 
+/**
+ * Computes price per sq ft rounded half-up to 2 decimal places (paisa).
+ * Decimal strings only — no JS floats.
+ */
+export function computeRatePerSqft(
+  pricePkr: string | null | undefined,
+  areaSqft: string | null | undefined,
+): string | null {
+  if (!pricePkr || !areaSqft) return null;
+  try {
+    const pricePaisa = parseDecimal(pricePkr);
+    const areaPaisa = parseDecimal(areaSqft);
+    if (areaPaisa <= 0n || pricePaisa < 0n) return null;
+    const ratePaisa = divRoundHalfUp(pricePaisa * PAISA_SCALE, areaPaisa);
+    return formatDecimal(ratePaisa);
+  } catch {
+    return null;
+  }
+}
+
+export interface PricingBreakdownSummary {
+  listPricePkr: string;
+  netPricePkr: string;
+  discountAmountPkr: string;
+  discountPercent: number;
+  hasDiscount: boolean;
+  baseRatePerSqftPkr: string | null;
+  discountedRatePerSqftPkr: string | null;
+}
+
+/**
+ * Summarizes list price, actual PKR discount (list - net), discount %,
+ * base rate/sq ft, and post-discount rate/sq ft using exact decimal math.
+ */
+export function summarizePricing(params: {
+  listPricePkr: string | null | undefined;
+  netPricePkr: string | null | undefined;
+  areaSqft?: string | null;
+  listRatePerSqftPkr?: string | null;
+}): PricingBreakdownSummary {
+  const safeParse = (val: string | null | undefined): bigint => {
+    if (!val || val.trim() === "") return 0n;
+    try {
+      return parseDecimal(val);
+    } catch {
+      return 0n;
+    }
+  };
+
+  const netPaisa = safeParse(params.netPricePkr);
+  const rawListPaisa = safeParse(params.listPricePkr);
+  const listPaisa = rawListPaisa > 0n ? rawListPaisa : netPaisa;
+  const discountPaisa = listPaisa > netPaisa ? listPaisa - netPaisa : 0n;
+  const hasDiscount = discountPaisa > 0n;
+  const discountPercent =
+    hasDiscount && listPaisa > 0n
+      ? Number(divRoundHalfUp(discountPaisa * 10_000n, listPaisa)) / 100
+      : 0;
+
+  const listPriceStr = formatDecimal(listPaisa);
+  const netPriceStr = formatDecimal(netPaisa);
+
+  let baseRatePerSqftPkr: string | null = null;
+  if (params.listRatePerSqftPkr && safeParse(params.listRatePerSqftPkr) > 0n) {
+    baseRatePerSqftPkr = formatDecimal(safeParse(params.listRatePerSqftPkr));
+  } else if (params.areaSqft) {
+    baseRatePerSqftPkr = computeRatePerSqft(listPriceStr, params.areaSqft);
+  }
+
+  const discountedRatePerSqftPkr =
+    hasDiscount && params.areaSqft
+      ? computeRatePerSqft(netPriceStr, params.areaSqft)
+      : null;
+
+  return {
+    listPricePkr: listPriceStr,
+    netPricePkr: netPriceStr,
+    discountAmountPkr: formatDecimal(discountPaisa),
+    discountPercent,
+    hasDiscount,
+    baseRatePerSqftPkr,
+    discountedRatePerSqftPkr,
+  };
+}
+
 export function indianGroup(whole: string): string {
   return whole.replace(/(\d)(?=(\d{2})+\d$)/g, "$1,");
 }

@@ -501,6 +501,7 @@ describe("H4: buybackSale IDOR/audit, returnBooking audit, archiveUnit guard, ro
         },
       ],
       [{ id: SALE_ID }], // linked ACTIVE sale for bookingId
+      [], // commissions lookup (none)
       // Inside changeUnitStatusInTx:
       [
         {
@@ -594,6 +595,7 @@ describe("H4: buybackSale IDOR/audit, returnBooking audit, archiveUnit guard, ro
           isSellable: true,
         },
       ],
+      [], // commissions lookup (none)
       // Inside changeUnitStatusInTx:
       [
         {

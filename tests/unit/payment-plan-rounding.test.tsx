@@ -31,9 +31,12 @@ function TestHarness({
     postPossessionValue: "10",
     postPossessionDueDate: "2030-02-02",
     adjustTokenAmount: true,
+    partialDownPayment: false,
+    amountReceivedNowPkr: "",
     plan: "MONTHLY",
     installmentCount: 36,
     installmentRounding: initialRounding,
+    bookingDate: "2026-12-14",
     startDate: "2027-01-02",
     paymentMethod: "CASH",
     chequeNo: "",
@@ -59,9 +62,12 @@ function TestHarness({
       postPossessionValue={state.postPossessionValue}
       postPossessionDueDate={state.postPossessionDueDate}
       adjustTokenAmount={state.adjustTokenAmount}
+      partialDownPayment={state.partialDownPayment}
+      amountReceivedNowPkr={state.amountReceivedNowPkr}
       plan={state.plan}
       installmentCount={state.installmentCount}
       installmentRounding={state.installmentRounding}
+      bookingDate={state.bookingDate}
       startDate={state.startDate}
       paymentMethod={state.paymentMethod}
       chequeNo={state.chequeNo}
@@ -100,5 +106,30 @@ describe("PaymentPlanPanel installment rounding option", () => {
 
     // Frequency card updates immediately to Rs 1,83,333
     expect(screen.getByText("36 × Rs 1,83,333")).toBeInTheDocument();
+  });
+
+  it("renders the partial down payment checkbox only once in Down Payment Collection", () => {
+    render(<TestHarness />);
+
+    const checkboxes = screen.getAllByLabelText(
+      /Client is paying partial down payment today/i,
+    );
+    expect(checkboxes).toHaveLength(1);
+
+    fireEvent.click(checkboxes[0]!);
+    expect(screen.getAllByLabelText(/Amount Received Today \(PKR\)/i)).toHaveLength(1);
+  });
+
+  it("renders a Booking Date calendar picker and allows selecting a previous date", () => {
+    render(<TestHarness />);
+
+    const bookingDateBtn = screen.getByLabelText(/Booking Date/i);
+    expect(bookingDateBtn).toHaveTextContent("14 Dec 2026");
+
+    fireEvent.click(bookingDateBtn);
+    fireEvent.click(screen.getByTitle("Previous month"));
+    fireEvent.click(screen.getByRole("button", { name: "10" }));
+
+    expect(bookingDateBtn).toHaveTextContent("10 Nov 2026");
   });
 });
