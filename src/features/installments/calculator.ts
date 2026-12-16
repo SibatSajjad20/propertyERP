@@ -292,6 +292,9 @@ export function validateReschedule(
 export interface LedgerRawEntry {
   date: Date;
   description: string;
+  unitId?: string | null;
+  unitCode?: string | null;
+  entryType?: string | null;
   receiptNo?: string | null;
   debitPkr: string; // amount due / price
   creditPkr: string; // payment / refund / buyback

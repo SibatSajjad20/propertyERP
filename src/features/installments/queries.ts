@@ -228,6 +228,7 @@ export interface BookingScheduleDetail {
   paidTotal: string;
   balance: string;
   paidPercent: number;
+  surchargeExempt?: boolean;
   startDate: Date;
   nextDueDate: Date | null;
   overdueAmount: string;
@@ -251,6 +252,9 @@ export interface BookingScheduleDetail {
     status: "PENDING" | "PARTIAL" | "PAID" | "OVERDUE" | "CANCELLED";
     paidAt: Date | null;
     receiptNos: string | null;
+    surchargeWaived?: boolean;
+    surchargeWaivedAmount?: string | null;
+    surchargePaidAmount?: string | null;
   }>;
   payments: Array<{
     id: string;
@@ -322,6 +326,7 @@ export async function getClientProfileWithBookings(
         netPrice: bookings.netPrice,
         downPayment: bookings.downPayment,
         paidTotal: bookings.paidTotal,
+        surchargeExempt: bookings.surchargeExempt,
         startDate: bookings.startDate,
         unitId: units.id,
         unitCode: units.unitCode,
@@ -427,6 +432,9 @@ export async function getClientProfileWithBookings(
           status: inst.status,
           paidAt: inst.paidAt,
           receiptNos: inst.receiptNos,
+          surchargeWaived: inst.surchargeWaived,
+          surchargeWaivedAmount: inst.surchargeWaivedAmount,
+          surchargePaidAmount: inst.surchargePaidAmount,
         };
       });
 
@@ -448,6 +456,7 @@ export async function getClientProfileWithBookings(
         paidTotal: b.paidTotal,
         balance: formatDecimal(balPaisa),
         paidPercent,
+        surchargeExempt: b.surchargeExempt,
         startDate: b.startDate,
         nextDueDate,
         overdueAmount: formatDecimal(overduePaisa),

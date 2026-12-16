@@ -1282,6 +1282,9 @@ export interface ClientLedgerReportData {
     entries: Array<{
       date: Date;
       description: string;
+      unitId?: string | null;
+      unitCode?: string | null;
+      entryType?: string | null;
       receiptNo?: string | null;
       debitPkr: string;
       creditPkr: string;
@@ -1406,6 +1409,7 @@ export async function getClientLedgerReport(
           notes: payments.notes,
           isVoided: payments.isVoided,
           bookingNo: bookings.bookingNo,
+          unitId: units.id,
           unitCode: units.unitCode,
           categoryName: categories.name,
         })
@@ -1432,6 +1436,7 @@ export async function getClientLedgerReport(
           surchargePaidAmount: installments.surchargePaidAmount,
           bookingNo: bookings.bookingNo,
           bookingSurchargeExempt: bookings.surchargeExempt,
+          unitId: units.id,
           unitCode: units.unitCode,
           categoryName: categories.name,
         })
@@ -1797,6 +1802,9 @@ export async function getClientLedgerReport(
           rawEntries.push({
             date: tp.paidAt,
             description: `Reservation Token (${formatUnitDisplayCode(r.unitCode, r.categoryName)})`,
+            unitId: r.unitId,
+            unitCode: r.unitCode,
+            entryType: "Reservation Token",
             receiptNo: tp.receiptNo,
             debitPkr: "0.00",
             creditPkr: tp.amount,
@@ -1806,6 +1814,9 @@ export async function getClientLedgerReport(
         rawEntries.push({
           date: r.tokenPaidAt ?? r.startAt,
           description: `Reservation Token (${formatUnitDisplayCode(r.unitCode, r.categoryName)})`,
+          unitId: r.unitId,
+          unitCode: r.unitCode,
+          entryType: "Reservation Token",
           receiptNo: r.tokenReceiptNo,
           debitPkr: "0.00",
           creditPkr: r.tokenAmount,
@@ -1818,6 +1829,9 @@ export async function getClientLedgerReport(
       rawEntries.push({
         date: b.createdAt,
         description: `Booking Contract ${b.bookingNo} (${formatUnitDisplayCode(b.unitCode, b.categoryName)})`,
+        unitId: b.unitId,
+        unitCode: b.unitCode,
+        entryType: "Unit Booked",
         receiptNo: null,
         debitPkr: b.netPrice,
         creditPkr: "0.00",
@@ -1846,6 +1860,9 @@ export async function getClientLedgerReport(
         rawEntries.push({
           date: new Date(new Date(inst.dueDate).getTime() + 31 * 86_400_000),
           description: `Late Payment Surcharge — ${inst.label || `Installment #${inst.seq}`} (${sc.chargeableDays}d beyond 30d grace @ 0.05%/day · ${formatUnitDisplayCode(inst.unitCode, inst.categoryName)})`,
+          unitId: inst.unitId,
+          unitCode: inst.unitCode,
+          entryType: "Late Surcharge",
           receiptNo: null,
           debitPkr: formatDecimal(totalEffectiveSurcharge),
           creditPkr: "0.00",
@@ -1859,6 +1876,9 @@ export async function getClientLedgerReport(
         rawEntries.push({
           date: s.soldAt,
           description: `Direct Sale (${formatUnitDisplayCode(s.unitCode, s.categoryName)})`,
+          unitId: s.unitId,
+          unitCode: s.unitCode,
+          entryType: "Direct Sale",
           receiptNo: null,
           debitPkr: s.salePrice,
           creditPkr: "0.00",
@@ -1866,12 +1886,25 @@ export async function getClientLedgerReport(
       }
     }
 
+    const PAYMENT_CATEGORY_LABELS: Record<string, string> = {
+      DOWN_PAYMENT: "Down Payment",
+      INSTALLMENT: "Installment",
+      BALLOON: "Balloon Payment",
+      POSSESSION: "Possession Payment",
+      POST_POSSESSION: "Post-Possession",
+      SURCHARGE: "Surcharge",
+      TOKEN: "Token Payment",
+    };
+
     // Credits: Payments made by this client
     for (const p of clientPayments) {
       const catLabel = p.category.replace(/_/g, " ");
       rawEntries.push({
         date: p.paidAt,
         description: `${catLabel} Receipt (${p.bookingNo}, ${formatUnitDisplayCode(p.unitCode, p.categoryName)})`,
+        unitId: p.unitId,
+        unitCode: p.unitCode,
+        entryType: PAYMENT_CATEGORY_LABELS[p.category] ?? catLabel,
         receiptNo: p.receiptNo,
         debitPkr: "0.00",
         creditPkr: p.amount,
@@ -1884,6 +1917,7 @@ export async function getClientLedgerReport(
       rawEntries.push({
         date: ref.paidAt,
         description: `Refund Issued on Booking Cancellation (Deduction Rs ${ref.deduction})`,
+        entryType: "Refund",
         receiptNo: null,
         debitPkr: "0.00",
         creditPkr: ref.refundAmount,
@@ -1895,6 +1929,7 @@ export async function getClientLedgerReport(
       rawEntries.push({
         date: bb.paidAt,
         description: `Buyback Payout (${bb.reason})`,
+        entryType: "Buyback",
         receiptNo: null,
         debitPkr: "0.00",
         creditPkr: bb.buybackAmount,

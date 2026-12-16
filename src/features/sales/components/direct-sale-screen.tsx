@@ -46,6 +46,9 @@ interface DirectSaleScreenProps {
   categories: { id: string; name: string }[];
   role: UserRole;
   preselectedUnitId?: string;
+  preselectedClientId?: string;
+  initialClient?: Partial<ClientInput>;
+  initialNextOfKin?: Partial<NextOfKinInput>;
 }
 
 export function DirectSaleScreen({
@@ -54,6 +57,9 @@ export function DirectSaleScreen({
   categories,
   role,
   preselectedUnitId,
+  preselectedClientId,
+  initialClient,
+  initialNextOfKin,
 }: DirectSaleScreenProps) {
   const router = useRouter();
   const [selectedUnit, setSelectedUnit] = React.useState<SelectableUnit | null>(() => {
@@ -66,28 +72,28 @@ export function DirectSaleScreen({
   );
 
   const [client, setClient] = React.useState<ClientInput>({
-    title: "Mr",
-    fullName: "",
-    relationPrefix: "S/O",
-    relationName: "",
-    cnic: "",
-    phone: "",
-    phoneOffice: "",
-    phoneRes: "",
-    mobile2: "",
-    email: "",
-    homeAddress: "",
-    postalAddress: "",
+    title: initialClient?.title ?? "Mr",
+    fullName: initialClient?.fullName ?? "",
+    relationPrefix: initialClient?.relationPrefix ?? "S/O",
+    relationName: initialClient?.relationName ?? "",
+    cnic: initialClient?.cnic ?? "",
+    phone: initialClient?.phone ?? "",
+    phoneOffice: initialClient?.phoneOffice ?? "",
+    phoneRes: initialClient?.phoneRes ?? "",
+    mobile2: initialClient?.mobile2 ?? "",
+    email: initialClient?.email ?? "",
+    homeAddress: initialClient?.homeAddress ?? "",
+    postalAddress: initialClient?.postalAddress ?? "",
   });
 
   const [nextOfKin, setNextOfKin] = React.useState<NextOfKinInput>({
-    name: "",
-    relationPrefix: "S/O",
-    relationName: "",
-    relation: "",
-    cnic: "",
-    phone: "",
-    address: "",
+    name: initialNextOfKin?.name ?? "",
+    relationPrefix: initialNextOfKin?.relationPrefix ?? "S/O",
+    relationName: initialNextOfKin?.relationName ?? "",
+    relation: initialNextOfKin?.relation ?? "",
+    cnic: initialNextOfKin?.cnic ?? "",
+    phone: initialNextOfKin?.phone ?? "",
+    address: initialNextOfKin?.address ?? "",
   });
 
   const [salePrice, setSalePrice] = React.useState("");
@@ -100,7 +106,9 @@ export function DirectSaleScreen({
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [isAdvancing, setIsAdvancing] = React.useState(false);
   const advancingRef = React.useRef(false);
-  const [clientId, setClientId] = React.useState<string | null>(null);
+  const [clientId, setClientId] = React.useState<string | null>(
+    preselectedClientId ?? null,
+  );
   const [kinId, setKinId] = React.useState<string | null>(null);
   const [clientDocs, setClientDocs] = React.useState<DocSlotMap>({});
   const [kinDocs, setKinDocs] = React.useState<DocSlotMap>({});

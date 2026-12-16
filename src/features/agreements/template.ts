@@ -1,3 +1,5 @@
+import { COMPANY_BANK_ACCOUNTS } from "@/lib/company-banks";
+
 export interface AgreementDefinitionRow {
   term: string;
   definition: string;
@@ -10,12 +12,14 @@ export interface AgreementClauseSection {
 }
 
 export const AGREEMENT_BANK_DETAILS = {
-  bankName: "United Bank Limited (UBL)",
-  accountTitle: "ASSH Developers Pvt Ltd",
-  accountNo: "299201412",
-  iban: "PK35 UNIL 0109 0002 9920 1412",
-  swiftCode: "UNILPKKA741",
-  branchCode: "0372",
+  bankName: COMPANY_BANK_ACCOUNTS[0]!.bankName,
+  accountTitle: COMPANY_BANK_ACCOUNTS[0]!.accountTitle,
+  accountNo: COMPANY_BANK_ACCOUNTS[0]!.accountNo,
+  iban: COMPANY_BANK_ACCOUNTS[0]!.ibanFormatted,
+  swiftCode: COMPANY_BANK_ACCOUNTS[0]!.swiftCode ?? "",
+  branchCode: COMPANY_BANK_ACCOUNTS[0]!.branchCode,
+  branch: COMPANY_BANK_ACCOUNTS[0]!.branch,
+  accounts: COMPANY_BANK_ACCOUNTS,
   financeEmail: "finance@asshdeveloper.com",
 } as const;
 
@@ -165,7 +169,12 @@ export const AGREEMENT_CLAUSES: readonly AgreementClauseSection[] = [
       "4.1. Only one application form can be used for booking of one Unit only. Additionally, Seller/Vendor is the Sole Entity authorized to issue such bookings and recording such sales.",
       "4.2. The Buyer/Vendee undertakes to ensure that the Property Reservation Fee and on-going installments shall be paid in Pakistani Rupees (PKR) (the local currency) of the Islamic Republic of Pakistan and any short fall in payment due to the fluctuation in case of the currency exchange rate shall be on the Buyer/Vendee's account and shall be immediately rectified by the Buyer/Vendee.",
       "4.3. All Down payments and subsequent installments and or any other payments should be made according to type and size of the Unit, as per schedule of payments through bank draft/pay order/cheque in the favor of ASSH DEVELOPERS PRIVATE LTD, for which the bank account details are mentioned below;",
-      `4.4. All subsequent installments for purchase of Unit shall be made in favors of developer's (the Seller/Vendor) Account, for which bank account details are mentioned below:\nBank Name: ${AGREEMENT_BANK_DETAILS.bankName}\nAccount Title: ${AGREEMENT_BANK_DETAILS.accountTitle}\nAccount: ${AGREEMENT_BANK_DETAILS.accountNo} | IBAN: ${AGREEMENT_BANK_DETAILS.iban}\nSwift Code: ${AGREEMENT_BANK_DETAILS.swiftCode} | Branch Code: ${AGREEMENT_BANK_DETAILS.branchCode}\nPlease send payment proofs and payment related queries to Developer's official Email: ${AGREEMENT_BANK_DETAILS.financeEmail}`,
+      `4.4. All subsequent installments for purchase of Unit shall be made in favor of developer's (the Seller/Vendor) Account, for which bank account details are mentioned below:\n${COMPANY_BANK_ACCOUNTS.map(
+        (b, idx) =>
+          `Option ${idx + 1} — ${b.bankName}\nAccount Title: ${b.accountTitle}\nAccount #: ${b.accountNo} | Branch Code: ${b.branchCode} (${b.branch})\nIBAN: ${b.ibanFormatted}${b.swiftCode ? ` | SWIFT Code: ${b.swiftCode}` : ""}`,
+      ).join(
+        "\n",
+      )}\nPlease send payment proofs and payment related queries to Developer's official Email: ${AGREEMENT_BANK_DETAILS.financeEmail}`,
       "4.5. Any and all payments from the Buyer/Vendee will only be considered as completed once the Seller/Vendor has issued a receipt voucher against the payment and furnished a receipt copy to the Buyer/Vendee which is not to be unreasonably withheld by the Seller/Vendor.",
       "4.6. The purchase price of the Property is contingent upon the current market conditions and the costs associated with the development or construction of the Property. The Seller reserves the right to reevaluate the purchase price of the Property in the event that the costs associated with the development or construction of the Property increase due to unforeseeable circumstances, including, but not limited to, increases in material or labor costs, changes in taxes or fees, or any other event that may impact the costs associated with the development of the Property. The Seller will provide the Buyer with written notice of any such reevaluation of the purchase price, which shall be deemed accepted by the Buyer if not disputed within 30 days of such notice. If the Buyer disputes the new purchase price, the parties shall negotiate in good faith to arrive at a mutually acceptable purchase price. If the parties are unable to reach an agreement within 07 days of the dispute being raised, either party may terminate this Agreement as per Clause 15.4 (below).",
       "4.7. The Buyer/Vendee must pay each installment of the purchase price on or before the dates stipulated in the Payment Schedule as detailed in Schedule-B, to the Seller/Vendor's account via cash, banker's cheques, wire transfer, money gram or any other mutually agreed upon mode of payment. If the Master Developer accelerates or changes the handing over date of the Property, the Seller reserves the right to accelerate or change the Payment Schedule and shall inform the Buyer of the revised Payment Schedule in writing, which the Buyer acknowledges and confirms he will abide by.",

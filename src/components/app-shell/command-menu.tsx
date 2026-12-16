@@ -4,6 +4,7 @@ import { Command } from "cmdk";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
+  AddressBook,
   MagnifyingGlass,
   Buildings,
   Package,
@@ -37,6 +38,7 @@ const icons: Record<
   "/import": UploadSimple,
   "/settings/users": Users,
   "/audit": ClipboardText,
+  "/customers": AddressBook,
   "/bookings": Receipt,
   "/reservations": ClockCountdown,
   "/sold": Tag,
@@ -176,7 +178,7 @@ export function CommandMenu({
                     }}
                   >
                     <div className="flex items-center gap-2">
-                      <span className="unit-code font-sans tabular-nums text-[12px] font-semibold text-primary">
+                      <span className="unit-code font-sans text-[12px] font-semibold text-primary tabular-nums">
                         {unit.unitCode}
                       </span>
                       <span className="text-[12px] text-ink-muted">

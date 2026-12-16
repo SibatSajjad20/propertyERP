@@ -72,7 +72,7 @@ export function CompanySettingsScreen({
               </Label>
               <Input
                 id="bank-name"
-                placeholder="e.g. Meezan Bank Limited"
+                placeholder="e.g. United Bank Limited (UBL)"
                 value={bankName}
                 onChange={(e) => setBankName(e.target.value)}
               />
@@ -83,7 +83,7 @@ export function CompanySettingsScreen({
               </Label>
               <Input
                 id="account-title"
-                placeholder="e.g. Sardar's Mall (Pvt) Ltd"
+                placeholder="e.g. ASSH Developers (Private) Limited"
                 value={accountTitle}
                 onChange={(e) => setAccountTitle(e.target.value)}
               />
@@ -94,7 +94,7 @@ export function CompanySettingsScreen({
               </Label>
               <Input
                 id="iban"
-                placeholder="PK00MEZN0000000000000000"
+                placeholder="PK35UNIL0109000299201412"
                 value={iban}
                 onChange={(e) => setIban(e.target.value.toUpperCase())}
                 className="font-sans font-medium tracking-wide uppercase"

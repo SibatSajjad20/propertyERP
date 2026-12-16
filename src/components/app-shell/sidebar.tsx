@@ -5,6 +5,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
 import {
+  AddressBook,
   CaretUpDown,
   CaretRight,
   CaretDown,
@@ -61,6 +62,7 @@ const navIcons: Record<
   "/settings/users": Users,
   "/settings/company": Bank,
   "/audit": ClipboardText,
+  "/customers": AddressBook,
   "/bookings": Receipt,
   "/reservations": ClockCountdown,
   "/installments": CalendarDots,

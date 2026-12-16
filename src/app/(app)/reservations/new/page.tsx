@@ -1,5 +1,6 @@
 import { getCachedInventoryFilterOptions } from "@/features/units/queries";
 import { getSelectableUnits } from "@/features/sales/queries";
+import { getClientPrefill } from "@/features/customers/queries";
 import { ReservationWizard } from "@/features/sales/components/reservation-wizard";
 import { requireSession } from "@/lib/auth";
 import { assertCan } from "@/lib/permissions";
@@ -18,10 +19,12 @@ export default async function NewReservationPage({
 
   const params = await searchParams;
   const unitId = typeof params.unitId === "string" ? params.unitId : undefined;
+  const clientId = typeof params.clientId === "string" ? params.clientId : undefined;
 
-  const [options, units] = await Promise.all([
+  const [options, units, clientPrefill] = await Promise.all([
     getCachedInventoryFilterOptions(),
     unitId ? getSelectableUnits({ unitId }) : Promise.resolve([]),
+    clientId ? getClientPrefill(clientId) : null,
   ]);
 
   return (
@@ -30,6 +33,8 @@ export default async function NewReservationPage({
       floors={options.floors}
       categories={options.categories}
       preselectedUnitId={unitId}
+      initialClient={clientPrefill?.initialClient}
+      initialNextOfKin={clientPrefill?.initialNextOfKin}
     />
   );
 }

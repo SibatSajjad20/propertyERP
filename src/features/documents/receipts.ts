@@ -8,7 +8,9 @@ import { allocateReceiptNumber } from "@/features/sales/document-numbers";
 import { getBookingDetail, getSoldDetail } from "@/features/sales/queries";
 import { effectivePricingArea, formatUnitDisplayCode } from "@/lib/area";
 import { requireSession } from "@/lib/auth";
+import { COMPANY_BANK_ACCOUNTS, PRIMARY_BANK_ACCOUNT } from "@/lib/company-banks";
 import { NotFoundError, ValidationError } from "@/lib/errors";
+import { computeRatePerSqft, summarizePricing } from "@/lib/money";
 import { assertCan } from "@/lib/permissions";
 import {
   DEFAULT_BOOKING_OFFICE,
@@ -44,7 +46,11 @@ export async function getCompanySettingsRow() {
   if (row) return row;
   const [created] = await db
     .insert(companySettings)
-    .values({ bankName: "", accountTitle: "", iban: "" })
+    .values({
+      bankName: PRIMARY_BANK_ACCOUNT.bankName,
+      accountTitle: PRIMARY_BANK_ACCOUNT.accountTitle,
+      iban: PRIMARY_BANK_ACCOUNT.iban,
+    })
     .returning();
   return created!;
 }
@@ -206,6 +212,16 @@ export async function buildBookingReceiptPdf(
     createdBy: session.user.id,
   });
 
+  const bookingPricingArea = String(
+    effectivePricingArea(data.booking.grossAreaSqft, data.booking.netAreaSqft),
+  );
+  const bookingPricing = summarizePricing({
+    listPricePkr: data.booking.listPrice,
+    netPricePkr: data.booking.netPrice,
+    areaSqft: bookingPricingArea,
+    listRatePerSqftPkr: String(data.booking.ratePerSqftPkr),
+  });
+
   const props: DownPaymentReceiptProps = {
     receiptNo,
     printDate: printDateLabel(),
@@ -215,10 +231,11 @@ export async function buildBookingReceiptPdf(
     unitCode: formatUnitDisplayCode(data.booking.unitCode, data.booking.categoryName),
     floorName: data.booking.floorName,
     unitType: data.booking.categoryName,
-    netAreaSqft: String(
-      effectivePricingArea(data.booking.grossAreaSqft, data.booking.netAreaSqft),
-    ),
-    ratePerSqftPkr: String(data.booking.ratePerSqftPkr),
+    netAreaSqft: bookingPricingArea,
+    ratePerSqftPkr:
+      bookingPricing.discountedRatePerSqftPkr ??
+      bookingPricing.baseRatePerSqftPkr ??
+      String(data.booking.ratePerSqftPkr),
     totalPrice: data.booking.netPrice,
     installmentType:
       totals.plan.kind === "FULL" ? "Full" : installmentTypeLabel(data.booking.plan),
@@ -235,9 +252,12 @@ export async function buildBookingReceiptPdf(
     clientEmail: data.booking.clientEmail || "—",
     clientPhone: data.booking.clientPhone,
     clientAddress: data.booking.homeAddress,
-    bankName: settings.bankName,
-    accountTitle: settings.accountTitle,
-    iban: settings.iban,
+    bankName:
+      settings.bankName || COMPANY_BANK_ACCOUNTS.map((b) => b.bankName).join(" / "),
+    accountTitle: settings.accountTitle || PRIMARY_BANK_ACCOUNT.accountTitle,
+    iban:
+      settings.iban ||
+      COMPANY_BANK_ACCOUNTS.map((b) => `${b.shortName}: ${b.iban}`).join(" | "),
     downPaymentLabel: totals.plan.percentLabel,
     downPaymentRequired: totals.plan.required,
     totalReceived: totals.received,
@@ -297,6 +317,12 @@ export async function buildSaleReceiptPdf(saleId: string, signatoryId?: string |
     createdBy: session.user.id,
   });
 
+  const salePricingArea = String(
+    effectivePricingArea(sale.grossAreaSqft, sale.netAreaSqft),
+  );
+  const effectiveSaleRate =
+    computeRatePerSqft(sale.salePrice, salePricingArea) ?? String(sale.ratePerSqftPkr);
+
   const props: DownPaymentReceiptProps = {
     receiptNo,
     printDate: printDateLabel(),
@@ -306,8 +332,8 @@ export async function buildSaleReceiptPdf(saleId: string, signatoryId?: string |
     unitCode: formatUnitDisplayCode(sale.unitCode, sale.categoryName),
     floorName: sale.floorName,
     unitType: sale.categoryName,
-    netAreaSqft: String(effectivePricingArea(sale.grossAreaSqft, sale.netAreaSqft)),
-    ratePerSqftPkr: String(sale.ratePerSqftPkr),
+    netAreaSqft: salePricingArea,
+    ratePerSqftPkr: effectiveSaleRate,
     totalPrice: sale.salePrice,
     installmentType: "Full",
     perInstallment: "0.00",
@@ -322,9 +348,12 @@ export async function buildSaleReceiptPdf(saleId: string, signatoryId?: string |
     clientEmail: sale.clientEmail || "—",
     clientPhone: sale.clientPhone,
     clientAddress: sale.homeAddress,
-    bankName: settings.bankName,
-    accountTitle: settings.accountTitle,
-    iban: settings.iban,
+    bankName:
+      settings.bankName || COMPANY_BANK_ACCOUNTS.map((b) => b.bankName).join(" / "),
+    accountTitle: settings.accountTitle || PRIMARY_BANK_ACCOUNT.accountTitle,
+    iban:
+      settings.iban ||
+      COMPANY_BANK_ACCOUNTS.map((b) => `${b.shortName}: ${b.iban}`).join(" | "),
     downPaymentLabel: "Full",
     downPaymentRequired: totals.plan.required,
     totalReceived: totals.received,

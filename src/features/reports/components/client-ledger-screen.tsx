@@ -385,6 +385,15 @@ function ClientLedgerScreenInner({
     window.open(url, "_blank");
   }
 
+  function handlePrintShortStatement() {
+    if (!currentClientId) return;
+    const params = new URLSearchParams(searchParams.toString());
+    params.set("mode", "print");
+    params.set("variant", "short");
+    const url = `/api/documents/client-ledger/${currentClientId}/pdf?${params.toString()}`;
+    window.open(url, "_blank");
+  }
+
   function handleDownloadPdf() {
     if (!currentClientId) return;
     const params = new URLSearchParams(searchParams.toString());
@@ -445,6 +454,16 @@ function ClientLedgerScreenInner({
                     <span>Overdue Notice</span>
                   </Button>
                 )}
+                <Button
+                  variant="secondary"
+                  size="md"
+                  onClick={handlePrintShortStatement}
+                  title="Print concise statement with paid installments itemized and unpaid installments consolidated into one row"
+                  className="gap-1.5"
+                >
+                  <Printer weight="light" className="size-4" />
+                  <span>Print Statement</span>
+                </Button>
                 <Button
                   variant="secondary"
                   size="md"

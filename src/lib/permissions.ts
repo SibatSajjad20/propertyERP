@@ -52,6 +52,8 @@ export const actions = [
   "commissions.read",
   "commissions.manage",
   "commissions.void",
+  "customers.read",
+  "customers.manage",
   "settings.manage",
 ] as const;
 
@@ -118,6 +120,8 @@ const matrix: Record<Action, readonly UserRole[]> = {
   "commissions.read": allRoles,
   "commissions.manage": allRoles,
   "commissions.void": ["ADMIN"],
+  "customers.read": allRoles,
+  "customers.manage": ["ADMIN"],
   "settings.manage": ["ADMIN"],
 };
 

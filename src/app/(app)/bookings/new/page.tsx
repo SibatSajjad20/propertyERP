@@ -1,4 +1,5 @@
 import { getReservationDetail, getSelectableUnits } from "@/features/sales/queries";
+import { getClientPrefill } from "@/features/customers/queries";
 import { getCachedInventoryFilterOptions } from "@/features/units/queries";
 import { BookingWizard } from "@/features/sales/components/booking-wizard";
 import { requireSession } from "@/lib/auth";
@@ -22,10 +23,11 @@ export default async function NewBookingPage({
   const reservationId =
     typeof params.reservationId === "string" ? params.reservationId : undefined;
 
-  const [units, options, resData] = await Promise.all([
+  const [units, options, resData, clientPrefill] = await Promise.all([
     unitId ? getSelectableUnits({ unitId, clientId }) : Promise.resolve([]),
     getCachedInventoryFilterOptions(),
     reservationId ? getReservationDetail(reservationId) : null,
+    !reservationId && clientId ? getClientPrefill(clientId) : null,
   ]);
 
   const initialClient = resData?.reservation
@@ -36,7 +38,9 @@ export default async function NewBookingPage({
         relationPrefix:
           resData.reservation.clientRelationPrefix === "W/O"
             ? ("W/O" as const)
-            : ("S/O" as const),
+            : resData.reservation.clientRelationPrefix === "D/O"
+              ? ("D/O" as const)
+              : ("S/O" as const),
         relationName: resData.reservation.clientRelationName,
         cnic: resData.reservation.clientCnic,
         phone: resData.reservation.clientPhone,
@@ -47,7 +51,7 @@ export default async function NewBookingPage({
         homeAddress: resData.reservation.homeAddress,
         postalAddress: resData.reservation.postalAddress,
       }
-    : undefined;
+    : clientPrefill?.initialClient;
 
   const initialNextOfKin = resData?.nextOfKin
     ? {
@@ -63,7 +67,7 @@ export default async function NewBookingPage({
         phone: resData.nextOfKin.phone,
         address: resData.nextOfKin.address ?? "",
       }
-    : undefined;
+    : clientPrefill?.initialNextOfKin;
 
   return (
     <BookingWizard

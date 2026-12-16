@@ -2,6 +2,7 @@
 import { Document, Image, Page, Text, View } from "@react-pdf/renderer";
 import { formatPkr, summarizePricing } from "@/lib/money";
 import { effectivePricingArea, formatUnitDisplayCode } from "@/lib/area";
+import { COMPANY_BANK_ACCOUNTS } from "@/lib/company-banks";
 import { BOOKING_FORM_CONTENT, COMPANY_LEGAL_NAME } from "../booking-form-content";
 import { pdfStyles, BRAND, INK, MUTED, BG_LIGHT, BG_WHITE } from "./styles";
 import { SARDARS_MALL_MARK_DATA_URL } from "./logo-base64";
@@ -356,47 +357,21 @@ export function FormalFormPdf(props: FormPdfProps) {
               <GridField
                 label="Rate / Sq Ft"
                 value={
-                  pricingSummary.baseRatePerSqftPkr
-                    ? formatPkr(pricingSummary.baseRatePerSqftPkr)
+                  (pricingSummary.discountedRatePerSqftPkr ??
+                  pricingSummary.baseRatePerSqftPkr)
+                    ? formatPkr(
+                        (pricingSummary.discountedRatePerSqftPkr ??
+                          pricingSummary.baseRatePerSqftPkr)!,
+                      )
                     : "—"
                 }
               />
               <GridField
-                label={
-                  pricingSummary.hasDiscount
-                    ? "Actual / List Price (PKR)"
-                    : "Total Unit Price (PKR)"
-                }
-                value={formatPkr(
-                  pricingSummary.hasDiscount
-                    ? pricingSummary.listPricePkr
-                    : props.payment.netPrice,
-                )}
-                isPrice={!pricingSummary.hasDiscount}
+                label="Total Unit Price (PKR)"
+                value={formatPkr(props.payment.netPrice)}
+                isPrice
               />
             </View>
-            {pricingSummary.hasDiscount && (
-              <View style={pdfStyles.fieldRow}>
-                <GridField
-                  label="Discount Allowed"
-                  value={`- ${formatPkr(pricingSummary.discountAmountPkr)} (${pricingSummary.discountPercent}%)`}
-                />
-                <GridField
-                  label="Discounted Rate / Sq Ft"
-                  value={
-                    pricingSummary.discountedRatePerSqftPkr
-                      ? formatPkr(pricingSummary.discountedRatePerSqftPkr)
-                      : "—"
-                  }
-                  isPrice
-                />
-                <GridField
-                  label="Net Price After Discount (PKR)"
-                  value={formatPkr(pricingSummary.netPricePkr)}
-                  isPrice
-                />
-              </View>
-            )}
             <View style={[pdfStyles.fieldRow, { marginBottom: 0 }]}>
               <GridField
                 label="Down Payment Amount"
@@ -660,15 +635,8 @@ export function FormalFormPdf(props: FormPdfProps) {
           {/* KPI Overview Tiles */}
           <View style={pdfStyles.kpiGrid}>
             <View style={pdfStyles.kpiCard}>
-              <Text style={pdfStyles.kpiLabel}>
-                {pricingSummary.hasDiscount ? "Net Unit Price" : "Total Unit Price"}
-              </Text>
+              <Text style={pdfStyles.kpiLabel}>Total Unit Price</Text>
               <Text style={pdfStyles.kpiValue}>{formatPkr(props.payment.netPrice)}</Text>
-              {pricingSummary.hasDiscount && (
-                <Text style={{ fontSize: 6, color: MUTED, marginTop: 1 }}>
-                  {`List ${formatPkr(pricingSummary.listPricePkr)} (-${formatPkr(pricingSummary.discountAmountPkr)})`}
-                </Text>
-              )}
             </View>
             <View style={pdfStyles.kpiCard}>
               <Text style={pdfStyles.kpiLabel}>Down Payment</Text>
@@ -824,18 +792,57 @@ export function FormalFormPdf(props: FormPdfProps) {
           </View>
 
           {/* Official Payment Instructions */}
-          <View style={pdfStyles.instructionBox}>
+          <View style={pdfStyles.instructionBox} wrap={false}>
             <Text style={pdfStyles.instructionTitle}>
               Payment Instructions & Banking Channels
             </Text>
-            <Text style={pdfStyles.instructionText}>
-              • Beneficiary Name:{" "}
-              <Text style={{ fontWeight: 700 }}>{COMPANY_LEGAL_NAME}</Text> | Bank: Habib
-              Bank Limited (HBL) / Meezan Bank.
-            </Text>
+            <View style={{ flexDirection: "row", gap: 8, marginBottom: 5 }}>
+              {COMPANY_BANK_ACCOUNTS.map((bank) => (
+                <View
+                  key={bank.id}
+                  style={{
+                    flex: 1,
+                    backgroundColor: BG_WHITE,
+                    borderWidth: 0.6,
+                    borderColor: "#CBD5E1",
+                    borderRadius: 4,
+                    padding: 5,
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontSize: 7.2,
+                      fontWeight: 700,
+                      color: BRAND,
+                      marginBottom: 2,
+                    }}
+                  >
+                    {bank.bankName}
+                  </Text>
+                  <Text style={pdfStyles.instructionText}>
+                    Acc Title:{" "}
+                    <Text style={{ fontWeight: 700 }}>{bank.accountTitle}</Text>
+                  </Text>
+                  <Text style={pdfStyles.instructionText}>
+                    Acc #: <Text style={{ fontWeight: 700 }}>{bank.accountNo}</Text> |
+                    Code: {bank.branchCode}
+                  </Text>
+                  <Text style={pdfStyles.instructionText}>Branch: {bank.branch}</Text>
+                  <Text style={pdfStyles.instructionText}>
+                    IBAN: <Text style={{ fontWeight: 700 }}>{bank.iban}</Text>
+                  </Text>
+                  {bank.swiftCode ? (
+                    <Text style={pdfStyles.instructionText}>
+                      SWIFT Code: {bank.swiftCode}
+                    </Text>
+                  ) : null}
+                </View>
+              ))}
+            </View>
             <Text style={pdfStyles.instructionText}>
               • All installment payments must be deposited on or before the due date via
-              Crossed Cheque, Demand Draft, or Pay Order.
+              Crossed Cheque, Demand Draft, Pay Order, or Bank Transfer into either of the
+              designated accounts above.
             </Text>
             <Text style={pdfStyles.instructionText}>
               • Please write the Unit Unique No ({props.unit.unitCode}) and Application

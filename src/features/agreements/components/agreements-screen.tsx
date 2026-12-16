@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import {
   DownloadSimple,
+  FileText,
   MagnifyingGlass,
   Plus,
   Printer,
@@ -16,6 +17,7 @@ import { PageHeader } from "@/components/page-header";
 import { StatStrip, StatCell } from "@/components/ui/stat-strip";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import type { AgreementCandidate, AgreementListItem } from "../queries";
+import { UploadSignedAgreementDialog } from "./upload-signed-agreement-dialog";
 
 interface AgreementsScreenProps {
   agreements: AgreementListItem[];
@@ -30,6 +32,48 @@ export function AgreementsScreen({
 }: AgreementsScreenProps) {
   const [search, setSearch] = React.useState("");
   const [statusFilter, setStatusFilter] = React.useState("ALL");
+  const [uploadDialogOpen, setUploadDialogOpen] = React.useState(false);
+  const [uploadTargetAgreementId, setUploadTargetAgreementId] = React.useState<
+    string | null
+  >(null);
+
+  const agreementOptions = React.useMemo(
+    () =>
+      initialAgreements.map((a) => ({
+        id: a.id,
+        agreementNo: a.agreementNo,
+        unitDisplay: a.unitDisplay,
+        clientName: a.clientName,
+        hasSignedCopy: a.hasSignedCopy,
+        signedFileName: a.signedFileName,
+      })),
+    [initialAgreements],
+  );
+
+  const candidateOptions = React.useMemo(() => {
+    const existingBookingIds = new Set(
+      initialAgreements.map((a) => a.bookingId).filter(Boolean),
+    );
+    const existingSaleIds = new Set(
+      initialAgreements.map((a) => a.saleId).filter(Boolean),
+    );
+    return candidates
+      .filter((c) =>
+        c.kind === "BOOKING" ? !existingBookingIds.has(c.id) : !existingSaleIds.has(c.id),
+      )
+      .map((c) => ({
+        kind: c.kind,
+        id: c.id,
+        refNo: c.refNo,
+        unitDisplay: c.unitDisplay,
+        clientName: c.clientName,
+      }));
+  }, [candidates, initialAgreements]);
+
+  function openUploadDialog(agreementId: string | null = null) {
+    setUploadTargetAgreementId(agreementId);
+    setUploadDialogOpen(true);
+  }
 
   const signedCount = initialAgreements.filter(
     (a) => a.status === "SIGNED_UPLOADED",
@@ -57,12 +101,23 @@ export function AgreementsScreen({
         title="Agreements"
         description="Maintain customer-wise Sale & Purchase Agreements linked to bookings and units. View, download, print, and upload signed copies."
         actions={
-          <Button variant="primary" size="md" asChild>
-            <Link href="/agreements/new">
-              <Plus weight="light" className="size-4" />
-              New Agreement
-            </Link>
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="secondary"
+              size="md"
+              onClick={() => openUploadDialog(null)}
+              disabled={agreementOptions.length === 0 && candidateOptions.length === 0}
+            >
+              <UploadSimple weight="light" className="size-4" />
+              Upload Signed Agreement
+            </Button>
+            <Button variant="primary" size="md" asChild>
+              <Link href="/agreements/new">
+                <Plus weight="light" className="size-4" />
+                New Agreement
+              </Link>
+            </Button>
+          </div>
         }
       />
 
@@ -241,9 +296,22 @@ export function AgreementsScreen({
                             <DownloadSimple weight="light" className="size-3.5" />
                           </a>
                         </Button>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => openUploadDialog(row.id)}
+                          title={
+                            row.hasSignedCopy
+                              ? "Replace scanned signed agreement"
+                              : "Upload scanned signed agreement"
+                          }
+                        >
+                          <UploadSimple weight="light" className="size-3.5" />
+                          {row.hasSignedCopy ? "Replace Signed" : "Upload Signed"}
+                        </Button>
                         <Button variant="secondary" size="sm" asChild>
                           <Link href={`/agreements/${row.id}` as never}>
-                            <UploadSimple weight="light" className="size-3.5" />
+                            <FileText weight="light" className="size-3.5" />
                             Manage
                           </Link>
                         </Button>
@@ -256,6 +324,13 @@ export function AgreementsScreen({
           </table>
         </div>
       </div>
+      <UploadSignedAgreementDialog
+        open={uploadDialogOpen}
+        onOpenChange={setUploadDialogOpen}
+        agreements={agreementOptions}
+        candidates={candidateOptions}
+        initialAgreementId={uploadTargetAgreementId}
+      />
     </div>
   );
 }

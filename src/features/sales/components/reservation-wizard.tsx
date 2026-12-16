@@ -39,6 +39,8 @@ interface ReservationWizardProps {
   floors: { id: string; name: string }[];
   categories: { id: string; name: string }[];
   preselectedUnitId?: string;
+  initialClient?: Partial<ClientInput>;
+  initialNextOfKin?: Partial<NextOfKinInput>;
 }
 
 const DURATION_PRESETS = [
@@ -54,6 +56,8 @@ export function ReservationWizard({
   floors,
   categories,
   preselectedUnitId,
+  initialClient,
+  initialNextOfKin,
 }: ReservationWizardProps) {
   const router = useRouter();
   const [selectedUnit, setSelectedUnit] = React.useState<SelectableUnit | null>(() => {
@@ -66,28 +70,28 @@ export function ReservationWizard({
   );
 
   const [client, setClient] = React.useState<ClientInput>({
-    title: "Mr",
-    fullName: "",
-    relationPrefix: "S/O",
-    relationName: "",
-    cnic: "",
-    phone: "",
-    phoneOffice: "",
-    phoneRes: "",
-    mobile2: "",
-    email: "",
-    homeAddress: "",
-    postalAddress: "",
+    title: initialClient?.title ?? "Mr",
+    fullName: initialClient?.fullName ?? "",
+    relationPrefix: initialClient?.relationPrefix ?? "S/O",
+    relationName: initialClient?.relationName ?? "",
+    cnic: initialClient?.cnic ?? "",
+    phone: initialClient?.phone ?? "",
+    phoneOffice: initialClient?.phoneOffice ?? "",
+    phoneRes: initialClient?.phoneRes ?? "",
+    mobile2: initialClient?.mobile2 ?? "",
+    email: initialClient?.email ?? "",
+    homeAddress: initialClient?.homeAddress ?? "",
+    postalAddress: initialClient?.postalAddress ?? "",
   });
 
   const [nextOfKin, setNextOfKin] = React.useState<NextOfKinInput>({
-    name: "",
-    relationPrefix: "S/O",
-    relationName: "",
-    relation: "",
-    cnic: "",
-    phone: "",
-    address: "",
+    name: initialNextOfKin?.name ?? "",
+    relationPrefix: initialNextOfKin?.relationPrefix ?? "S/O",
+    relationName: initialNextOfKin?.relationName ?? "",
+    relation: initialNextOfKin?.relation ?? "",
+    cnic: initialNextOfKin?.cnic ?? "",
+    phone: initialNextOfKin?.phone ?? "",
+    address: initialNextOfKin?.address ?? "",
   });
 
   const [durationDays, setDurationDays] = React.useState(7);

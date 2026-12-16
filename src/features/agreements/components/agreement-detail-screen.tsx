@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowSquareOut,
@@ -22,11 +21,11 @@ import { Label } from "@/components/ui/label";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Textarea } from "@/components/ui/textarea";
 import { formatPkr } from "@/lib/money";
+import { updateAgreement } from "../actions";
 import {
-  completeSignedAgreementUpload,
-  createSignedAgreementUploadUrl,
-  updateAgreement,
-} from "../actions";
+  SIGNED_AGREEMENT_ACCEPT,
+  uploadSignedAgreementFile,
+} from "../upload-signed-agreement";
 import type { getAgreementDetail } from "../queries";
 
 type AgreementDetailData = NonNullable<Awaited<ReturnType<typeof getAgreementDetail>>>;
@@ -81,34 +80,12 @@ export function AgreementDetailScreen({ data }: { data: AgreementDetailData }) {
 
   async function handleUploadSignedFile(file: File | null) {
     if (!file) return;
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error("Signed agreement file must be under 5 MB.");
-      return;
-    }
     setUploading(true);
     try {
-      const uploadMeta = await createSignedAgreementUploadUrl({
-        agreementId: agreement.id,
-        mimeType: file.type,
-        fileName: file.name,
-        sizeBytes: file.size,
-      });
-
-      const putRes = await fetch(uploadMeta.uploadUrl, {
-        method: "PUT",
-        headers: { "Content-Type": file.type },
-        body: file,
-      });
-      if (!putRes.ok) {
-        throw new Error("Failed to upload signed agreement to storage.");
-      }
-
-      await completeSignedAgreementUpload({
-        agreementId: agreement.id,
-        storagePath: uploadMeta.storagePath,
-        mimeType: file.type,
-        fileName: file.name,
-      });
+      await uploadSignedAgreementFile(
+        { kind: "AGREEMENT", agreementId: agreement.id },
+        file,
+      );
       toast.success("Signed agreement uploaded successfully!");
       router.refresh();
     } catch (err) {
@@ -279,7 +256,7 @@ export function AgreementDetailScreen({ data }: { data: AgreementDetailData }) {
                 </span>
                 <input
                   type="file"
-                  accept="application/pdf,image/jpeg,image/png,image/webp"
+                  accept={SIGNED_AGREEMENT_ACCEPT}
                   className="hidden"
                   disabled={uploading}
                   onChange={(e) => {

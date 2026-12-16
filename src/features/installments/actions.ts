@@ -21,7 +21,7 @@ import {
   invalidateNavCountsCache,
 } from "@/features/dashboard/queries";
 import { recalculateInstallmentAllocations, validateReschedule } from "./calculator";
-import { calculateInstallmentSurcharge } from "./surcharge";
+import { calculateInstallmentSurcharge, summarizeBookingSurcharges } from "./surcharge";
 import { getClientProfileWithBookings, searchInstallmentsClients } from "./queries";
 import {
   editPaymentSchema,
@@ -256,21 +256,34 @@ export async function recordInstallmentPayment(input: unknown) {
       .orderBy(asc(payments.id))
       .for("update");
 
-    // Auto-detect category from first unpaid installment if caller didn't pick one explicitly
+    // Auto-detect category from booking / first unpaid installment if caller didn't pick one explicitly
+    const downPaymentPaisa = parseDecimal(booking.downPayment || "0");
+    const isDownPaymentSettled = parseDecimal(booking.paidTotal) >= downPaymentPaisa;
+
     let paymentCategory = parsed.category;
-    if (!paymentCategory) {
-      const oldestUnpaid = allInstRows.find(
-        (i) =>
-          i.status !== "CANCELLED" && parseDecimal(i.paidAmount) < parseDecimal(i.amount),
+    if (paymentCategory === "DOWN_PAYMENT" && isDownPaymentSettled) {
+      throw new ValidationError(
+        "Down payment is already fully paid for this booking. Please choose Installment or another payment category.",
       );
-      if (oldestUnpaid?.type === "BALLOON") {
-        paymentCategory = "BALLOON";
-      } else if (oldestUnpaid?.type === "POSSESSION") {
-        paymentCategory = "POSSESSION";
-      } else if (oldestUnpaid?.type === "POST_POSSESSION") {
-        paymentCategory = "POST_POSSESSION";
+    }
+    if (!paymentCategory) {
+      if (!isDownPaymentSettled) {
+        paymentCategory = "DOWN_PAYMENT";
       } else {
-        paymentCategory = "INSTALLMENT";
+        const oldestUnpaid = allInstRows.find(
+          (i) =>
+            i.status !== "CANCELLED" &&
+            parseDecimal(i.paidAmount) < parseDecimal(i.amount),
+        );
+        if (oldestUnpaid?.type === "BALLOON") {
+          paymentCategory = "BALLOON";
+        } else if (oldestUnpaid?.type === "POSSESSION") {
+          paymentCategory = "POSSESSION";
+        } else if (oldestUnpaid?.type === "POST_POSSESSION") {
+          paymentCategory = "POST_POSSESSION";
+        } else {
+          paymentCategory = "INSTALLMENT";
+        }
       }
     }
 
@@ -286,6 +299,29 @@ export async function recordInstallmentPayment(input: unknown) {
         : surchargePaisa > totalAmountPaisa
           ? totalAmountPaisa
           : surchargePaisa;
+
+    if (paymentCategory === "SURCHARGE" || effectiveSurchargePaisa > 0n) {
+      const surchargeSummary = summarizeBookingSurcharges(
+        allInstRows,
+        booking.surchargeExempt,
+        paidAt,
+      );
+      const totalSurchargeDuePaisa = parseDecimal(surchargeSummary.totalNetDuePkr);
+
+      if (paymentCategory === "SURCHARGE" && totalSurchargeDuePaisa <= 0n) {
+        throw new ValidationError(
+          booking.surchargeExempt
+            ? "This booking is exempt from late payment surcharge."
+            : "No surcharge is currently due on this booking.",
+        );
+      }
+
+      if (effectiveSurchargePaisa > totalSurchargeDuePaisa) {
+        throw new ValidationError(
+          `Surcharge amount (Rs ${formatDecimal(effectiveSurchargePaisa)}) exceeds applicable surcharge due (Rs ${formatDecimal(totalSurchargeDuePaisa)}).`,
+        );
+      }
+    }
 
     const principalPaisa =
       paymentCategory === "SURCHARGE" ? 0n : totalAmountPaisa - effectiveSurchargePaisa;
@@ -303,6 +339,10 @@ export async function recordInstallmentPayment(input: unknown) {
     const receiptNo = await allocatePaymentReceiptNumber(tx, paidAt);
     const proof = resolveOptionalPaymentProof(parsed.proofPath, parsed.proofMimeType);
 
+    const isCashMethod = parsed.method === "CASH";
+    const normalizedChequeNo = isCashMethod ? null : parsed.chequeNo?.trim() || null;
+    const normalizedBank = isCashMethod ? null : parsed.bank?.trim() || null;
+
     // Insert payment record
     const [newPayment] = await tx
       .insert(payments)
@@ -314,9 +354,9 @@ export async function recordInstallmentPayment(input: unknown) {
         amount: parsed.amountPkr,
         surchargeAmount: formatDecimal(effectiveSurchargePaisa),
         method: parsed.method,
-        chequeNo: parsed.chequeNo?.trim() || null,
-        bank: parsed.bank?.trim() || null,
-        reference: parsed.notes?.trim() || parsed.chequeNo?.trim() || null,
+        chequeNo: normalizedChequeNo,
+        bank: normalizedBank,
+        reference: parsed.notes?.trim() || normalizedChequeNo || null,
         paidAt,
         proofPath: proof.proofPath,
         proofMimeType: proof.proofMimeType,

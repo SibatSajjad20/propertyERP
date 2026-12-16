@@ -1,5 +1,6 @@
 import { getCachedInventoryFilterOptions } from "@/features/units/queries";
 import { getSelectableUnits } from "@/features/sales/queries";
+import { getClientPrefill } from "@/features/customers/queries";
 import { DirectSaleScreen } from "@/features/sales/components/direct-sale-screen";
 import { requireSession } from "@/lib/auth";
 import { assertCan } from "@/lib/permissions";
@@ -18,10 +19,12 @@ export default async function NewDirectSalePage({
 
   const params = await searchParams;
   const unitId = typeof params.unitId === "string" ? params.unitId : undefined;
+  const clientId = typeof params.clientId === "string" ? params.clientId : undefined;
 
-  const [options, units] = await Promise.all([
+  const [options, units, clientPrefill] = await Promise.all([
     getCachedInventoryFilterOptions(),
     unitId ? getSelectableUnits({ unitId }) : Promise.resolve([]),
+    clientId ? getClientPrefill(clientId) : null,
   ]);
 
   return (
@@ -31,6 +34,9 @@ export default async function NewDirectSalePage({
       categories={options.categories}
       role={session.user.role}
       preselectedUnitId={unitId}
+      preselectedClientId={clientId}
+      initialClient={clientPrefill?.initialClient}
+      initialNextOfKin={clientPrefill?.initialNextOfKin}
     />
   );
 }

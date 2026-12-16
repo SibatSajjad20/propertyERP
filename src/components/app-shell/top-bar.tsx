@@ -20,6 +20,7 @@ export interface TopBarProps {
 
 const BREADCRUMB_ROUTES: Record<string, Route> = {
   Units: "/inventory" as Route,
+  Customers: "/customers" as Route,
   Bookings: "/bookings" as Route,
   Reservations: "/reservations" as Route,
   Agreements: "/agreements" as Route,
@@ -55,6 +56,12 @@ function getBreadcrumbSegments(pathname: string): { parents: string[]; current: 
   }
   if (pathname === "/import" || pathname.startsWith("/import")) {
     return { parents: [], current: "Import" };
+  }
+  if (pathname === "/customers") {
+    return { parents: ["Sales"], current: "Customers" };
+  }
+  if (pathname.startsWith("/customers/")) {
+    return { parents: ["Sales", "Customers"], current: "Client Profile" };
   }
   if (pathname === "/bookings") {
     return { parents: ["Sales"], current: "Bookings" };

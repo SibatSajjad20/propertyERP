@@ -45,16 +45,20 @@ export async function GET(
 
     const mode =
       request.nextUrl.searchParams.get("mode") === "print" ? "print" : "download";
+    const variant =
+      request.nextUrl.searchParams.get("variant") === "short" ? "short" : "full";
     const download = request.nextUrl.searchParams.get("download") === "1";
     const disposition = download ? "attachment" : "inline";
 
-    const pdfBuffer = await renderToBuffer(ClientLedgerPdf({ data, mode }));
+    const pdfBuffer = await renderToBuffer(ClientLedgerPdf({ data, mode, variant }));
     const stamp = new Date().toISOString().slice(0, 10);
     const unitTag = data.selectedUnitDetails?.unitCode
       ? `-${data.selectedUnitDetails.unitCode}`
       : "";
+    const docPrefix =
+      variant === "short" ? "sardars-mall-short-statement" : "sardars-mall-statement";
     const filename = sanitizeDownloadFilename(
-      `sardars-mall-statement-${data.client.fullName}${unitTag}-${stamp}.pdf`,
+      `${docPrefix}-${data.client.fullName}${unitTag}-${stamp}.pdf`,
     );
 
     return new NextResponse(new Uint8Array(pdfBuffer), {

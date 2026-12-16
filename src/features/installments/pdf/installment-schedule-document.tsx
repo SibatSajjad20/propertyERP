@@ -384,19 +384,15 @@ export function InstallmentSchedulePdf(props: InstallmentSchedulePdfProps) {
                 <Text style={styles.infoValue}>{pricingArea} Sq Ft</Text>
               </View>
             )}
-            {pricingSummary.baseRatePerSqftPkr && (
+            {(pricingSummary.discountedRatePerSqftPkr ??
+              pricingSummary.baseRatePerSqftPkr) && (
               <View style={styles.infoRow}>
                 <Text style={styles.infoLabel}>Rate / Sq Ft:</Text>
                 <Text style={styles.infoValue}>
-                  {formatPkr(pricingSummary.baseRatePerSqftPkr)}
-                </Text>
-              </View>
-            )}
-            {pricingSummary.hasDiscount && pricingSummary.discountedRatePerSqftPkr && (
-              <View style={styles.infoRow}>
-                <Text style={styles.infoLabel}>Discounted Rate / Sq Ft:</Text>
-                <Text style={[styles.infoValue, { color: "#0B558B" }]}>
-                  {formatPkr(pricingSummary.discountedRatePerSqftPkr)}
+                  {formatPkr(
+                    (pricingSummary.discountedRatePerSqftPkr ??
+                      pricingSummary.baseRatePerSqftPkr)!,
+                  )}
                 </Text>
               </View>
             )}
@@ -406,17 +402,10 @@ export function InstallmentSchedulePdf(props: InstallmentSchedulePdfProps) {
         {/* Financial KPI Summary */}
         <View style={styles.kpiRow}>
           <View style={styles.kpiTile}>
-            <Text style={styles.kpiLabel}>
-              {pricingSummary.hasDiscount ? "Net Price (After Discount)" : "Net Price"}
-            </Text>
+            <Text style={styles.kpiLabel}>Total Unit Price</Text>
             <Text style={[styles.kpiValue, { color: "#0F172A" }]}>
               {formatPkr(props.financials.netPrice)}
             </Text>
-            {pricingSummary.hasDiscount && (
-              <Text style={{ fontSize: 6.2, color: "#475569", marginTop: 2 }}>
-                {`List: ${formatPkr(pricingSummary.listPricePkr)} (-${formatPkr(pricingSummary.discountAmountPkr)}, ${pricingSummary.discountPercent}%)`}
-              </Text>
-            )}
           </View>
           <View style={styles.kpiTile}>
             <Text style={styles.kpiLabel}>Down Payment</Text>

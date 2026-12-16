@@ -3,6 +3,7 @@ import React from "react";
 import { Document, Font, Image, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
 import { SARDARS_MALL_MARK_DATA_URL } from "@/features/documents/pdf/logo-base64";
 import { COMPANY_LEGAL_NAME } from "@/features/documents/booking-form-content";
+import { COMPANY_BANK_ACCOUNTS } from "@/lib/company-banks";
 import { formatDecimal, formatPkr, parseDecimal } from "@/lib/money";
 import { pkrToWords } from "@/lib/number-to-words";
 import type { InvoiceLineItem } from "../invoice-breakdown";
@@ -807,9 +808,7 @@ function InvoicePage({
   const isCancelled = data.stamp.code === "CANCELLED" || data.stamp.code === "VOIDED";
   const isPaid = data.stamp.code === "PAID";
 
-  const hasBankDeposit = Boolean(
-    data.company?.bankName || data.company?.accountTitle || data.company?.iban,
-  );
+  const hasBankDeposit = true;
 
   // Contract standing metrics (shown when booking financials are resolved)
   const contractTotalPaisa = safePaisa(data.contractTotalPkr);
@@ -1321,24 +1320,39 @@ function InvoicePage({
           <>
             <View style={styles.bankCol}>
               <Text style={styles.closingHeading}>Payment Instructions</Text>
-              {data.company?.accountTitle ? (
-                <View style={styles.bankKvRow}>
-                  <Text style={styles.bankKvLabel}>Account title</Text>
-                  <Text style={styles.bankKvVal}>{data.company.accountTitle}</Text>
+              {COMPANY_BANK_ACCOUNTS.map((bank, idx) => (
+                <View
+                  key={bank.id}
+                  style={
+                    idx > 0
+                      ? {
+                          marginTop: 4,
+                          paddingTop: 4,
+                          borderTopWidth: 0.5,
+                          borderTopColor: PALETTE.ruleSoft,
+                        }
+                      : undefined
+                  }
+                >
+                  <View style={styles.bankKvRow}>
+                    <Text style={styles.bankKvLabel}>Bank</Text>
+                    <Text style={styles.bankKvVal}>
+                      {bank.bankName} ({bank.branchCode} — {bank.branch})
+                    </Text>
+                  </View>
+                  <View style={styles.bankKvRow}>
+                    <Text style={styles.bankKvLabel}>Account title</Text>
+                    <Text style={styles.bankKvVal}>{bank.accountTitle}</Text>
+                  </View>
+                  <View style={styles.bankKvRow}>
+                    <Text style={styles.bankKvLabel}>Acc # / IBAN</Text>
+                    <Text style={styles.bankKvVal}>
+                      {bank.accountNo} | {bank.iban}
+                      {bank.swiftCode ? ` | SWIFT: ${bank.swiftCode}` : ""}
+                    </Text>
+                  </View>
                 </View>
-              ) : null}
-              {data.company?.bankName ? (
-                <View style={styles.bankKvRow}>
-                  <Text style={styles.bankKvLabel}>Bank</Text>
-                  <Text style={styles.bankKvVal}>{data.company.bankName}</Text>
-                </View>
-              ) : null}
-              {data.company?.iban ? (
-                <View style={styles.bankKvRow}>
-                  <Text style={styles.bankKvLabel}>IBAN / Account</Text>
-                  <Text style={styles.bankKvVal}>{data.company.iban}</Text>
-                </View>
-              ) : null}
+              ))}
               <Text style={styles.bankRefNote}>
                 Quote Invoice {data.voucherNo} and Unit {data.unitCode} as payment
                 reference and share the deposit slip with the Accounts Office.

@@ -23,6 +23,7 @@ import {
 import { COMPANY_LEGAL_NAME } from "@/features/documents/booking-form-content";
 import { allocateReceiptNumber } from "@/features/sales/document-numbers";
 import { effectivePricingArea, formatUnitDisplayCode } from "@/lib/area";
+import { PRIMARY_BANK_ACCOUNT } from "@/lib/company-banks";
 import { NotFoundError, ValidationError } from "@/lib/errors";
 import { formatDecimal, parseDecimal } from "@/lib/money";
 import { sanitizeDownloadFilename } from "@/lib/http-filename";
@@ -108,9 +109,9 @@ async function getCompanyAndSignatory(signatoryId?: string | null) {
       projectName: "Sardar's Mall",
       legalName: COMPANY_LEGAL_NAME,
       address: DEFAULT_ADDRESS,
-      bankName: settings?.bankName || null,
-      accountTitle: settings?.accountTitle || null,
-      iban: settings?.iban || null,
+      bankName: settings?.bankName || PRIMARY_BANK_ACCOUNT.bankName,
+      accountTitle: settings?.accountTitle || PRIMARY_BANK_ACCOUNT.accountTitle,
+      iban: settings?.iban || PRIMARY_BANK_ACCOUNT.iban,
     },
     signatory,
   };

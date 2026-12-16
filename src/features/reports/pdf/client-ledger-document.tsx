@@ -1,13 +1,17 @@
 import React from "react";
 import { Document, Image, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
 import { isDueDatePassed } from "@/lib/datetime";
+import { COMPANY_BANK_ACCOUNTS } from "@/lib/company-banks";
 import { formatPkr } from "@/lib/money";
 import { SARDARS_MALL_MARK_DATA_URL } from "@/features/documents/pdf/logo-base64";
-import type { ClientLedgerReportData } from "../queries";
+import type { ClientLedgerReportData, ClientLedgerScheduleRow } from "../queries";
+
+export type ClientLedgerPdfVariant = "full" | "short";
 
 export interface ClientLedgerPdfProps {
   data: ClientLedgerReportData;
   mode?: "print" | "download";
+  variant?: ClientLedgerPdfVariant;
   asOfDate?: Date;
 }
 
@@ -481,7 +485,18 @@ function formatDateTime(date: Date) {
   return `${d} ${t}`;
 }
 
-function computeScheduleRowsWithBalance(
+export interface ComputedScheduleRow extends ClientLedgerScheduleRow {
+  dueAmt: number;
+  paidAmt: number;
+  hasPaidAmt: boolean;
+  isPaid: boolean;
+  balanceDue: number | null;
+  isSummary?: boolean;
+  seqLabel?: string;
+  dueDateEnd?: Date | string | null;
+}
+
+export function computeScheduleRowsWithBalance(
   scheduleRows: NonNullable<ClientLedgerReportData["scheduleRows"]>,
   asOfDate: Date = new Date(),
 ) {
@@ -489,13 +504,13 @@ function computeScheduleRowsWithBalance(
   let totalPaid = 0;
   let runningBal = 0;
 
-  const rows = scheduleRows.map((row) => {
+  const rows: ComputedScheduleRow[] = scheduleRows.map((row) => {
     const dueAmt = Number(row.amountPkr) || 0;
     const statusUpper = row.status?.toUpperCase() || "";
     const isPaid = statusUpper === "PAID";
     const isCancelled = statusUpper === "CANCELLED";
     const isOverdue = statusUpper === "OVERDUE";
-    const hasPaidAmt = row.paidAmountPkr && Number(row.paidAmountPkr) > 0;
+    const hasPaidAmt = Boolean(row.paidAmountPkr && Number(row.paidAmountPkr) > 0);
     const paidAmt = hasPaidAmt ? Number(row.paidAmountPkr) : isPaid ? dueAmt : 0;
 
     totalDue += dueAmt;
@@ -524,6 +539,128 @@ function computeScheduleRowsWithBalance(
     totalDue,
     totalPaid,
     totalBalanceDue: Math.max(0, totalDue - totalPaid),
+  };
+}
+
+function buildUnpaidSummaryRow(
+  rows: ComputedScheduleRow[],
+  options: {
+    seq: number;
+    type: string;
+    singularLabel: string;
+    pluralLabel: string;
+  },
+): ComputedScheduleRow {
+  let sumDueAmt = 0;
+  let sumSurcharge = 0;
+  let hasOverdue = false;
+
+  for (const row of rows) {
+    sumDueAmt += row.dueAmt;
+
+    const surchargeNum =
+      row.surchargePkr && row.surchargePkr !== "—" ? Number(row.surchargePkr) : 0;
+    if (!Number.isNaN(surchargeNum) && surchargeNum > 0) {
+      sumSurcharge += surchargeNum;
+    }
+
+    if (row.status?.toUpperCase() === "OVERDUE") {
+      hasOverdue = true;
+    }
+  }
+
+  const count = rows.length;
+  const label = `${count === 1 ? options.singularLabel : options.pluralLabel} (${count})`;
+  const firstDueDate = rows[0]!.dueDate;
+  const lastDueDate = rows[rows.length - 1]!.dueDate;
+
+  return {
+    seq: options.seq,
+    seqLabel: "—",
+    label,
+    type: options.type,
+    dueDate: firstDueDate,
+    dueDateEnd: count > 1 ? lastDueDate : null,
+    amountPkr: sumDueAmt.toFixed(2),
+    paidDate: null,
+    paidAmountPkr: null,
+    receiptNo: "—",
+    surchargePkr: sumSurcharge > 0 ? sumSurcharge.toFixed(2) : "—",
+    status: hasOverdue ? "OVERDUE" : "UNPAID",
+    dueAmt: sumDueAmt,
+    paidAmt: 0,
+    hasPaidAmt: false,
+    isPaid: false,
+    balanceDue: sumDueAmt,
+    isSummary: true,
+  };
+}
+
+export function condenseScheduleForShortStatement(
+  scheduleData: ReturnType<typeof computeScheduleRowsWithBalance>,
+) {
+  const itemizedRows: ComputedScheduleRow[] = [];
+  const unpaidRegularRows: ComputedScheduleRow[] = [];
+  const unpaidBalloonRows: ComputedScheduleRow[] = [];
+  const unpaidPossessionRows: ComputedScheduleRow[] = [];
+
+  for (const row of scheduleData.rows) {
+    const statusUpper = row.status?.toUpperCase() || "";
+    if (statusUpper === "CANCELLED" && row.paidAmt === 0) {
+      continue;
+    }
+    if (row.isPaid || row.paidAmt > 0) {
+      itemizedRows.push(row);
+    } else {
+      const typeUpper = row.type?.toUpperCase() || "";
+      if (typeUpper === "BALLOON") {
+        unpaidBalloonRows.push(row);
+      } else if (typeUpper === "POSSESSION" || typeUpper === "POST_POSSESSION") {
+        unpaidPossessionRows.push(row);
+      } else {
+        unpaidRegularRows.push(row);
+      }
+    }
+  }
+
+  const summaryRows: ComputedScheduleRow[] = [];
+
+  if (unpaidRegularRows.length > 0) {
+    summaryRows.push(
+      buildUnpaidSummaryRow(unpaidRegularRows, {
+        seq: -1,
+        type: "SUMMARY_INSTALLMENT",
+        singularLabel: "Unpaid Installment",
+        pluralLabel: "Unpaid Installments",
+      }),
+    );
+  }
+
+  if (unpaidBalloonRows.length > 0) {
+    summaryRows.push(
+      buildUnpaidSummaryRow(unpaidBalloonRows, {
+        seq: -2,
+        type: "SUMMARY_BALLOON",
+        singularLabel: "Unpaid Balloon",
+        pluralLabel: "Unpaid Balloons",
+      }),
+    );
+  }
+
+  if (unpaidPossessionRows.length > 0) {
+    summaryRows.push(
+      buildUnpaidSummaryRow(unpaidPossessionRows, {
+        seq: -3,
+        type: "SUMMARY_POSSESSION",
+        singularLabel: "Unpaid Possession",
+        pluralLabel: "Unpaid Possession",
+      }),
+    );
+  }
+
+  return {
+    ...scheduleData,
+    rows: [...itemizedRows, ...summaryRows],
   };
 }
 
@@ -561,18 +698,24 @@ function computeFallbackEntriesWithBalance(
 export function ClientLedgerPdf({
   data,
   mode = "download",
+  variant = "full",
   asOfDate,
 }: ClientLedgerPdfProps) {
   const isPrint = mode === "print";
+  const isShort = variant === "short";
   const { client, nextOfKin, selectedUnitDetails, financials, scheduleRows, statement } =
     data;
   const now = asOfDate ?? new Date();
 
   // Compute running balance due and totals for Schedule B
-  const scheduleData =
+  const rawScheduleData =
     scheduleRows && scheduleRows.length > 0
       ? computeScheduleRowsWithBalance(scheduleRows, now)
       : null;
+  const scheduleData =
+    rawScheduleData && isShort
+      ? condenseScheduleForShortStatement(rawScheduleData)
+      : rawScheduleData;
   const fallbackData = !scheduleData
     ? computeFallbackEntriesWithBalance(statement.entries)
     : null;
@@ -597,7 +740,13 @@ export function ClientLedgerPdf({
     selectedUnitDetails?.applicationFormNo || selectedUnitDetails?.bookingNo || "N/A";
 
   return (
-    <Document title={`Allotment-Details-${unitCodeDisplay}-${client.fullName}`}>
+    <Document
+      title={
+        isShort
+          ? `Short-Statement-${unitCodeDisplay}-${client.fullName}`
+          : `Allotment-Details-${unitCodeDisplay}-${client.fullName}`
+      }
+    >
       <Page size="A4" style={styles.page} wrap>
         {/* Top Header matching reference document - repeated on every page */}
         <View style={styles.headerBanner} fixed>
@@ -607,7 +756,9 @@ export function ClientLedgerPdf({
             <View style={styles.brandTextGroup}>
               <Text style={styles.brandTitle}>SARDAR&apos;S MALL</Text>
               <Text style={styles.allotmentTitle}>
-                Allotment Details ({unitCodeDisplay})
+                {isShort
+                  ? `Account Statement — Concise (${unitCodeDisplay})`
+                  : `Allotment Details (${unitCodeDisplay})`}
               </Text>
             </View>
           </View>
@@ -731,19 +882,15 @@ export function ClientLedgerPdf({
               <View style={styles.dataRow}>
                 <Text style={styles.dataLabel}>Rate / Sq Ft :</Text>
                 <Text style={styles.dataValue}>
-                  {selectedUnitDetails?.ratePerSqftPkr
-                    ? formatPkr(selectedUnitDetails.ratePerSqftPkr)
+                  {selectedUnitDetails?.discountedRatePerSqftPkr ||
+                  selectedUnitDetails?.ratePerSqftPkr
+                    ? formatPkr(
+                        (selectedUnitDetails.discountedRatePerSqftPkr ||
+                          selectedUnitDetails.ratePerSqftPkr)!,
+                      )
                     : "—"}
                 </Text>
               </View>
-              {selectedUnitDetails?.discountedRatePerSqftPkr ? (
-                <View style={styles.dataRow}>
-                  <Text style={styles.dataLabel}>Discounted Rate / Sq Ft :</Text>
-                  <Text style={[styles.dataValue, { color: "#0B558B" }]}>
-                    {formatPkr(selectedUnitDetails.discountedRatePerSqftPkr)}
-                  </Text>
-                </View>
-              ) : null}
               <View style={styles.dataRow}>
                 <Text style={styles.dataLabel}>Form No :</Text>
                 <Text style={styles.dataValue}>{formNoDisplay}</Text>
@@ -756,25 +903,7 @@ export function ClientLedgerPdf({
             <Text style={styles.sectionBanner}>Financial Details</Text>
             <View style={styles.detailsBody}>
               <View style={styles.dataRow}>
-                <Text style={styles.dataLabel}>Price :</Text>
-                <Text style={styles.dataValue}>
-                  {formatPkr(financials?.listPrice || statement.totalDebitsPkr)}
-                </Text>
-              </View>
-              <View style={styles.dataRow}>
-                <Text style={styles.dataLabel}>Discount :</Text>
-                <Text style={styles.dataValue}>
-                  {financials?.discountValue && Number(financials.discountValue) > 0
-                    ? `${formatPkr(financials.discountValue)}${
-                        financials.discountPercent
-                          ? ` (${financials.discountPercent}%)`
-                          : ""
-                      }`
-                    : "Rs 0"}
-                </Text>
-              </View>
-              <View style={styles.dataRow}>
-                <Text style={styles.dataLabel}>Net Price :</Text>
+                <Text style={styles.dataLabel}>Total Unit Price :</Text>
                 <Text style={styles.dataValue}>
                   {formatPkr(financials?.netPrice || statement.totalDebitsPkr)}
                 </Text>
@@ -817,7 +946,9 @@ export function ClientLedgerPdf({
         {/* Installment Details (Schedule B) Header */}
         <View style={{ marginBottom: 4 }}>
           <Text style={[styles.sectionBanner, { borderRadius: 3 }]}>
-            Installment Details (Payment Schedule - Schedule B)
+            {isShort
+              ? "Payment Summary (Paid Installments & Remaining Balance)"
+              : "Installment Details (Payment Schedule - Schedule B)"}
           </Text>
         </View>
 
@@ -826,7 +957,9 @@ export function ClientLedgerPdf({
           <View style={styles.totalDueCardLeft}>
             <Text style={styles.totalDueCardTitle}>Total Due Amount</Text>
             <Text style={styles.totalDueCardSub}>
-              Total scheduled payment obligations across all milestones
+              {isShort
+                ? "Paid installments itemized; remaining unpaid installments, balloons & possession grouped by type"
+                : "Total scheduled payment obligations across all milestones"}
             </Text>
           </View>
           <View style={styles.totalDueCardRight}>
@@ -886,26 +1019,41 @@ export function ClientLedgerPdf({
                   Number(row.surchargePkr) > 0;
                 const surchargeStr = hasSurcharge ? formatPkr(row.surchargePkr!) : "—";
 
+                const dueDateStartStr = formatDate(row.dueDate);
+                const dueDateEndStr = row.dueDateEnd ? formatDate(row.dueDateEnd) : null;
+                const dueDateDisplay =
+                  dueDateEndStr && dueDateEndStr !== dueDateStartStr
+                    ? `${dueDateStartStr} –\n${dueDateEndStr}`
+                    : dueDateStartStr;
+
                 return (
                   <View
-                    key={row.seq}
+                    key={row.isSummary ? `unpaid-summary-${row.type}` : row.seq}
                     style={[
                       styles.tableRow,
                       { fontSize: 6.5 },
-                      row.seq === 0 ? { backgroundColor: "#F8FAFC" } : {},
+                      row.isSummary
+                        ? { backgroundColor: "#F0F9FF" }
+                        : row.seq === 0
+                          ? { backgroundColor: "#F8FAFC" }
+                          : {},
                     ]}
                     wrap={false}
                   >
                     <View style={styles.payColSeq}>
-                      <Text>{row.seq}</Text>
+                      <Text>{row.seqLabel ?? row.seq}</Text>
                     </View>
                     <View style={styles.payColItem}>
-                      <Text style={row.seq === 0 ? styles.bold : undefined}>
+                      <Text
+                        style={row.seq === 0 || row.isSummary ? styles.bold : undefined}
+                      >
                         {row.seq === 0 ? "Down Payment" : row.label}
                       </Text>
                     </View>
                     <View style={styles.payColDueDate}>
-                      <Text>{formatDate(row.dueDate)}</Text>
+                      <Text style={row.isSummary ? { fontSize: 5.8 } : undefined}>
+                        {dueDateDisplay}
+                      </Text>
                     </View>
                     <View style={styles.payColDueAmt}>
                       <Text style={styles.bold}>{formatPkr(row.amountPkr)}</Text>
@@ -1152,36 +1300,52 @@ export function ClientLedgerPdf({
               <View style={styles.bankCard}>
                 <Text style={styles.bankCardHeader}>Designated Bank Details</Text>
                 <View style={styles.bankCardBody}>
-                  <View style={styles.bankRow}>
-                    <Text style={styles.bankLabel}>Bank:</Text>
-                    <Text style={styles.bankValue}>United Bank Limited (UBL)</Text>
-                  </View>
-                  <View style={styles.bankRow}>
-                    <Text style={styles.bankLabel}>Title:</Text>
-                    <Text style={styles.bankValue}>ASSH Developers (Pvt.) Ltd.</Text>
-                  </View>
-                  <View style={styles.bankRow}>
-                    <Text style={styles.bankLabel}>Account #:</Text>
-                    <Text style={styles.bankValue}>299201412</Text>
-                  </View>
-                  <View style={styles.bankRow}>
-                    <Text style={styles.bankLabel}>Branch Code:</Text>
-                    <Text style={styles.bankValue}>0372</Text>
-                  </View>
-                  <View style={styles.bankRow}>
-                    <Text style={styles.bankLabel}>Branch:</Text>
-                    <Text style={styles.bankValue}>Satellite Town, Rawalpindi</Text>
-                  </View>
-                  <View style={styles.bankRow}>
-                    <Text style={styles.bankLabel}>IBAN:</Text>
-                    <Text style={[styles.bankValue, { fontSize: 5 }]}>
-                      PK35UNIL0109000299201412
-                    </Text>
-                  </View>
-                  <View style={styles.bankRow}>
-                    <Text style={styles.bankLabel}>SWIFT:</Text>
-                    <Text style={styles.bankValue}>UNILPKKA741</Text>
-                  </View>
+                  {COMPANY_BANK_ACCOUNTS.map((bank, idx) => (
+                    <View
+                      key={bank.id}
+                      style={
+                        idx > 0
+                          ? {
+                              marginTop: 4,
+                              paddingTop: 4,
+                              borderTopWidth: 0.5,
+                              borderTopColor: "#CBD5E1",
+                            }
+                          : undefined
+                      }
+                    >
+                      <View style={styles.bankRow}>
+                        <Text style={styles.bankLabel}>Bank:</Text>
+                        <Text style={styles.bankValue}>{bank.bankName}</Text>
+                      </View>
+                      <View style={styles.bankRow}>
+                        <Text style={styles.bankLabel}>Title:</Text>
+                        <Text style={styles.bankValue}>{bank.accountTitle}</Text>
+                      </View>
+                      <View style={styles.bankRow}>
+                        <Text style={styles.bankLabel}>Account #:</Text>
+                        <Text style={styles.bankValue}>
+                          {bank.accountNo} (Code: {bank.branchCode})
+                        </Text>
+                      </View>
+                      <View style={styles.bankRow}>
+                        <Text style={styles.bankLabel}>Branch:</Text>
+                        <Text style={styles.bankValue}>{bank.branch}</Text>
+                      </View>
+                      <View style={styles.bankRow}>
+                        <Text style={styles.bankLabel}>IBAN:</Text>
+                        <Text style={[styles.bankValue, { fontSize: 5 }]}>
+                          {bank.iban}
+                        </Text>
+                      </View>
+                      {bank.swiftCode ? (
+                        <View style={styles.bankRow}>
+                          <Text style={styles.bankLabel}>SWIFT:</Text>
+                          <Text style={styles.bankValue}>{bank.swiftCode}</Text>
+                        </View>
+                      ) : null}
+                    </View>
+                  ))}
                 </View>
               </View>
             </View>
