@@ -222,26 +222,39 @@ const styles = StyleSheet.create({
     fontFamily: "Helvetica-Bold",
     fontSize: 8.8,
   },
+  sigBlockWrap: {
+    marginTop: 24,
+  },
   sigGrid: {
     flexDirection: "row",
     justifyContent: "space-between",
     marginTop: 10,
-    marginBottom: 6,
+    marginBottom: 8,
   },
   sigCol: {
     width: "46%",
   },
   sigLineBox: {
-    marginTop: 16,
+    marginTop: 22,
     paddingTop: 2,
   },
   sigRule: {
     height: 0.8,
     backgroundColor: "#334155",
-    marginBottom: 3,
+    marginBottom: 4,
   },
   sigLineText: {
     fontSize: 9,
+  },
+  sigRoleText: {
+    fontSize: 8.5,
+    color: "#475569",
+    marginTop: 1.5,
+  },
+  sigWitnessHeading: {
+    fontFamily: "Helvetica-Bold",
+    fontSize: 9,
+    marginTop: 22,
   },
   footer: {
     position: "absolute",
@@ -395,7 +408,7 @@ function SignatureBlock({
   witness2Name?: string | null;
 }) {
   return (
-    <View wrap={false}>
+    <View style={styles.sigBlockWrap} wrap={false}>
       <View style={styles.sigGrid}>
         <View style={styles.sigCol}>
           <View style={styles.sigLineBox}>
@@ -405,7 +418,7 @@ function SignatureBlock({
               {sellerName}
             </Text>
           </View>
-          <Text style={{ fontSize: 8.5, color: "#475569" }}>The Seller / Vendor</Text>
+          <Text style={styles.sigRoleText}>The Seller / Vendor</Text>
         </View>
         <View style={styles.sigCol}>
           <View style={styles.sigLineBox}>
@@ -415,11 +428,11 @@ function SignatureBlock({
               {buyerName}
             </Text>
           </View>
-          <Text style={{ fontSize: 8.5, color: "#475569" }}>The Buyer / Vendee</Text>
+          <Text style={styles.sigRoleText}>The Buyer / Vendee</Text>
         </View>
       </View>
-      <Text style={[styles.bold, { fontSize: 9, marginTop: 4 }]}>WITNESSES</Text>
-      <View style={[styles.sigGrid, { marginTop: 6 }]}>
+      <Text style={styles.sigWitnessHeading}>WITNESSES</Text>
+      <View style={[styles.sigGrid, { marginTop: 10 }]}>
         <View style={styles.sigCol}>
           <View style={styles.sigLineBox}>
             <View style={styles.sigRule} />

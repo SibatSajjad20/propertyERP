@@ -1584,6 +1584,7 @@ export function CustomerProfileScreen({ profile, role }: CustomerProfileScreenPr
         onOpenChange={(open) => {
           if (!open) setVoucherTarget(null);
         }}
+        defaultCopyMode={voucherTarget?.kind === "INVOICE" ? "client" : "dual"}
       />
 
       {/* Booking Selector Dialog when Client Has Multiple Active Bookings */}
@@ -1655,6 +1656,7 @@ export function CustomerProfileScreen({ profile, role }: CustomerProfileScreenPr
           downPaymentRequired={invoiceTargetBooking.downPayment}
           paidTotal={invoiceTargetBooking.paidTotal}
           installments={invoiceTargetInstallments}
+          onPreviewReady={setVoucherTarget}
           onCreated={() => {
             setInvoiceBookingId(null);
             router.refresh();

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { allocatePayment } from "@/features/sales/calculator";
 import {
   computeCategoryDueInfo,
   computePrincipalForPreview,
@@ -181,6 +182,56 @@ describe("Payment Form Helpers", () => {
         "300000.00",
       );
       expect(computePrincipalForPreview("INSTALLMENT", "5000", "5000")).toBeNull();
+    });
+  });
+
+  describe("allocatePayment with pending Down Payment", () => {
+    it("allocates payment to pending Down Payment first without touching installments", () => {
+      const res = allocatePayment({
+        paymentAmountPkr: "500000.00",
+        currentPaidTotalPkr: "100000.00",
+        netPricePkr: "3000000.00",
+        downPaymentPkr: "600000.00",
+        installments: [
+          {
+            id: "inst-1",
+            seq: 1,
+            dueDate: new Date("2027-01-01T00:00:00Z"),
+            amount: "500000.00",
+            paidAmount: "0.00",
+            status: "PENDING",
+          },
+        ],
+      });
+
+      expect(res.downPaymentAllocatedPkr).toBe("500000.00");
+      expect(res.downPaymentStatus).toBe("PAID");
+      expect(res.allocations).toHaveLength(0);
+    });
+
+    it("spills only excess above remaining Down Payment into installments", () => {
+      const res = allocatePayment({
+        paymentAmountPkr: "700000.00",
+        currentPaidTotalPkr: "100000.00",
+        netPricePkr: "3000000.00",
+        downPaymentPkr: "600000.00",
+        installments: [
+          {
+            id: "inst-1",
+            seq: 1,
+            dueDate: new Date("2027-01-01T00:00:00Z"),
+            amount: "500000.00",
+            paidAmount: "0.00",
+            status: "PENDING",
+          },
+        ],
+      });
+
+      expect(res.downPaymentAllocatedPkr).toBe("500000.00");
+      expect(res.downPaymentStatus).toBe("PAID");
+      expect(res.allocations).toHaveLength(1);
+      expect(res.allocations[0]?.allocatedPkr).toBe("200000.00");
+      expect(res.allocations[0]?.newStatus).toBe("PARTIAL");
     });
   });
 });

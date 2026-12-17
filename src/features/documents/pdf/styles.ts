@@ -250,16 +250,19 @@ export const pdfStyles = StyleSheet.create({
   },
   kpiGrid: {
     flexDirection: "row",
-    gap: 6,
+    flexWrap: "wrap",
+    rowGap: 5,
+    columnGap: 6,
     marginBottom: 8,
   },
   kpiCard: {
-    flex: 1,
+    flexBasis: "31%",
+    flexGrow: 1,
     borderWidth: 0.5,
     borderColor: LINE,
     backgroundColor: BG_LIGHT,
     paddingHorizontal: 8,
-    paddingVertical: 6,
+    paddingVertical: 5,
   },
   kpiLabel: {
     fontSize: 6.5,

@@ -264,6 +264,7 @@ export function BookingDetailScreen({
       paymentAmountPkr: paymentAmount,
       currentPaidTotalPkr: booking.paidTotal,
       netPricePkr: booking.netPrice,
+      downPaymentPkr: booking.downPayment,
       installments,
     });
   }, [paymentAmount, booking, installments]);
@@ -1614,7 +1615,27 @@ export function BookingDetailScreen({
                   Live Payment Allocation Preview
                 </span>
                 <div className="max-h-40 space-y-1 overflow-y-auto text-[12px]">
-                  {allocationPreview.allocations.length === 0 ? (
+                  {allocationPreview.downPaymentStatus && (
+                    <div className="flex items-center justify-between border-b border-line/40 py-1">
+                      <span className="font-medium text-ink">Down Payment</span>
+                      <div className="flex items-center gap-2">
+                        <span className="font-medium text-ink tabular-nums">
+                          +{formatPkr(allocationPreview.downPaymentAllocatedPkr)}
+                        </span>
+                        <Badge
+                          tone={
+                            allocationPreview.downPaymentStatus === "PAID"
+                              ? "available"
+                              : "primary"
+                          }
+                        >
+                          {allocationPreview.downPaymentStatus}
+                        </Badge>
+                      </div>
+                    </div>
+                  )}
+                  {allocationPreview.allocations.length === 0 &&
+                  !allocationPreview.downPaymentStatus ? (
                     <p className="text-ink-muted">No pending installments to allocate.</p>
                   ) : (
                     allocationPreview.allocations.map((alloc) => (
@@ -1639,8 +1660,8 @@ export function BookingDetailScreen({
                 </div>
                 {allocationPreview.isCompleted && (
                   <div className="mt-2 rounded bg-available/10 p-2 text-center text-[12px] font-bold text-available">
-                    🎉 This payment completes the booking (100% paid). Unit will
-                    automatically transition to SOLD!
+                    This payment completes the booking (100% paid). Unit will
+                    automatically transition to SOLD.
                   </div>
                 )}
               </div>
@@ -1858,6 +1879,7 @@ export function BookingDetailScreen({
         installments={installments}
         initialMode={invoiceInitialMode}
         initialInstallmentId={invoiceInitialInstId}
+        onPreviewReady={setVoucherTarget}
       />
 
       {/* Admin Roll Down Payment Shortfall into Installments Dialog */}

@@ -104,8 +104,8 @@ function formatStatusLabel(stamp: VoucherStamp): string {
 
 const styles = StyleSheet.create({
   page: {
-    paddingTop: 24,
-    paddingBottom: 46,
+    paddingTop: 22,
+    paddingBottom: 38,
     paddingHorizontal: 38,
     fontFamily: "Helvetica",
     fontSize: 9,
@@ -402,7 +402,7 @@ const styles = StyleSheet.create({
 
   /* 5. Payment Statement Table */
   statementSection: {
-    marginBottom: 12,
+    marginBottom: 10,
   },
   tableHeader: {
     flexDirection: "row",
@@ -552,23 +552,17 @@ const styles = StyleSheet.create({
     color: PALETTE.navy,
   },
 
-  /* 6. Payment Instructions & Reminder (Borderless Split) */
+  /* 6. Payment Instructions & Reminder (Full-Width 2-Column Bank Cards + Accent Reminder) */
   closingSection: {
-    paddingTop: 11,
+    paddingTop: 9,
     borderTopWidth: 0.75,
     borderTopColor: PALETTE.rule,
+  },
+  closingHeaderRow: {
     flexDirection: "row",
     justifyContent: "space-between",
-    gap: 24,
-  },
-  bankCol: {
-    flex: 1.15,
-  },
-  reminderCol: {
-    width: 228,
-  },
-  reminderColFull: {
-    width: "100%",
+    alignItems: "baseline",
+    marginBottom: 6,
   },
   closingHeading: {
     fontSize: 8.5,
@@ -576,63 +570,108 @@ const styles = StyleSheet.create({
     color: PALETTE.navy,
     letterSpacing: 0.45,
     textTransform: "uppercase",
-    marginBottom: 4.5,
   },
-  bankKvRow: {
-    flexDirection: "row",
-    marginBottom: 2.5,
-  },
-  bankKvLabel: {
-    width: 78,
-    fontSize: 8.2,
+  accountTitleMeta: {
+    fontSize: 7.8,
     color: PALETTE.muted,
   },
-  bankKvVal: {
-    flex: 1,
-    fontSize: 8.4,
+  accountTitleMetaBold: {
+    fontSize: 8,
     fontFamily: "Helvetica-Bold",
     color: PALETTE.ink,
   },
-  bankRefNote: {
+  bankGrid: {
+    flexDirection: "row",
+    gap: 10,
+  },
+  bankCard: {
+    flex: 1,
+    backgroundColor: PALETTE.iceBg,
+    borderWidth: 0.6,
+    borderColor: PALETTE.iceRule,
+    borderRadius: 3,
+    paddingVertical: 6.5,
+    paddingHorizontal: 9,
+  },
+  bankCardHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "baseline",
+  },
+  bankCardName: {
+    fontSize: 8.4,
+    fontFamily: "Helvetica-Bold",
+    color: PALETTE.navy,
+  },
+  bankCardBranch: {
+    fontSize: 7.2,
+    color: PALETTE.muted,
+    marginTop: 1.5,
+  },
+  bankCardDivider: {
+    borderBottomWidth: 0.5,
+    borderBottomColor: PALETTE.iceRule,
+    marginVertical: 4.5,
+  },
+  bankCardMetaRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "baseline",
+    marginBottom: 2,
+  },
+  bankCardField: {
     fontSize: 7.6,
     color: PALETTE.muted,
-    marginTop: 4,
-    lineHeight: 1.35,
   },
-  reminderBody: {
-    fontSize: 8.4,
-    color: PALETTE.body,
-    lineHeight: 1.4,
-  },
-  reminderNote: {
-    fontSize: 8,
+  bankCardFieldVal: {
+    fontSize: 7.8,
     fontFamily: "Helvetica-Bold",
     color: PALETTE.ink,
-    marginTop: 4,
+  },
+  reminderBand: {
+    marginTop: 7,
+    backgroundColor: PALETTE.neutralBg,
+    borderLeftWidth: 2.5,
+    borderLeftColor: PALETTE.navy,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+  },
+  reminderBandTitle: {
+    fontSize: 7.5,
+    fontFamily: "Helvetica-Bold",
+    color: PALETTE.navy,
+    letterSpacing: 0.45,
+    textTransform: "uppercase",
+    marginBottom: 2.5,
+  },
+  reminderBody: {
+    fontSize: 8,
+    color: PALETTE.body,
+    lineHeight: 1.38,
+  },
+  reminderNote: {
+    fontSize: 7.9,
+    fontFamily: "Helvetica-Bold",
+    color: PALETTE.ink,
+    marginTop: 3.5,
     lineHeight: 1.35,
   },
-  voidNotice: {
-    marginTop: 5,
-    paddingLeft: 8,
-    borderLeftWidth: 2,
-    borderLeftColor: PALETTE.dangerDot,
-    paddingVertical: 2,
-  },
   voidNoticeText: {
-    fontSize: 8,
+    fontSize: 7.9,
     fontFamily: "Helvetica-Bold",
     color: PALETTE.danger,
+    marginTop: 3.5,
   },
   invoiceNotice: {
-    marginTop: 10,
-    paddingTop: 7,
-    borderTopWidth: 0.75,
+    marginTop: 7,
+    paddingTop: 5.5,
+    borderTopWidth: 0.6,
     borderTopColor: PALETTE.ruleSoft,
   },
   invoiceNoticeText: {
-    fontSize: 7.8,
+    fontSize: 7.4,
     color: PALETTE.muted,
-    lineHeight: 1.4,
+    lineHeight: 1.35,
   },
 
   /* Pinned Footer */
@@ -1313,79 +1352,80 @@ function InvoicePage({
 
       {/* 6. Payment Instructions & Payment Reminder */}
       <View
-        style={[styles.closingSection, isCompact ? { paddingTop: 8 } : {}]}
+        style={[styles.closingSection, isCompact ? { paddingTop: 7 } : {}]}
         wrap={false}
       >
         {hasBankDeposit ? (
           <>
-            <View style={styles.bankCol}>
+            <View style={styles.closingHeaderRow}>
               <Text style={styles.closingHeading}>Payment Instructions</Text>
-              {COMPANY_BANK_ACCOUNTS.map((bank, idx) => (
-                <View
-                  key={bank.id}
-                  style={
-                    idx > 0
-                      ? {
-                          marginTop: 4,
-                          paddingTop: 4,
-                          borderTopWidth: 0.5,
-                          borderTopColor: PALETTE.ruleSoft,
-                        }
-                      : undefined
-                  }
-                >
-                  <View style={styles.bankKvRow}>
-                    <Text style={styles.bankKvLabel}>Bank</Text>
-                    <Text style={styles.bankKvVal}>
-                      {bank.bankName} ({bank.branchCode} — {bank.branch})
-                    </Text>
-                  </View>
-                  <View style={styles.bankKvRow}>
-                    <Text style={styles.bankKvLabel}>Account title</Text>
-                    <Text style={styles.bankKvVal}>{bank.accountTitle}</Text>
-                  </View>
-                  <View style={styles.bankKvRow}>
-                    <Text style={styles.bankKvLabel}>Acc # / IBAN</Text>
-                    <Text style={styles.bankKvVal}>
-                      {bank.accountNo} | {bank.iban}
-                      {bank.swiftCode ? ` | SWIFT: ${bank.swiftCode}` : ""}
-                    </Text>
-                  </View>
-                </View>
-              ))}
-              <Text style={styles.bankRefNote}>
-                Quote Invoice {data.voucherNo} and Unit {data.unitCode} as payment
-                reference and share the deposit slip with the Accounts Office.
+              <Text style={styles.accountTitleMeta}>
+                Account Title:{" "}
+                <Text style={styles.accountTitleMetaBold}>
+                  {COMPANY_BANK_ACCOUNTS[0].accountTitle}
+                </Text>
               </Text>
             </View>
 
-            <View style={styles.reminderCol}>
-              <Text style={styles.closingHeading}>Payment Reminder</Text>
-              <Text style={styles.reminderBody}>{data.narration}</Text>
-              {data.notes ? (
-                <Text style={styles.reminderNote}>Note: {data.notes}</Text>
-              ) : null}
-              {data.voidReason ? (
-                <View style={styles.voidNotice}>
-                  <Text style={styles.voidNoticeText}>Cancelled: {data.voidReason}</Text>
+            <View style={styles.bankGrid}>
+              {COMPANY_BANK_ACCOUNTS.map((bank) => (
+                <View key={bank.id} style={styles.bankCard}>
+                  <View style={styles.bankCardHeader}>
+                    <Text style={styles.bankCardName}>{bank.bankName}</Text>
+                  </View>
+                  <Text style={styles.bankCardBranch}>
+                    Branch {bank.branchCode} · {bank.branch}
+                  </Text>
+                  <View style={styles.bankCardDivider} />
+                  <View style={styles.bankCardMetaRow}>
+                    <Text style={styles.bankCardField}>
+                      Acc #: <Text style={styles.bankCardFieldVal}>{bank.accountNo}</Text>
+                    </Text>
+                    {bank.swiftCode ? (
+                      <Text style={styles.bankCardField}>
+                        SWIFT:{" "}
+                        <Text style={styles.bankCardFieldVal}>{bank.swiftCode}</Text>
+                      </Text>
+                    ) : null}
+                  </View>
+                  <Text style={styles.bankCardField}>
+                    IBAN:{" "}
+                    <Text style={styles.bankCardFieldVal}>{bank.ibanFormatted}</Text>
+                  </Text>
                 </View>
-              ) : null}
+              ))}
             </View>
           </>
-        ) : (
-          <View style={styles.reminderColFull}>
-            <Text style={styles.closingHeading}>Payment Reminder</Text>
-            <Text style={styles.reminderBody}>{data.narration}</Text>
-            {data.notes ? (
-              <Text style={styles.reminderNote}>Note: {data.notes}</Text>
-            ) : null}
-            {data.voidReason ? (
-              <View style={styles.voidNotice}>
-                <Text style={styles.voidNoticeText}>Cancelled: {data.voidReason}</Text>
-              </View>
-            ) : null}
-          </View>
-        )}
+        ) : null}
+
+        <View
+          style={[
+            styles.reminderBand,
+            !hasBankDeposit ? { marginTop: 0 } : {},
+            isOverdue || isCancelled ? { borderLeftColor: PALETTE.dangerDot } : {},
+          ]}
+        >
+          <Text
+            style={[
+              styles.reminderBandTitle,
+              isOverdue || isCancelled ? { color: PALETTE.danger } : {},
+            ]}
+          >
+            Payment Reminder
+          </Text>
+          <Text style={styles.reminderBody}>
+            {data.narration}
+            {hasBankDeposit
+              ? ` Please quote Invoice ${data.voucherNo} and Unit ${data.unitCode} as payment reference and share the deposit slip with the Accounts Office.`
+              : ""}
+          </Text>
+          {data.notes ? (
+            <Text style={styles.reminderNote}>Note: {data.notes}</Text>
+          ) : null}
+          {data.voidReason ? (
+            <Text style={styles.voidNoticeText}>Cancelled: {data.voidReason}</Text>
+          ) : null}
+        </View>
       </View>
 
       {/* Computer-Generated Notice */}

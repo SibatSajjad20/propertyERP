@@ -63,4 +63,60 @@ describe("customers schema validation", () => {
     });
     expect(res.success).toBe(false);
   });
+
+  it("rejects invalid mobile, CNIC, name, and email formats with field errors", () => {
+    const res = updateCustomerSchema.safeParse({
+      clientId: "11111111-1111-4111-8111-111111111111",
+      title: "Mr",
+      fullName: "12345",
+      relationPrefix: "S/O",
+      relationName: "A",
+      cnic: "12345-123",
+      phone: "0300123",
+      mobile2: "not-a-phone",
+      phoneOffice: "abc",
+      email: "bad-email",
+      homeAddress: "abc",
+      postalAddress: "abc",
+    });
+
+    expect(res.success).toBe(false);
+    if (!res.success) {
+      const fields = new Set(res.error.issues.map((i) => i.path[0]));
+      expect(fields).toEqual(
+        new Set([
+          "fullName",
+          "relationName",
+          "cnic",
+          "phone",
+          "mobile2",
+          "phoneOffice",
+          "email",
+          "homeAddress",
+          "postalAddress",
+        ]),
+      );
+    }
+  });
+
+  it("accepts formatted Pakistani mobile, international mobile, and landline numbers", () => {
+    const parsed = updateCustomerSchema.parse({
+      clientId: "11111111-1111-4111-8111-111111111111",
+      title: "Mr",
+      fullName: "M. Asad-ur-Rehman",
+      relationPrefix: "S/O",
+      relationName: "Syed Jamil Ur Rehman",
+      cnic: "11101-1199490-9",
+      phone: "+92 334 9228440",
+      mobile2: "+44 7700 900123",
+      phoneOffice: "051-1234567",
+      phoneRes: "091-5812345",
+      email: "",
+      homeAddress: "House 12, Street 4, Peshawar",
+      postalAddress: "House 12, Street 4, Peshawar",
+    });
+
+    expect(parsed.email).toBeNull();
+    expect(parsed.phoneOffice).toBe("051-1234567");
+  });
 });

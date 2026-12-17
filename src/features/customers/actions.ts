@@ -11,7 +11,8 @@ import { assertCan } from "@/lib/permissions";
 import { updateCustomerSchema, type UpdateCustomerInput } from "./schema";
 
 export type UpdateCustomerResult =
-  { ok: true; clientId: string } | { ok: false; error: string };
+  | { ok: true; clientId: string }
+  | { ok: false; error: string; fieldErrors?: Record<string, string> };
 
 export async function updateCustomer(
   rawInput: UpdateCustomerInput,
@@ -22,9 +23,17 @@ export async function updateCustomer(
 
     const parsed = updateCustomerSchema.safeParse(rawInput);
     if (!parsed.success) {
+      const fieldErrors: Record<string, string> = {};
+      for (const issue of parsed.error.issues) {
+        const key = String(issue.path[0] ?? "");
+        if (key && !fieldErrors[key]) {
+          fieldErrors[key] = issue.message;
+        }
+      }
       return {
         ok: false,
         error: parsed.error.issues[0]?.message ?? "Invalid client details",
+        fieldErrors,
       };
     }
 
@@ -116,6 +125,14 @@ export async function updateCustomer(
     revalidatePath(`/customers/${clientId}`);
     return { ok: true, clientId };
   } catch (err) {
-    return { ok: false, error: errorMessage(err) };
+    const message = errorMessage(err);
+    if (err instanceof ConflictError && message.toLowerCase().includes("cnic")) {
+      return {
+        ok: false,
+        error: message,
+        fieldErrors: { cnic: message },
+      };
+    }
+    return { ok: false, error: message };
   }
 }

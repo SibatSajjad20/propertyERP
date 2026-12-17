@@ -250,6 +250,49 @@ export function CustomerInstallmentsTab({
     [selectedBookingId, unitBuckets],
   );
 
+  const downPaymentEntries = React.useMemo(() => {
+    const scopedBookings =
+      selectedBookingId === "all"
+        ? bookings
+        : bookings.filter((b) => b.id === selectedBookingId);
+
+    return scopedBookings
+      .map((b) => {
+        const dpPaisa = parseDecimal(b.downPayment || "0");
+        if (dpPaisa <= 0n) return null;
+        const paidTotalPaisa = parseDecimal(b.paidTotal || "0");
+        const dpPaidPaisa = paidTotalPaisa > dpPaisa ? dpPaisa : paidTotalPaisa;
+        const dpRemainingPaisa = dpPaisa > dpPaidPaisa ? dpPaisa - dpPaidPaisa : 0n;
+        const status: "PAID" | "PARTIAL" | "PENDING" =
+          dpRemainingPaisa === 0n ? "PAID" : dpPaidPaisa > 0n ? "PARTIAL" : "PENDING";
+
+        return {
+          bookingId: b.id,
+          bookingNo: b.bookingNo,
+          bookingStatus: b.status,
+          unitCode: b.unitCode,
+          amount: formatDecimal(dpPaisa),
+          paid: formatDecimal(dpPaidPaisa),
+          remaining: formatDecimal(dpRemainingPaisa),
+          remainingPaisa: dpRemainingPaisa,
+          status,
+        };
+      })
+      .filter((entry): entry is NonNullable<typeof entry> => {
+        if (!entry) return false;
+        if (statusFilter === "all") return true;
+        if (statusFilter === "paid") return entry.status === "PAID";
+        if (statusFilter === "partial") return entry.status === "PARTIAL";
+        if (statusFilter === "upcoming") {
+          return (
+            entry.bookingStatus === "ACTIVE" &&
+            (entry.status === "PENDING" || entry.status === "PARTIAL")
+          );
+        }
+        return false;
+      });
+  }, [bookings, selectedBookingId, statusFilter]);
+
   const invoiceDialogInstallments = React.useMemo(() => {
     if (!invoiceDialog) return [];
     return allInstallments
@@ -798,6 +841,71 @@ export function CustomerInstallmentsTab({
         </div>
       ) : null}
 
+      {/* Down Payment summary strip(s) — stored on booking, settled before installments */}
+      {downPaymentEntries.length > 0 ? (
+        <div className="space-y-2">
+          {downPaymentEntries.map((dp) => (
+            <div
+              key={dp.bookingId}
+              className={cn(
+                "flex flex-wrap items-center justify-between gap-3 rounded-[10px] border px-3.5 py-2.5 text-[12.5px]",
+                dp.remainingPaisa > 0n
+                  ? "border-primary/25 bg-primary-soft/35"
+                  : "border-line bg-subtle/30",
+              )}
+            >
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-semibold text-ink">Down Payment</span>
+                {hasMultipleUnits ? (
+                  <span className="unit-code rounded bg-surface px-1.5 py-0.5 text-[11.5px] font-medium text-ink">
+                    {dp.unitCode}
+                  </span>
+                ) : null}
+                <Badge tone={statusBadgeTone(dp.status)}>{dp.status}</Badge>
+              </div>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 tabular-nums">
+                <span className="text-ink-muted">
+                  Amount:{" "}
+                  <strong className="font-medium text-ink">{formatPkr(dp.amount)}</strong>
+                </span>
+                <span className="text-ink-muted">
+                  Paid:{" "}
+                  <strong className="font-medium text-available">
+                    {formatPkr(dp.paid)}
+                  </strong>
+                </span>
+                <span className="text-ink-muted">
+                  Remaining:{" "}
+                  <strong className="font-semibold text-ink">
+                    {formatPkr(dp.remaining)}
+                  </strong>
+                </span>
+                {dp.remainingPaisa > 0n &&
+                canRecordPayment &&
+                dp.bookingStatus === "ACTIVE" ? (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    className="h-7 gap-1 px-2.5 text-[11.5px] text-primary hover:bg-primary-soft hover:text-primary"
+                    onClick={() =>
+                      onRecordPayment(dp.bookingId, {
+                        installmentLabel: "Down Payment",
+                        amountPkr: dp.remaining,
+                        category: "DOWN_PAYMENT",
+                      })
+                    }
+                  >
+                    <CurrencyCircleDollar weight="light" className="size-3.5" />
+                    Pay Down Payment
+                  </Button>
+                ) : null}
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : null}
+
       {/* Content: Empty, Grouped by Unit, or Flat Table */}
       {filteredInstallments.length === 0 ? (
         <EmptyState
@@ -949,6 +1057,7 @@ export function CustomerInstallmentsTab({
           installments={invoiceDialogInstallments}
           initialMode="INSTALLMENTS"
           initialInstallmentId={invoiceDialog.installmentId}
+          onPreviewReady={onOpenVoucher}
         />
       ) : null}
     </div>

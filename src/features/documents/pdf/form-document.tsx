@@ -678,7 +678,7 @@ export function FormalFormPdf(props: FormPdfProps) {
             </View>
             <View style={pdfStyles.kpiCard}>
               <Text style={pdfStyles.kpiLabel}>Plan Structure</Text>
-              <Text style={[pdfStyles.kpiValue, { fontSize: 8.5 }]}>
+              <Text style={pdfStyles.kpiValue}>
                 {props.payment.installmentCount
                   ? `${props.payment.installmentCount} ${props.payment.plan?.toLowerCase() ?? "installments"}`
                   : (props.payment.plan ?? "Standard Plan")}
@@ -856,12 +856,12 @@ export function FormalFormPdf(props: FormPdfProps) {
           </View>
 
           {/* Schedule Acknowledgment & Signatures */}
-          <View style={[pdfStyles.card, { marginBottom: 0, padding: 6 }]}>
+          <View style={[pdfStyles.card, { marginBottom: 0, padding: 8 }]} wrap={false}>
             <Text style={[pdfStyles.declarationItem, { marginBottom: 6 }]}>
               I hereby acknowledge and agree to adhere strictly to the installment
               milestone schedule outlined above and ensure timely payments as stipulated.
             </Text>
-            <View style={[pdfStyles.signRow, { marginTop: 10 }]}>
+            <View style={[pdfStyles.signRow, { marginTop: 36 }]}>
               <View style={{ width: 190 }}>
                 <View
                   style={{
@@ -1078,7 +1078,7 @@ export function FormalFormPdf(props: FormPdfProps) {
               pertaining to Unit {props.unit.unitCode}.
             </Text>
             <Text style={pdfStyles.instructionText}>
-              • These documents form an irrevocable annexure to the सरदार / Sardar's Mall
+              • These documents form an irrevocable annexure to the Sardar&apos;s Mall
               Booking Agreement and are securely archived in ASSH Developers ERP
               compliance registry.
             </Text>

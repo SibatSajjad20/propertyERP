@@ -51,6 +51,12 @@ export interface CreateInvoiceDialogProps {
   initialMode?: "INSTALLMENTS" | "DOWN_PAYMENT" | "CONSOLIDATED_DUE";
   initialInstallmentId?: string | null;
   onCreated?: () => void;
+  /**
+   * Optional callback when an invoice is generated and ready for preview.
+   * When provided, the parent owns the VoucherPreviewDialog (important when
+   * the parent conditionally unmounts CreateInvoiceDialog on close).
+   */
+  onPreviewReady?: (target: VoucherPreviewTarget) => void;
 }
 
 function instDisplayLabel(inst: InvoiceableInstallment): string {
@@ -85,6 +91,7 @@ export function CreateInvoiceDialog(props: CreateInvoiceDialogProps) {
   const [previewTarget, setPreviewTarget] = React.useState<VoucherPreviewTarget | null>(
     null,
   );
+  const handlePreviewReady = props.onPreviewReady ?? setPreviewTarget;
 
   return (
     <>
@@ -92,18 +99,20 @@ export function CreateInvoiceDialog(props: CreateInvoiceDialogProps) {
         <CreateInvoiceDialogInner
           key={`${props.bookingId}-${props.initialMode ?? ""}-${props.initialInstallmentId ?? ""}`}
           {...props}
-          onPreviewReady={setPreviewTarget}
+          onPreviewReady={handlePreviewReady}
         />
       ) : null}
 
-      <VoucherPreviewDialog
-        open={Boolean(previewTarget)}
-        onOpenChange={(isOpen) => {
-          if (!isOpen) setPreviewTarget(null);
-        }}
-        target={previewTarget}
-        defaultCopyMode="client"
-      />
+      {!props.onPreviewReady && (
+        <VoucherPreviewDialog
+          open={Boolean(previewTarget)}
+          onOpenChange={(isOpen) => {
+            if (!isOpen) setPreviewTarget(null);
+          }}
+          target={previewTarget}
+          defaultCopyMode="client"
+        />
+      )}
     </>
   );
 }
@@ -221,10 +230,6 @@ function CreateInvoiceDialogInner({
       });
 
       toast.success(`Invoice ${created.invoiceNo} generated!`);
-      onOpenChange(false);
-      onCreated?.();
-      router.refresh();
-
       onPreviewReady({
         kind: "INVOICE",
         id: created.id,
@@ -234,7 +239,10 @@ function CreateInvoiceDialogInner({
         clientName,
         clientPhone,
         unitCode,
-        dueDate: created.dueDate.toISOString(),
+        dueDate:
+          created.dueDate instanceof Date
+            ? created.dueDate.toISOString()
+            : new Date(created.dueDate).toISOString(),
         stampLabel:
           created.status === "OVERDUE"
             ? "OVERDUE"
@@ -248,6 +256,9 @@ function CreateInvoiceDialogInner({
               ? "warning"
               : "info",
       });
+      onOpenChange(false);
+      onCreated?.();
+      router.refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to generate invoice");
     } finally {

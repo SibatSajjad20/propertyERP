@@ -518,6 +518,8 @@ export interface InstallmentAllocation {
 }
 
 export interface PaymentAllocationResult {
+  downPaymentAllocatedPkr: string;
+  downPaymentStatus: "PAID" | "PARTIAL" | null;
   allocations: InstallmentAllocation[];
   unallocatedPkr: string;
   newPaidTotalPkr: string;
@@ -525,12 +527,14 @@ export interface PaymentAllocationResult {
 }
 
 /**
- * Allocates a payment amount to the oldest unpaid installments.
+ * Allocates a payment amount to remaining down payment first (when downPaymentPkr
+ * is supplied), then waterfall to the oldest unpaid installments.
  */
 export function allocatePayment(params: {
   paymentAmountPkr: string;
   currentPaidTotalPkr: string;
   netPricePkr: string;
+  downPaymentPkr?: string;
   installments: Array<{
     id: string;
     seq: number;
@@ -542,7 +546,26 @@ export function allocatePayment(params: {
   }>;
 }): PaymentAllocationResult {
   let remainingPaisa = parseDecimal(params.paymentAmountPkr);
+  const prevPaidTotalPaisa = parseDecimal(params.currentPaidTotalPkr);
   const now = new Date();
+
+  // Cover any remaining down payment before allocating to scheduled installments
+  const downPaymentPaisa = params.downPaymentPkr
+    ? parseDecimal(params.downPaymentPkr)
+    : 0n;
+  const downPaymentRemainingPaisa =
+    downPaymentPaisa > prevPaidTotalPaisa ? downPaymentPaisa - prevPaidTotalPaisa : 0n;
+  const downPaymentAllocatedPaisa =
+    remainingPaisa < downPaymentRemainingPaisa
+      ? remainingPaisa
+      : downPaymentRemainingPaisa;
+  remainingPaisa -= downPaymentAllocatedPaisa;
+  const downPaymentStatus: "PAID" | "PARTIAL" | null =
+    downPaymentAllocatedPaisa > 0n
+      ? downPaymentAllocatedPaisa >= downPaymentRemainingPaisa
+        ? "PAID"
+        : "PARTIAL"
+      : null;
 
   const sorted = [...params.installments]
     .filter((inst) => inst.status !== "CANCELLED")
@@ -589,12 +612,13 @@ export function allocatePayment(params: {
     });
   }
 
-  const prevPaidTotalPaisa = parseDecimal(params.currentPaidTotalPkr);
   const paymentPaisa = parseDecimal(params.paymentAmountPkr);
   const netPricePaisa = parseDecimal(params.netPricePkr);
   const newPaidTotalPaisa = prevPaidTotalPaisa + paymentPaisa;
 
   return {
+    downPaymentAllocatedPkr: formatDecimal(downPaymentAllocatedPaisa),
+    downPaymentStatus,
     allocations,
     unallocatedPkr: formatDecimal(remainingPaisa),
     newPaidTotalPkr: formatDecimal(newPaidTotalPaisa),

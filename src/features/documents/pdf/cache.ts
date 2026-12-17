@@ -8,7 +8,7 @@ const memoryCache = new Map<string, Buffer>();
 const MEMORY_CACHE_LIMIT = 24;
 const REMOTE_CACHE_TIMEOUT_MS = 800;
 
-export const FORM_PDF_LAYOUT_VERSION = "3";
+export const FORM_PDF_LAYOUT_VERSION = "6";
 
 export function pdfCachePath(
   kind: "booking" | "sale",

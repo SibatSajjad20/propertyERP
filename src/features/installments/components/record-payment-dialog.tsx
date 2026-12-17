@@ -177,6 +177,7 @@ export function RecordPaymentDialog({
         paymentAmountPkr: principalPkr,
         currentPaidTotalPkr: booking.paidTotal,
         netPricePkr: booking.netPrice,
+        downPaymentPkr: booking.downPayment,
         installments: instRows,
       });
     } catch {
@@ -577,12 +578,33 @@ export function RecordPaymentDialog({
               <div className="flex items-center justify-between text-[11px] font-medium text-ink">
                 <span>Waterfall Allocation Preview</span>
                 <span className="font-semibold text-available tabular-nums">
-                  {allocationPreview.allocations.length} installment
-                  {allocationPreview.allocations.length === 1 ? "" : "s"} updated
+                  {allocationPreview.downPaymentStatus &&
+                  allocationPreview.allocations.length === 0
+                    ? "Down payment updated"
+                    : allocationPreview.downPaymentStatus
+                      ? `Down payment + ${allocationPreview.allocations.length} installment${allocationPreview.allocations.length === 1 ? "" : "s"}`
+                      : `${allocationPreview.allocations.length} installment${allocationPreview.allocations.length === 1 ? "" : "s"} updated`}
                 </span>
               </div>
 
               <div className="flex max-h-36 flex-col gap-1.5 overflow-y-auto pr-1">
+                {allocationPreview.downPaymentStatus && (
+                  <div className="flex items-center justify-between rounded-[4px] border border-primary/25 bg-primary-soft/40 p-1.5 text-[11px]">
+                    <span className="font-medium text-ink">Down Payment</span>
+                    <span className="text-ink-muted tabular-nums">
+                      +{formatPkr(allocationPreview.downPaymentAllocatedPkr)}
+                    </span>
+                    <span
+                      className={
+                        allocationPreview.downPaymentStatus === "PAID"
+                          ? "font-medium text-available"
+                          : "font-medium text-primary"
+                      }
+                    >
+                      {allocationPreview.downPaymentStatus}
+                    </span>
+                  </div>
+                )}
                 {allocationPreview.allocations.map((alloc) => (
                   <div
                     key={alloc.installmentId}
@@ -592,7 +614,7 @@ export function RecordPaymentDialog({
                       Inst #{alloc.seq}
                     </span>
                     <span className="text-ink-muted tabular-nums">
-                      +Rs {alloc.allocatedPkr}
+                      +{formatPkr(alloc.allocatedPkr)}
                     </span>
                     <span
                       className={
