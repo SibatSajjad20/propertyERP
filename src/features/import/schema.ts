@@ -44,7 +44,7 @@ export const commitImportSchema = z.object({
   fileName: z.string().min(1),
   mode: z.enum(["CREATE_ONLY", "CREATE_AND_UPDATE", "UPSERT"]),
   mapping: importColumnMappingSchema,
-  rows: z.array(cleanedRowSchema),
+  rows: z.array(cleanedRowSchema).max(5000),
   createMissingStructure: z.boolean().default(true),
 });
 

@@ -68,7 +68,7 @@ export async function createInvoice(input: CreateInvoiceInput) {
         .select()
         .from(reservations)
         .where(eq(reservations.id, parsed.reservationId))
-        .limit(1);
+        .for("update");
 
       if (!res) throw new NotFoundError("Reservation not found");
       if (res.status !== "ACTIVE") {
@@ -159,7 +159,7 @@ export async function createInvoice(input: CreateInvoiceInput) {
       .select()
       .from(bookings)
       .where(eq(bookings.id, parsed.bookingId))
-      .limit(1);
+      .for("update");
 
     if (!booking) throw new NotFoundError("Booking not found");
     if (booking.status === "CANCELLED" || booking.status === "RETURNED") {

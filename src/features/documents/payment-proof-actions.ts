@@ -1,7 +1,15 @@
 "use server";
 
 import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
 import { z } from "zod";
+import { db } from "@/db";
+import {
+  commissionPayments,
+  payments,
+  reservationPayments,
+  sales,
+} from "@/db/schema/sales";
 import { requireSession } from "@/lib/auth";
 import { errorMessage, ValidationError } from "@/lib/errors";
 import { assertCan } from "@/lib/permissions";
@@ -93,6 +101,40 @@ export async function getPaymentProofSignedUrl(storagePath: string) {
 
     if (!isValidPaymentProofPath(storagePath)) {
       throw new ValidationError("Invalid payment proof path");
+    }
+
+    const bound =
+      (
+        await db
+          .select({ id: payments.id })
+          .from(payments)
+          .where(eq(payments.proofPath, storagePath))
+          .limit(1)
+      )[0] ||
+      (
+        await db
+          .select({ id: reservationPayments.id })
+          .from(reservationPayments)
+          .where(eq(reservationPayments.proofPath, storagePath))
+          .limit(1)
+      )[0] ||
+      (
+        await db
+          .select({ id: sales.id })
+          .from(sales)
+          .where(eq(sales.proofPath, storagePath))
+          .limit(1)
+      )[0] ||
+      (
+        await db
+          .select({ id: commissionPayments.id })
+          .from(commissionPayments)
+          .where(eq(commissionPayments.proofPath, storagePath))
+          .limit(1)
+      )[0];
+
+    if (!bound) {
+      throw new ValidationError("Payment proof is not linked to a recorded payment.");
     }
 
     if (!isStorageConfigured()) {

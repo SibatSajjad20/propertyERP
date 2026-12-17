@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 const nameSchema = z.string().trim().min(1).max(80);
-const levelSchema = z.coerce.number().int().min(0).max(200);
+const levelSchema = z.coerce.number().int().min(-5).max(200);
 
 export const createPropertySchema = z.object({
   name: nameSchema,

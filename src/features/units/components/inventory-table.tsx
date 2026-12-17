@@ -432,6 +432,21 @@ export function InventoryTable({
                     </tr>
                   );
                 })}
+                {virtualizer.getVirtualItems().length > 0 ? (
+                  <tr aria-hidden="true">
+                    <td
+                      colSpan={columns.length}
+                      style={{
+                        height: Math.max(
+                          0,
+                          virtualizer.getTotalSize() -
+                            (virtualizer.getVirtualItems().at(-1)?.end ?? 0),
+                        ),
+                      }}
+                      className="border-none p-0"
+                    />
+                  </tr>
+                ) : null}
               </>
             )}
           </tbody>

@@ -37,7 +37,7 @@ describe("Inventory Sections Mapping & Cascading Filters", () => {
     expect(categoryMatchesSection("Office", "residential-apartments")).toBe(false);
     expect(categoryMatchesSection("Food Outlets", "food-court")).toBe(true);
     expect(categoryMatchesSection("Cafetria", "food-court")).toBe(false);
-    expect(categoryMatchesSection("Food Court", "food-court")).toBe(false);
+    expect(categoryMatchesSection("Food Court", "food-court")).toBe(true);
     expect(categoryMatchesSection("Kiosk", "kiosks")).toBe(true);
     expect(categoryMatchesSection("Office", "corporate-offices")).toBe(true);
     expect(categoryMatchesSection("Meeting Room", "corporate-offices")).toBe(true);

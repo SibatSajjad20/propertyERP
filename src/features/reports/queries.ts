@@ -48,6 +48,13 @@ import {
 import { effectivePricingArea, formatUnitDisplayCode } from "@/lib/area";
 import { logger } from "@/lib/logger";
 import {
+  isDueDatePassed,
+  karachiYmd,
+  lastDayOfMonth,
+  karachiWallTimeToUtc,
+} from "@/lib/datetime";
+import { sqlKarachiDueBeforeToday } from "@/lib/datetime-sql";
+import {
   computeTotalPrice,
   formatDecimal,
   parseDecimal,
@@ -171,8 +178,16 @@ export async function getSummaryReport(
     const now = new Date();
     const startIso = startDate.toISOString();
     const endIso = endDate.toISOString();
-    const nowIso = now.toISOString();
-    const twelveMonthsAgo = new Date(now.getFullYear(), now.getMonth() - 11, 1);
+    const today = karachiYmd(now);
+    const twelveMonthsAgoMonth = today.month - 11;
+    const twelveMonthsAgoYear = twelveMonthsAgoMonth > 0 ? today.year : today.year - 1;
+    const twelveMonthsAgoNormalizedMonth =
+      twelveMonthsAgoMonth > 0 ? twelveMonthsAgoMonth : twelveMonthsAgoMonth + 12;
+    const twelveMonthsAgo = karachiWallTimeToUtc(
+      twelveMonthsAgoYear,
+      twelveMonthsAgoNormalizedMonth,
+      1,
+    );
 
     // Unit conditions
     const unitConditions = [isNull(units.archivedAt)];
@@ -203,11 +218,13 @@ export async function getSummaryReport(
             direct_sales_total: sql<string>`coalesce(sum(${sales.salePrice}) filter (where ${sales.bookingId} is null), 0)::text`,
           })
           .from(sales)
+          .innerJoin(units, eq(sales.unitId, units.id))
           .where(
             and(
               eq(sales.status, "ACTIVE"),
               sql`${sales.soldAt} >= ${startIso}::timestamptz`,
               sql`${sales.soldAt} <= ${endIso}::timestamptz`,
+              ...unitConditions,
             ),
           ),
         db
@@ -215,11 +232,14 @@ export async function getSummaryReport(
             payments_total: sql<string>`coalesce(sum(${payments.amount}), 0)::text`,
           })
           .from(payments)
+          .innerJoin(bookings, eq(payments.bookingId, bookings.id))
+          .innerJoin(units, eq(bookings.unitId, units.id))
           .where(
             and(
               eq(payments.isVoided, false),
               sql`${payments.paidAt} >= ${startIso}::timestamptz`,
               sql`${payments.paidAt} <= ${endIso}::timestamptz`,
+              ...unitConditions,
             ),
           ),
         db
@@ -228,10 +248,13 @@ export async function getSummaryReport(
             refunds_total: sql<string>`coalesce(sum(${refunds.refundAmount}), 0)::text`,
           })
           .from(refunds)
+          .innerJoin(bookings, eq(refunds.bookingId, bookings.id))
+          .innerJoin(units, eq(bookings.unitId, units.id))
           .where(
             and(
               sql`${refunds.paidAt} >= ${startIso}::timestamptz`,
               sql`${refunds.paidAt} <= ${endIso}::timestamptz`,
+              ...unitConditions,
             ),
           ),
         db
@@ -240,10 +263,12 @@ export async function getSummaryReport(
             buybacks_total: sql<string>`coalesce(sum(${buybacks.buybackAmount}), 0)::text`,
           })
           .from(buybacks)
+          .innerJoin(units, eq(buybacks.unitId, units.id))
           .where(
             and(
               sql`${buybacks.paidAt} >= ${startIso}::timestamptz`,
               sql`${buybacks.paidAt} <= ${endIso}::timestamptz`,
+              ...unitConditions,
             ),
           ),
       ]);
@@ -257,14 +282,18 @@ export async function getSummaryReport(
             discounts_total: sql<string>`coalesce(sum(${bookings.discountValue}) filter (where ${bookings.createdAt} >= ${startIso}::timestamptz and ${bookings.createdAt} <= ${endIso}::timestamptz and ${bookings.discountValue} > 0), 0)::text`,
           })
           .from(bookings)
+          .innerJoin(units, eq(bookings.unitId, units.id))
           .where(
-            or(
-              eq(bookings.status, "ACTIVE"),
-              and(
-                sql`${bookings.createdAt} >= ${startIso}::timestamptz`,
-                sql`${bookings.createdAt} <= ${endIso}::timestamptz`,
-                sql`${bookings.discountValue} > 0`,
+            and(
+              or(
+                eq(bookings.status, "ACTIVE"),
+                and(
+                  sql`${bookings.createdAt} >= ${startIso}::timestamptz`,
+                  sql`${bookings.createdAt} <= ${endIso}::timestamptz`,
+                  sql`${bookings.discountValue} > 0`,
+                ),
               ),
+              ...unitConditions,
             ),
           ),
         db
@@ -274,23 +303,37 @@ export async function getSummaryReport(
           })
           .from(installments)
           .innerJoin(bookings, eq(installments.bookingId, bookings.id))
+          .innerJoin(units, eq(bookings.unitId, units.id))
           .where(
             and(
               eq(bookings.status, "ACTIVE"),
               inArray(installments.status, ["PENDING", "PARTIAL", "OVERDUE"]),
               sql`${installments.paidAmount} < ${installments.amount}`,
-              sql`${installments.dueDate} <= ${nowIso}::timestamptz`,
+              sqlKarachiDueBeforeToday(installments.dueDate),
+              ...unitConditions,
             ),
           ),
         db
           .select({
-            monthKey: sql<string>`to_char(${payments.paidAt}, 'YYYY-MM')`,
+            monthKey: sql<string>`to_char(${payments.paidAt} AT TIME ZONE 'Asia/Karachi', 'YYYY-MM')`,
             total: sql<string>`coalesce(sum(${payments.amount}), 0)::text`,
           })
           .from(payments)
-          .where(and(eq(payments.isVoided, false), gte(payments.paidAt, twelveMonthsAgo)))
-          .groupBy(sql`to_char(${payments.paidAt}, 'YYYY-MM')`)
-          .orderBy(sql`to_char(${payments.paidAt}, 'YYYY-MM')`),
+          .innerJoin(bookings, eq(payments.bookingId, bookings.id))
+          .innerJoin(units, eq(bookings.unitId, units.id))
+          .where(
+            and(
+              eq(payments.isVoided, false),
+              gte(payments.paidAt, twelveMonthsAgo),
+              ...unitConditions,
+            ),
+          )
+          .groupBy(
+            sql`to_char(${payments.paidAt} AT TIME ZONE 'Asia/Karachi', 'YYYY-MM')`,
+          )
+          .orderBy(
+            sql`to_char(${payments.paidAt} AT TIME ZONE 'Asia/Karachi', 'YYYY-MM')`,
+          ),
         db
           .select({
             floorId: floors.id,
@@ -740,14 +783,13 @@ export async function getBookedUnitsReport(
       .orderBy(desc(bookings.createdAt));
 
     // Aggregate unpaid installments per booking strictly in SQL (avoids unbounded inArray parameter crash)
-    const nowIso = now.toISOString();
     const instAggRows =
       rows.length > 0
         ? await db
             .select({
               bookingId: installments.bookingId,
               nextDueDate: sql<Date | null>`min(${installments.dueDate})`,
-              overduePkr: sql<string>`coalesce(sum(${installments.amount} - ${installments.paidAmount}) filter (where ${installments.dueDate} < ${nowIso}::timestamptz), 0)::text`,
+              overduePkr: sql<string>`coalesce(sum(${installments.amount} - ${installments.paidAmount}) filter (where (timezone('Asia/Karachi', ${installments.dueDate}))::date < (timezone('Asia/Karachi', now()))::date), 0)::text`,
             })
             .from(installments)
             .innerJoin(bookings, eq(installments.bookingId, bookings.id))
@@ -1037,26 +1079,29 @@ export async function getInstallmentsReport(
 
     // Quick filters take precedence if specified
     if (filters.quickFilter === "due_this_week") {
-      const startOfWeek = new Date(
-        now.getFullYear(),
-        now.getMonth(),
-        now.getDate(),
-        0,
-        0,
-        0,
-      );
+      const today = karachiYmd(now);
+      const startOfWeek = karachiWallTimeToUtc(today.year, today.month, today.day);
       const endOfWeek = new Date(startOfWeek.getTime() + 7 * 24 * 60 * 60 * 1000);
       conditions.push(gte(installments.dueDate, startOfWeek));
       conditions.push(lte(installments.dueDate, endOfWeek));
       conditions.push(sql`${installments.paidAmount} < ${installments.amount}`);
     } else if (filters.quickFilter === "due_this_month") {
-      const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0);
-      const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59);
+      const today = karachiYmd(now);
+      const startOfMonth = karachiWallTimeToUtc(today.year, today.month, 1);
+      const endOfMonth = karachiWallTimeToUtc(
+        today.year,
+        today.month,
+        lastDayOfMonth(today.year, today.month),
+        23,
+        59,
+        59,
+        999,
+      );
       conditions.push(gte(installments.dueDate, startOfMonth));
       conditions.push(lte(installments.dueDate, endOfMonth));
       conditions.push(sql`${installments.paidAmount} < ${installments.amount}`);
     } else if (filters.quickFilter === "overdue") {
-      conditions.push(lte(installments.dueDate, now));
+      conditions.push(sqlKarachiDueBeforeToday(installments.dueDate));
       conditions.push(sql`${installments.paidAmount} < ${installments.amount}`);
     } else {
       // Normal date filter
@@ -1143,7 +1188,7 @@ export async function getInstallmentsReport(
       totalPaidPaisa += paidP;
       totalBalPaisa += balP;
 
-      const isLate = r.dueDate < now && balP > 0n;
+      const isLate = isDueDatePassed(r.dueDate, now) && balP > 0n;
       let overdueDays: number | undefined = undefined;
       if (isLate) {
         overduePaisa += balP;
@@ -1598,13 +1643,13 @@ export async function getClientLedgerReport(
           b.surchargeExempt,
         );
         const surchargeAmount = surchargeSummary.totalNetDuePkr;
-        const surchargeNum = Number(surchargeAmount) || 0;
         const govtCharges = "0.00";
-        const govtChargesNum = Number(govtCharges) || 0;
-
-        const netNum = Number(b.netPrice) || 0;
-        const paidNum = Number(b.paidTotal) || 0;
-        const balanceNum = Math.max(0, netNum - paidNum) + surchargeNum + govtChargesNum;
+        const netPaisa = parseDecimal(b.netPrice || "0");
+        const paidPaisa = parseDecimal(b.paidTotal || "0");
+        const remainingPaisa =
+          (netPaisa > paidPaisa ? netPaisa - paidPaisa : 0n) +
+          parseDecimal(surchargeAmount) +
+          parseDecimal(govtCharges);
         const pricingArea = effectivePricingArea(b.grossAreaSqft, b.netAreaSqft);
         const pricing = summarizePricing({
           listPricePkr: b.listPrice,
@@ -1622,7 +1667,7 @@ export async function getClientLedgerReport(
           paidTotal: b.paidTotal,
           surchargeAmount,
           govtCharges,
-          remainingAmount: balanceNum.toFixed(2),
+          remainingAmount: formatDecimal(remainingPaisa),
         };
 
         selectedUnitDetails = {
@@ -2110,7 +2155,7 @@ export async function getDetailedCollectionsReport(
 
     const instConditions = [
       eq(bookings.status, "ACTIVE"),
-      sql`((${installments.paidAmount} < ${installments.amount} and ${installments.dueDate} < now()) or ${installments.surchargePaidAmount} > 0 or ${installments.surchargeWaivedAmount} > 0)`,
+      sql`((${installments.paidAmount} < ${installments.amount} and (timezone('Asia/Karachi', ${installments.dueDate}))::date < (timezone('Asia/Karachi', now()))::date) or ${installments.surchargePaidAmount} > 0 or ${installments.surchargeWaivedAmount} > 0)`,
     ];
     if (floorFilter) instConditions.push(floorFilter);
     if (catFilter) instConditions.push(catFilter);

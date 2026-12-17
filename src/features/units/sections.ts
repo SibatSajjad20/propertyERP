@@ -138,7 +138,7 @@ export function categoryMatchesSection(
       );
     case "food-court":
       // Food court sub-types are food outlets. Cafeteria belongs to corporate offices.
-      return c === "food outlets" || c === "food outlet";
+      return c === "food court" || c === "food outlets" || c === "food outlet";
     case "kiosks":
       return c === "kiosk" || c === "kiosks";
     case "corporate-offices":

@@ -21,6 +21,7 @@ export interface SurchargeInput {
   paidAmount: string;
   dueDate: Date | string;
   status: "PENDING" | "PARTIAL" | "PAID" | "OVERDUE" | "CANCELLED";
+  paidAt?: Date | string | null;
   surchargeWaived?: boolean;
   surchargeWaivedAmount?: string | null;
   surchargePaidAmount?: string | null;
@@ -54,8 +55,9 @@ export function calculateInstallmentSurcharge(
   const paidPaisa = parseDecimal(input.paidAmount || "0");
   const unpaidPaisa = amountPaisa > paidPaisa ? amountPaisa - paidPaisa : 0n;
   const paidSurchargePaisa = parseDecimal(input.surchargePaidAmount || "0");
+  const principalSettled = input.status === "PAID" || unpaidPaisa <= 0n;
 
-  if (input.status === "PAID" || input.status === "CANCELLED" || unpaidPaisa <= 0n) {
+  if (input.status === "CANCELLED") {
     return {
       daysPastDue: 0,
       chargeableDays: 0,
@@ -68,13 +70,25 @@ export function calculateInstallmentSurcharge(
     };
   }
 
-  const diffMs = utcDayTimestamp(asOfDate) - utcDayTimestamp(input.dueDate);
+  // Principal-only payoff must not wipe surcharge. Freeze accrual on the
+  // installment amount at paidAt (or as-of when paidAt is missing).
+  const accrualPrincipalPaisa = principalSettled
+    ? amountPaisa > 0n
+      ? amountPaisa
+      : paidPaisa
+    : unpaidPaisa;
+  const accrualAsOf =
+    principalSettled && input.paidAt ? new Date(input.paidAt) : asOfDate;
+
+  const diffMs = utcDayTimestamp(accrualAsOf) - utcDayTimestamp(input.dueDate);
   const daysPastDue = Math.max(0, Math.floor(diffMs / MS_PER_DAY));
   const chargeableDays = Math.max(0, daysPastDue - SURCHARGE_GRACE_DAYS);
 
   // 0.05% = 1 / 2000
   const rawAccruedPaisa =
-    chargeableDays > 0 ? divRoundHalfUp(unpaidPaisa * BigInt(chargeableDays), 2000n) : 0n;
+    chargeableDays > 0
+      ? divRoundHalfUp(accrualPrincipalPaisa * BigInt(chargeableDays), 2000n)
+      : 0n;
 
   const isExemptOrWaived = Boolean(input.bookingSurchargeExempt || input.surchargeWaived);
 
@@ -82,7 +96,7 @@ export function calculateInstallmentSurcharge(
     return {
       daysPastDue,
       chargeableDays,
-      unpaidPrincipalPkr: formatDecimal(unpaidPaisa),
+      unpaidPrincipalPkr: formatDecimal(principalSettled ? 0n : unpaidPaisa),
       rawAccruedPkr: formatDecimal(rawAccruedPaisa),
       waivedPkr: formatDecimal(rawAccruedPaisa),
       paidPkr: formatDecimal(paidSurchargePaisa),
@@ -104,7 +118,7 @@ export function calculateInstallmentSurcharge(
   return {
     daysPastDue,
     chargeableDays,
-    unpaidPrincipalPkr: formatDecimal(unpaidPaisa),
+    unpaidPrincipalPkr: formatDecimal(principalSettled ? 0n : unpaidPaisa),
     rawAccruedPkr: formatDecimal(rawAccruedPaisa),
     waivedPkr: formatDecimal(effectiveWaivedPaisa),
     paidPkr: formatDecimal(paidSurchargePaisa),

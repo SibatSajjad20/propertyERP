@@ -29,6 +29,7 @@ vi.mock("next/cache", () => ({
 }));
 
 import { changeUnitStatus } from "@/features/units/actions";
+import { changeUnitStatusInTx } from "@/features/units/status-service";
 import { db } from "@/db";
 import { requireSession } from "@/lib/auth";
 import { auditLog } from "@/db/schema/audit";
@@ -198,7 +199,72 @@ describe("status permissions", () => {
   });
 });
 
-describe("changeUnitStatus", () => {
+async function runStatusInTx(
+  input: Parameters<typeof changeUnitStatusInTx>[1],
+  role: UserRole,
+) {
+  return db.transaction(async (tx) => {
+    const result = await changeUnitStatusInTx(tx, input, {
+      id: `${role.toLowerCase()}-user`,
+      role,
+    });
+    return result.row;
+  });
+}
+
+describe("changeUnitStatus public action", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(db.transaction).mockRejectedValue(new Error("db reached"));
+  });
+
+  it("rejects SOLD, AVAILABLE, RESERVED, and BOOKED without entering a transaction", async () => {
+    mockSession("SALES");
+    await expect(changeUnitStatus(sellInput)).rejects.toThrow(
+      /Direct Sale or complete a booking/,
+    );
+    await expect(
+      changeUnitStatus({
+        unitId: UNIT_ID,
+        expectedVersion: 1,
+        toStatus: "AVAILABLE",
+        reason: "Buyer financing fell through",
+      }),
+    ).rejects.toThrow(/reservation cancel, booking return, or buyback/);
+    await expect(
+      changeUnitStatus({
+        unitId: UNIT_ID,
+        expectedVersion: 1,
+        toStatus: "RESERVED",
+      }),
+    ).rejects.toBeInstanceOf(ValidationError);
+    await expect(
+      changeUnitStatus({
+        unitId: UNIT_ID,
+        expectedVersion: 1,
+        toStatus: "BOOKED",
+        bookingRef: "BK-FAKE",
+      }),
+    ).rejects.toBeInstanceOf(ValidationError);
+  });
+
+  it("rejects caller-supplied soldPricePkr on public changeUnitStatus (prevents discount bypass)", async () => {
+    mockSession("SALES");
+    await expect(
+      changeUnitStatus({
+        ...sellInput,
+        soldPricePkr: "1.00",
+      }),
+    ).rejects.toBeInstanceOf(ForbiddenError);
+  });
+
+  it("does not export changeUnitStatusInTx from the public server actions module", async () => {
+    const unitActionsModule = await import("@/features/units/actions");
+    expect("changeUnitStatusInTx" in unitActionsModule).toBe(false);
+  });
+});
+
+describe("changeUnitStatusInTx", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(db.transaction).mockRejectedValue(new Error("db reached"));
@@ -214,7 +280,7 @@ describe("changeUnitStatus", () => {
     };
     installStore(store);
 
-    const row = await changeUnitStatus(sellInput);
+    const row = await runStatusInTx(sellInput, "SALES");
 
     expect(row.status).toBe("SOLD");
     expect(row.soldPricePkr).toBe(FROZEN_PRICE);
@@ -252,12 +318,15 @@ describe("changeUnitStatus", () => {
     installStore(store);
 
     await expect(
-      changeUnitStatus({
-        unitId: UNIT_ID,
-        expectedVersion: 2,
-        toStatus: "SOLD",
-        bookingRef: "BK-1001",
-      }),
+      runStatusInTx(
+        {
+          unitId: UNIT_ID,
+          expectedVersion: 2,
+          toStatus: "SOLD",
+          bookingRef: "BK-1001",
+        },
+        "ADMIN",
+      ),
     ).rejects.toThrow(/Cannot change status from SOLD to SOLD/);
     expect(store.history).toHaveLength(0);
     expect(store.audit).toHaveLength(0);
@@ -273,7 +342,7 @@ describe("changeUnitStatus", () => {
     };
     installStore(store);
 
-    await expect(changeUnitStatus(sellInput)).rejects.toThrow(STALE_UNIT_MESSAGE);
+    await expect(runStatusInTx(sellInput, "ADMIN")).rejects.toThrow(STALE_UNIT_MESSAGE);
     expect(store.unit.status).toBe("AVAILABLE");
     expect(store.history).toHaveLength(0);
   });
@@ -288,8 +357,10 @@ describe("changeUnitStatus", () => {
     };
     installStore(store);
 
-    await expect(changeUnitStatus(sellInput)).rejects.toBeInstanceOf(ValidationError);
-    await expect(changeUnitStatus(sellInput)).rejects.toThrow(NOT_SELLABLE_MESSAGE);
+    await expect(runStatusInTx(sellInput, "ADMIN")).rejects.toBeInstanceOf(
+      ValidationError,
+    );
+    await expect(runStatusInTx(sellInput, "ADMIN")).rejects.toThrow(NOT_SELLABLE_MESSAGE);
     expect(store.unit.status).toBe("AVAILABLE");
   });
 
@@ -303,7 +374,7 @@ describe("changeUnitStatus", () => {
     };
     installStore(store);
 
-    await expect(changeUnitStatus(sellInput)).rejects.toBeInstanceOf(NotFoundError);
+    await expect(runStatusInTx(sellInput, "ADMIN")).rejects.toBeInstanceOf(NotFoundError);
   });
 
   it("requires a booking ref on sale", async () => {
@@ -317,11 +388,14 @@ describe("changeUnitStatus", () => {
     installStore(store);
 
     await expect(
-      changeUnitStatus({
-        unitId: UNIT_ID,
-        expectedVersion: 1,
-        toStatus: "SOLD",
-      }),
+      runStatusInTx(
+        {
+          unitId: UNIT_ID,
+          expectedVersion: 1,
+          toStatus: "SOLD",
+        },
+        "SALES",
+      ),
     ).rejects.toThrow(BOOKING_REF_REQUIRED_MESSAGE);
   });
 
@@ -341,12 +415,15 @@ describe("changeUnitStatus", () => {
     installStore(store);
 
     await expect(
-      changeUnitStatus({
-        unitId: UNIT_ID,
-        expectedVersion: 2,
-        toStatus: "AVAILABLE",
-        reason: "Customer cancelled the booking",
-      }),
+      runStatusInTx(
+        {
+          unitId: UNIT_ID,
+          expectedVersion: 2,
+          toStatus: "AVAILABLE",
+          reason: "Customer cancelled the booking",
+        },
+        "SALES",
+      ),
     ).rejects.toBeInstanceOf(ForbiddenError);
     expect(store.unit.status).toBe("SOLD");
     expect(store.history).toHaveLength(0);
@@ -368,12 +445,15 @@ describe("changeUnitStatus", () => {
     installStore(store);
 
     await expect(
-      changeUnitStatus({
-        unitId: UNIT_ID,
-        expectedVersion: 2,
-        toStatus: "AVAILABLE",
-        reason: "too short",
-      }),
+      runStatusInTx(
+        {
+          unitId: UNIT_ID,
+          expectedVersion: 2,
+          toStatus: "AVAILABLE",
+          reason: "too short",
+        },
+        "ADMIN",
+      ),
     ).rejects.toThrow(REVERSE_REASON_MESSAGE);
     expect(store.unit.status).toBe("SOLD");
   });
@@ -396,12 +476,15 @@ describe("changeUnitStatus", () => {
     };
     installStore(store);
 
-    const row = await changeUnitStatus({
-      unitId: UNIT_ID,
-      expectedVersion: 2,
-      toStatus: "AVAILABLE",
-      reason: "Buyer financing fell through",
-    });
+    const row = await runStatusInTx(
+      {
+        unitId: UNIT_ID,
+        expectedVersion: 2,
+        toStatus: "AVAILABLE",
+        reason: "Buyer financing fell through",
+      },
+      "ADMIN",
+    );
 
     expect(row.status).toBe("AVAILABLE");
     expect(row.soldPricePkr).toBeNull();
@@ -430,7 +513,7 @@ describe("changeUnitStatus", () => {
     };
     installStore(store);
 
-    await expect(changeUnitStatus(sellInput)).rejects.toThrow("audit write failed");
+    await expect(runStatusInTx(sellInput, "SALES")).rejects.toThrow("audit write failed");
     expect(store.unit.status).toBe("AVAILABLE");
     expect(store.unit.soldPricePkr).toBeNull();
     expect(store.history).toHaveLength(0);
@@ -448,8 +531,8 @@ describe("changeUnitStatus", () => {
     installStore(store);
 
     const results = await Promise.allSettled([
-      changeUnitStatus({ ...sellInput, bookingRef: "BK-A" }),
-      changeUnitStatus({ ...sellInput, bookingRef: "BK-B" }),
+      runStatusInTx({ ...sellInput, bookingRef: "BK-A" }, "SALES"),
+      runStatusInTx({ ...sellInput, bookingRef: "BK-B" }, "SALES"),
     ]);
 
     const fulfilled = results.filter((result) => result.status === "fulfilled");
@@ -462,62 +545,5 @@ describe("changeUnitStatus", () => {
     expect(store.unit.status).toBe("SOLD");
     expect(store.history).toHaveLength(1);
     expect(store.audit).toHaveLength(1);
-  });
-
-  it("rejects caller-supplied soldPricePkr on public changeUnitStatus (prevents discount bypass)", async () => {
-    mockSession("SALES");
-    const store: Store = {
-      unit: currentUnit(),
-      history: [],
-      audit: [],
-      failAudit: false,
-    };
-    installStore(store);
-
-    await expect(
-      changeUnitStatus({
-        ...sellInput,
-        soldPricePkr: "1.00",
-      }),
-    ).rejects.toBeInstanceOf(ForbiddenError);
-    expect(store.unit.status).toBe("AVAILABLE");
-    expect(store.history).toHaveLength(0);
-    expect(store.audit).toHaveLength(0);
-  });
-
-  it("rejects direct RESERVED and BOOKED transitions via public changeUnitStatus", async () => {
-    mockSession("SALES");
-    const store: Store = {
-      unit: currentUnit(),
-      history: [],
-      audit: [],
-      failAudit: false,
-    };
-    installStore(store);
-
-    await expect(
-      changeUnitStatus({
-        unitId: UNIT_ID,
-        expectedVersion: 1,
-        toStatus: "RESERVED",
-      }),
-    ).rejects.toBeInstanceOf(ValidationError);
-
-    await expect(
-      changeUnitStatus({
-        unitId: UNIT_ID,
-        expectedVersion: 1,
-        toStatus: "BOOKED",
-        bookingRef: "BK-FAKE",
-      }),
-    ).rejects.toBeInstanceOf(ValidationError);
-
-    expect(store.unit.status).toBe("AVAILABLE");
-    expect(store.history).toHaveLength(0);
-  });
-
-  it("does not export changeUnitStatusInTx from the public server actions module", async () => {
-    const unitActionsModule = await import("@/features/units/actions");
-    expect("changeUnitStatusInTx" in unitActionsModule).toBe(false);
   });
 });

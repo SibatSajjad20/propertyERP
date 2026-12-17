@@ -11,7 +11,7 @@ interface ImportUploadDropzoneProps {
   loading: boolean;
 }
 
-const MAX_BYTES = 10 * 1024 * 1024; // 10 MB
+const MAX_BYTES = 5 * 1024 * 1024;
 
 export function ImportUploadDropzone({
   onFileSelected,
@@ -23,7 +23,7 @@ export function ImportUploadDropzone({
   const processFile = (file: File) => {
     if (file.size > MAX_BYTES) {
       toast.error(
-        `File is too large (${(file.size / (1024 * 1024)).toFixed(1)} MB). Max limit is 10 MB.`,
+        `File is too large (${(file.size / (1024 * 1024)).toFixed(1)} MB). Max limit is 5 MB.`,
       );
       return;
     }
@@ -121,7 +121,7 @@ export function ImportUploadDropzone({
         </h3>
         <p className="mt-1 max-w-sm text-[12px] text-ink-muted">
           Upload an Excel (<span className="font-medium">.xlsx</span>) or{" "}
-          <span className="font-medium">.csv</span> schedule. Max file size: 10 MB.
+          <span className="font-medium">.csv</span> schedule. Max file size: 5 MB.
         </p>
 
         <div className="mt-4 flex items-center gap-3">

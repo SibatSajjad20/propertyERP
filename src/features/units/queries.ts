@@ -51,11 +51,11 @@ function sectionSqlCondition(section: InventorySectionKey): SQL {
     case "commercial-shops":
       return sql`(${catLower} in ('commercial shops', 'commercial shop') OR (${catLower} in ('shop', 'shops') AND ${floors.level} <= 0))`;
     case "food-court":
-      return sql`(${catLower} in ('food court', 'food outlets', 'food outlet') AND ${floors.level} = 3)`;
+      return sql`(${catLower} in ('food court', 'food outlets', 'food outlet'))`;
     case "kiosks":
-      return sql`(${catLower} in ('kiosks', 'kiosk') AND ${floors.level} = 3)`;
+      return sql`(${catLower} in ('kiosks', 'kiosk'))`;
     case "corporate-offices":
-      return sql`(${catLower} in ('corporate offices', 'corporate office', 'office', 'offices', 'meeting room', 'cafetria', 'cafeteria') AND ${floors.level} in (4, 5))`;
+      return sql`(${catLower} in ('corporate offices', 'corporate office', 'office', 'offices', 'meeting room', 'cafetria', 'cafeteria'))`;
     case "residential-apartments":
       return sql`(${catLower} in ('residential apartments', 'residential apartment', 'apartment', 'apartments', '1-bed', '2-bed', '3-bed') OR ${catLower} like '%apartment%')`;
   }

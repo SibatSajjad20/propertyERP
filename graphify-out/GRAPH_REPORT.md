@@ -1,82 +1,82 @@
-# Graph Report - PropertyERP  (2026-12-14)
+# Graph Report - PropertyERP  (2026-12-17)
 
 ## Corpus Check
-- 721 files · ~863,080 words
+- 743 files · ~885,216 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
-- 6114 nodes · 14137 edges · 403 communities (296 shown, 107 thin omitted)
-- Extraction: 100% EXTRACTED · 0% INFERRED · 0% AMBIGUOUS · INFERRED: 55 edges (avg confidence: 0.86)
+- 6263 nodes · 14822 edges · 408 communities (298 shown, 110 thin omitted)
+- Extraction: 100% EXTRACTED · 0% INFERRED · 0% AMBIGUOUS · INFERRED: 57 edges (avg confidence: 0.86)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `f3f13da9`
+- Built from commit: `97533ad9`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
-- validation.ts
+- cleaning.ts
 - cn
-- formatPkr
+- money.ts
 - booking-wizard.tsx
-- document-numbers.ts
-- dashboard/queries.ts
+- withTransientDbRetry
+- reports/queries.ts
 - cn.ts
 - units/actions.ts
-- errors.ts
+- errorMessage
 - enums.ts
-- button.tsx
-- skeleton.tsx
+- booking-detail-screen.tsx
+- page-skeleton.tsx
 - UserRole
 - users/actions.ts
 - DesignSystemGenerator
 - requireSession
 - guardEnvironment
 - constants.ts
-- getAgreementDetail
-- date-picker.tsx
+- export/route.ts
+- formatPkr
 - permissions.ts
 - sales/schema.ts
 - inventory/page.tsx
-- money.ts
+- parseDecimal
 - compilerOptions
 - agreement-document.tsx
-- login-screen.tsx
-- agreements/actions.ts
+- (app)/layout.tsx
+- upload-signed-agreement-dialog.tsx
 - dashboard-screen.tsx
 - bookings/new/page.tsx
-- app-shell.tsx
+- date-picker.tsx
 - validate_data.py
-- structure.test.ts
+- skeleton.tsx
 - audit-screen.tsx
 - search
 - documents/actions.ts
 - pdf/render.ts
 - Tailwind CSS Utility Reference
 - structure/actions.ts
-- receipts.ts
+- bookings/[id]/page.tsx
 - slide_search_core.py
-- import/actions.ts
+- dashboard/queries.ts
 - scripts/core.py
-- receipt-math.ts
+- receipts.ts
 - lib/auth.ts
 - nav.ts
 - form-document.tsx
-- test_design_system_mode.py
+- _select_palette_for_mode
 - Brand Guidelines v1.0
 - 5. Screen Patterns
 - cleanup-e2e.ts
-- installments/schema.ts
-- top-bar.tsx
+- installments/calculator.ts
+- installments/actions.ts
 - scripts
 - session-reels/render.ts
-- parseDecimal
-- profile/actions.ts
+- sales/actions.ts
+- recordInstallmentPayment
 - devDependencies
 - search
 - Design
 - error-state.tsx
-- required.ts
+- errors.ts
 - dependencies
 - Decisions
 - capture.ts
@@ -84,11 +84,11 @@
 - verify.sh
 - Handover
 - Canvas Design System
-- client-ledger-document.tsx
-- structure-panel.tsx
+- reports/schema.ts
+- BookingWizard
 - Agent instructions
 - User guide
-- ClientLedgerScreenInner
+- customers/schema.ts
 - design_system.py
 - Prerequisites
 - spacing
@@ -98,11 +98,11 @@
 - Sardar's Mall ERP
 - app/layout.tsx
 - Tool Orchestration
-- overdue-notice-document.tsx
-- [type]/pdf/route.ts
+- client-ledger-document.tsx
+- merge-actions.ts
 - search_stack
 - Form & Input Components
-- booking-detail-screen.tsx
+- inventory-screen.tsx
 - Frontend Design
 - Card resize
 - Number pop-in
@@ -117,7 +117,7 @@
 - Architecture
 - Tailwind CSS Responsive Design
 - test_text_layout_resilience.py
-- (app)/layout.tsx
+- [type]/pdf/route.ts
 - main
 - main
 - Contributing
@@ -128,7 +128,7 @@
 - Import rules
 - next.config.ts
 - package.json
-- units/queries.ts
+- validation.ts
 - storyboard.ts
 - occupancy-chart.tsx
 - Part B: Page-by-Page & Module Flaws
@@ -136,8 +136,8 @@
 - lint-staged.config.mjs
 - vercel.json
 - instrumentation.ts
-- changeUnitStatus
-- agreement-pdf.test.ts
+- audit.ts
+- blue
 - setup-storage.ts
 - run-checks.sh
 - @better-auth/drizzle-adapter
@@ -145,23 +145,23 @@
 - class-variance-authority
 - cmdk
 - PERMISSIONS.md
-- payment-proofs-report-screen.tsx
+- getCustomerProfile
 - drizzle-kit
 - [type]/route.ts
 - eslint.config.mjs
 - Typography Specifications
-- eslint-config-prettier
+- color
 - exceljs
 - @fontsource-variable/inter
 - @hookform/resolvers
-- husky
+- invoice-document.tsx
 - jsdom
 - lint-staged
 - TestTailwindConfigGenerator
 - pg-boss
 - @phosphor-icons/react
 - pino
-- Sidebar
+- documents/booking/[id]/pdf/route.ts
 - @radix-ui/react-checkbox
 - @radix-ui/react-dialog
 - @radix-ui/react-dropdown-menu
@@ -184,7 +184,7 @@
 - sharp
 - sonner
 - @supabase/supabase-js
-- @tanstack/react-query
+- payment-proofs-report-screen.tsx
 - @tanstack/react-table
 - @tanstack/react-virtual
 - @visx/axis
@@ -228,8 +228,8 @@
 - Workflow
 - The 20 Anti-Patterns
 - Persona Protocol
-- reports/queries.ts
-- payment-proof-actions.ts
+- invoice-breakdown.ts
+- agreements/actions.ts
 - Design System
 - radius
 - Tailwind CSS Customization
@@ -257,7 +257,7 @@
 - fetch-background.py
 - quick reference
 - security.mjs
-- lg
+- logo-base64.ts
 - start
 - quick reference
 - Model-Native Optimization Notes (Gemini tuned)
@@ -277,7 +277,7 @@
 - GRAVITAS -- Engineering Reliability Runtime
 - Copywriting Formulas
 - detect_domain
-- sm
+- overdue-notice-document.tsx
 - Banner Design - Multi-Format Creative Banner System
 - Messaging Framework
 - Brand Voice Framework
@@ -285,7 +285,7 @@
 - validate-asset.cjs
 - Layout Patterns
 - Tailwind Integration
-- padding-x
+- input
 - quick reference
 - Layout Patterns
 - update.md
@@ -302,7 +302,7 @@
 - ShadcnInstaller
 - .check_shadcn_config
 - .generate_config_string
-- inventory/route.ts
+- auth-origin.ts
 - Baseline UI
 - Core Visual Elements
 - inject-brand-context.cjs
@@ -336,9 +336,9 @@
 - PHASE 8: Admin (users, company, audit log, profile) and login
 - sync-brand-to-tokens.cjs
 - _run
-- md
+- .generate
 - Agent: Explore
-- input
+- padding-y
 - Gravitas -- Model Routing Reference
 - Gravitas -- Adaptive Reasoning Reference
 - Gravitas -- Reconnaissance Reference
@@ -346,23 +346,23 @@
 - Slides Reference
 - HTML Slide Template
 - HTML Slide Template
-- 16
+- VoucherPdfData
 - Session reels
 - Slides
-- template.ts
+- destructive
 - Property ERP: new UI implementation prompts
 - Brand Guidelines Template
-- 1
+- stamp-status.ts
 - $type
 - radius
 - UI Skills Root
-- 3
-- 8
+- number-to-words.ts
+- images.ts
 - xl
-- primary
+- dotenv
 - test_sync_brand_to_tokens.py
 - main
-- UnitStatus
+- document-upload.tsx
 - destructive-foreground
 - muted
 - primary-foreground
@@ -406,20 +406,26 @@
 - @testing-library/react
 - @types/react
 - eslint
+- $type
+- dashboard-skeleton.tsx
+- eslint-config-prettier
+- postgres
 
 ## God Nodes (most connected - your core abstractions)
-1. `requireSession()` - 239 edges
-2. `assertCan()` - 202 edges
-3. `parseDecimal()` - 163 edges
-4. `cn()` - 156 edges
-5. `formatDecimal()` - 112 edges
-6. `formatPkr()` - 104 edges
-7. `errorMessage()` - 73 edges
-8. `Button` - 70 edges
-9. `UserRole` - 69 edges
-10. `effectivePricingArea()` - 68 edges
+1. `requireSession()` - 245 edges
+2. `assertCan()` - 208 edges
+3. `parseDecimal()` - 179 edges
+4. `cn()` - 169 edges
+5. `formatDecimal()` - 122 edges
+6. `formatPkr()` - 115 edges
+7. `Button` - 76 edges
+8. `errorMessage()` - 72 edges
+9. `UserRole` - 71 edges
+10. `effectivePricingArea()` - 66 edges
 
 ## Surprising Connections (you probably didn't know these)
+- `mockRole()` --indirect_call--> `requireSession()`  [INFERRED]
+  tests/unit/commission.test.tsx → src/lib/auth.ts
 - `mockSession()` --indirect_call--> `requireSession()`  [INFERRED]
   tests/unit/floor-rates.test.ts → src/lib/auth.ts
 - `mockSession()` --indirect_call--> `requireSession()`  [INFERRED]
@@ -428,77 +434,71 @@
   tests/unit/structure.test.ts → src/lib/auth.ts
 - `mockSession()` --indirect_call--> `requireSession()`  [INFERRED]
   tests/unit/users.test.ts → src/lib/auth.ts
-- `mockRole()` --indirect_call--> `requireSession()`  [INFERRED]
-  tests/unit/batch2-high-security.test.ts → src/lib/auth.ts
 
 ## Import Cycles
 - None detected.
 
-## Communities (403 total, 107 thin omitted)
+## Communities (408 total, 110 thin omitted)
 
-### Community 0 - "validation.ts"
-Cohesion: 0.12
-Nodes (34): cleanArea(), cleanCategoryName(), cleanFloorName(), cleanMoneyNumber(), cleanRow(), cleanStatus(), cleanUnitCode(), getFloorPrefix() (+26 more)
+### Community 0 - "cleaning.ts"
+Cohesion: 0.34
+Nodes (15): cleanArea(), cleanCategoryName(), cleanFloorName(), cleanMoneyNumber(), cleanRow(), cleanStatus(), cleanUnitCode(), getFloorPrefix() (+7 more)
 
 ### Community 1 - "cn"
 Cohesion: 0.04
-Nodes (64): NavCountValue(), navIcons, DataTable(), DataTablePaginationProps, DataTableProps, helper, inventoryColumns, InventoryRow (+56 more)
+Nodes (62): Breadcrumb, BreadcrumbContext, BreadcrumbProvider(), useBreadcrumbOverride(), BreadcrumbSet(), NavCountValue(), BREADCRUMB_ROUTES, getBreadcrumbSegments() (+54 more)
 
-### Community 2 - "formatPkr"
+### Community 2 - "money.ts"
 Cohesion: 0.05
-Nodes (47): CommissionStatus, AgreementDetailScreen(), NewAgreementScreen(), BookedReportScreen(), BookedReportScreenProps, ChartInner(), ChartInnerProps, MonthlyCollectionPoint (+39 more)
+Nodes (60): MoneyInputProps, UnitStatusBadge(), DonutInner(), DonutInnerProps, SliceData, BookedReportScreen(), BookedReportScreenProps, ChartInner() (+52 more)
 
 ### Community 3 - "booking-wizard.tsx"
-Cohesion: 0.04
-Nodes (76): FormSection(), FormSectionProps, Panel(), PanelProps, DiscountType, DocumentType, PaymentMethod, PaymentPlan (+68 more)
+Cohesion: 0.09
+Nodes (40): DiscountType, InstallmentType, PaymentPlan, addMonths(), BalloonType, balloonTypes, calculateCommission(), CalculatedCommission (+32 more)
 
-### Community 4 - "document-numbers.ts"
-Cohesion: 0.11
-Nodes (30): populate(), createDemoBooking(), getClient(), getUnit(), recordDirectSale(), InvoiceCategory, documentCounters, invoices (+22 more)
-
-### Community 5 - "dashboard/queries.ts"
+### Community 4 - "withTransientDbRetry"
 Cohesion: 0.08
-Nodes (59): Database, db, globalForDb, account, rateLimit, user, verification, AuditAction (+51 more)
+Nodes (37): main(), sql, withTransientDbRetry(), documentCounters, getAgreementDetail(), listAgreements(), requireIsoDate(), toIsoDate() (+29 more)
+
+### Community 5 - "reports/queries.ts"
+Cohesion: 0.10
+Nodes (53): db, account, rateLimit, user, verification, MergeRequestStatus, userRoleEnum, importBatches (+45 more)
 
 ### Community 6 - "cn.ts"
-Cohesion: 0.05
-Nodes (68): PageHeader(), PageHeaderProps, Badge(), BadgeProps, badgeVariants, dotColors, Pill, statusDotMap (+60 more)
+Cohesion: 0.07
+Nodes (43): PageHeader(), PageHeaderProps, BadgeProps, dotColors, Pill, statusDotMap, StatusDotProps, EmptyState() (+35 more)
 
 ### Community 7 - "units/actions.ts"
-Cohesion: 0.04
-Nodes (80): auditLog, unitStatuses, archiveUnit(), archiveUnitAction(), ArchiveUnitActionResult, asAuditJson(), assertUniqueCode(), createUnit() (+72 more)
+Cohesion: 0.05
+Nodes (63): unitStatuses, archiveUnit(), archiveUnitAction(), ArchiveUnitActionResult, asAuditJson(), assertUniqueCode(), changeUnitStatus(), createUnit() (+55 more)
 
-### Community 8 - "errors.ts"
-Cohesion: 0.10
-Nodes (46): GET(), maxDuration, GET(), maxDuration, GET(), maxDuration, formatMoney(), GET() (+38 more)
+### Community 8 - "errorMessage"
+Cohesion: 0.09
+Nodes (52): GET(), maxDuration, GET(), maxDuration, formatMoney(), GET(), GET(), maxDuration (+44 more)
 
 ### Community 9 - "enums.ts"
 Cohesion: 0.04
-Nodes (61): hasFlag(), INVENTORY_AUDIT_ENTITIES, main(), maskDatabaseTarget(), NamedTable, preloadEnv(), runReset(), STRUCTURE_AUDIT_ENTITIES (+53 more)
+Nodes (69): UnitStatusBadgeProps, AgreementStatus, agreementStatusEnum, agreementStatuses, auditActions, BookingStatus, bookingStatusEnum, CommissionStatus (+61 more)
 
-### Community 10 - "button.tsx"
-Cohesion: 0.10
-Nodes (58): loginSchema, LoginValues, Button, ButtonProps, buttonVariants, Dialog, DialogClose, DialogContent (+50 more)
-
-### Community 11 - "skeleton.tsx"
-Cohesion: 0.07
-Nodes (4): PageSkeleton(), Skeleton(), SkeletonProps, DashboardSkeleton()
+### Community 10 - "booking-detail-screen.tsx"
+Cohesion: 0.08
+Nodes (75): loginSchema, LoginValues, ActivityItem, ActivityList(), ActivityListProps, Button, ButtonProps, buttonVariants (+67 more)
 
 ### Community 12 - "UserRole"
-Cohesion: 0.15
-Nodes (26): AppShellProps, SidebarProps, UserRole, NavCounts, ReservationDetailScreenProps, MergeRequestsScreenProps, MergeUnitsDialogProps, MergeWizardScreenProps (+18 more)
+Cohesion: 0.11
+Nodes (35): UserRole, BillingInvoiceListItem, BookingDetailScreenProps, BookingWizardProps, ClientFormProps, DirectSaleScreenProps, ReservationDetailScreenProps, ReservationWizardProps (+27 more)
 
 ### Community 13 - "users/actions.ts"
-Cohesion: 0.09
-Nodes (39): PATCH(), GET(), POST(), session, asAuditJson(), createUser(), inviteUser(), lockActiveAdmins() (+31 more)
+Cohesion: 0.07
+Nodes (46): PATCH(), GET(), POST(), metadata, UsersSettingsPage(), session, asAuditJson(), changeOwnPassword() (+38 more)
 
 ### Community 14 - "DesignSystemGenerator"
-Cohesion: 0.05
-Nodes (26): DesignSystemGenerator, Generates design system recommendations from aggregated searches., Load reasoning rules from CSV., Execute searches across multiple domains., Find matching reasoning rule for a category., Apply reasoning rules to search results., Select best matching result based on priority keywords., Extract results list from search result dict. (+18 more)
+Cohesion: 0.06
+Nodes (21): DesignSystemGenerator, Generates design system recommendations from aggregated searches., Load reasoning rules from CSV., Find matching reasoning rule for a category., Apply reasoning rules to search results., Select best matching result based on priority keywords., apply_decision_rules(), _object_without_duplicates() (+13 more)
 
 ### Community 15 - "requireSession"
-Cohesion: 0.05
-Nodes (62): maxDuration, BillingPage(), metadata, BookingsPage(), maxDuration, metadata, DevUiPage(), metadata (+54 more)
+Cohesion: 0.04
+Nodes (83): AgreementDetailPage(), maxDuration, metadata, metadata, NewAgreementPage(), AgreementsPage(), maxDuration, metadata (+75 more)
 
 ### Community 16 - "guardEnvironment"
 Cohesion: 0.10
@@ -506,127 +506,123 @@ Nodes (10): cleanupTestData(), guardEnvironment(), fillClientIdentity(), fillKin
 
 ### Community 17 - "constants.ts"
 Cohesion: 0.12
-Nodes (29): documentOwnerTypes, documentTypes, DocumentUpload(), handleFiles(), handlePasteClipboardButton(), handlePasteEvent(), handleRemove(), makeThumb() (+21 more)
+Nodes (28): documentOwnerTypes, documentTypes, DocumentUpload(), handleFiles(), handlePasteClipboardButton(), handlePasteEvent(), handleRemove(), makeThumb() (+20 more)
 
-### Community 18 - "getAgreementDetail"
-Cohesion: 0.17
-Nodes (13): AgreementDetailPage(), maxDuration, metadata, metadata, NewAgreementPage(), AgreementsPage(), maxDuration, metadata (+5 more)
+### Community 18 - "export/route.ts"
+Cohesion: 0.16
+Nodes (23): GET(), applyDataRowStyles(), applyHeaderStyles(), escapeCsvField(), formatExportDate(), generateFloorSummaryCsv(), generateFloorSummaryExcel(), generateInventoryCsv() (+15 more)
 
-### Community 19 - "date-picker.tsx"
-Cohesion: 0.14
-Nodes (14): DatePicker(), handleSelectDate(), handleSelectToday(), DatePickerProps, formatDisplayDate(), formatIso(), MONTH_NAMES, parseIsoDate() (+6 more)
+### Community 19 - "formatPkr"
+Cohesion: 0.05
+Nodes (66): Badge(), badgeVariants, Tabs, TabsContent, TabsList, TabsTrigger, TabsTriggerProps, CreateInvoiceDialog() (+58 more)
 
 ### Community 20 - "permissions.ts"
 Cohesion: 0.08
 Nodes (33): AuditPage(), metadata, ImportPage(), maxDuration, metadata, DashboardPage(), maxDuration, metadata (+25 more)
 
 ### Community 21 - "sales/schema.ts"
-Cohesion: 0.05
-Nodes (39): bookingStatuses, discountTypes, paymentPlans, reservationPaymentTypes, reservationStatuses, adjustDownPaymentShortfallSchema, bookingCommissionDisabledSchema, bookingCommissionEnabledSchema (+31 more)
+Cohesion: 0.06
+Nodes (45): bookingStatuses, discountTypes, paymentPlans, reservationPaymentTypes, reservationStatuses, CLIENT_REQUIRED_DOC_TYPES, KIN_REQUIRED_DOC_TYPES, currentDocuments() (+37 more)
 
 ### Community 22 - "inventory/page.tsx"
 Cohesion: 0.08
-Nodes (25): InventoryMergePage(), metadata, InventoryMergesPage(), metadata, InventoryRoute(), maxDuration, metadata, EditUnitPage() (+17 more)
+Nodes (26): InventoryMergePage(), metadata, InventoryMergesPage(), metadata, InventoryRoute(), maxDuration, metadata, EditUnitPage() (+18 more)
 
-### Community 23 - "money.ts"
-Cohesion: 0.07
-Nodes (63): DevUiScreen(), UnitDetailPage(), UnitStatusBadge(), DonutInner(), DonutInnerProps, SliceData, formatDate(), InstallmentSchedulePdf() (+55 more)
+### Community 23 - "parseDecimal"
+Cohesion: 0.10
+Nodes (46): populate(), createDemoBooking(), getClient(), getUnit(), recordDirectSale(), UnitDetailPage(), syncBookingInvoicesInTx(), listCustomers() (+38 more)
 
 ### Community 24 - "compilerOptions"
 Cohesion: 0.06
 Nodes (32): dom, dom.iterable, esnext, launch-video, **/*.mts, .next/dev/types/**/*.ts, next-env.d.ts, .next/types/**/*.ts (+24 more)
 
 ### Community 25 - "agreement-document.tsx"
-Cohesion: 0.17
-Nodes (12): AgreementPdfProps, AgreementPdfScheduleRow, computeAgreementScheduleBalance(), formatDateParts(), LETTERHEAD_PADDING_HORIZONTAL_PT, LETTERHEAD_PADDING_TOP_PT, relationLong(), renderClauseParagraph() (+4 more)
+Cohesion: 0.09
+Nodes (28): AGREEMENT_PAGE_SIZE, AgreementPdfProps, AgreementPdfScheduleRow, computeAgreementScheduleBalance(), formatDateParts(), LEGAL_HEIGHT_PT, LEGAL_WIDTH_PT, LETTERHEAD_FOOTER_TOP_PT (+20 more)
 
-### Community 26 - "login-screen.tsx"
-Cohesion: 0.15
-Nodes (8): LoginForm(), fadeUp(), FEATURES, heroEase, LoginScreen(), AgreementsScreen(), CompanySettingsScreen(), handleSave()
+### Community 26 - "(app)/layout.tsx"
+Cohesion: 0.13
+Nodes (11): AppGroupLayout(), MustChangePasswordGate(), LoginForm(), fadeUp(), FEATURES, heroEase, LoginScreen(), LoginPage() (+3 more)
 
-### Community 27 - "agreements/actions.ts"
-Cohesion: 0.11
-Nodes (27): completeSignedAgreementUpload(), createAgreement(), createSignedAgreementUploadUrl(), extForAgreementMime(), nextAgreementNumber(), Tx, handleUploadSignedFile(), handleSubmit() (+19 more)
+### Community 27 - "upload-signed-agreement-dialog.tsx"
+Cohesion: 0.20
+Nodes (15): decodeTarget(), encodeTarget(), formatFileSize(), UploadDialogAgreementOption, UploadDialogCandidateOption, UploadSignedAgreementDialog(), handleSelectFile(), handleSubmit() (+7 more)
 
 ### Community 28 - "dashboard-screen.tsx"
 Cohesion: 0.07
-Nodes (47): CollectionsChartProps, CollectionsChartSkeleton(), DashboardFilters(), handleBlockChange(), handlePropertyChange(), updateQuery(), DashboardFiltersProps, DashboardInstallmentsPanelProps (+39 more)
+Nodes (49): CollectionsChart(), CollectionsChartProps, CollectionsChartSkeleton(), DashboardFilters(), handleBlockChange(), handlePropertyChange(), updateQuery(), DashboardFiltersProps (+41 more)
 
 ### Community 29 - "bookings/new/page.tsx"
-Cohesion: 0.24
-Nodes (10): metadata, NewBookingPage(), metadata, NewReservationPage(), metadata, NewDirectSalePage(), getSelectableUnits(), listSchema (+2 more)
+Cohesion: 0.26
+Nodes (12): metadata, NewBookingPage(), generateMetadata(), ReservationDetailPage(), metadata, NewReservationPage(), metadata, NewDirectSalePage() (+4 more)
 
-### Community 30 - "app-shell.tsx"
-Cohesion: 0.19
-Nodes (11): Sheet, SheetBody(), SheetClose, SheetContent, SheetDescription, SheetFooter(), SheetHeader(), SheetOverlay (+3 more)
+### Community 30 - "date-picker.tsx"
+Cohesion: 0.14
+Nodes (14): DatePicker(), handleSelectDate(), handleSelectToday(), DatePickerProps, formatDisplayDate(), formatIso(), MONTH_NAMES, parseIsoDate() (+6 more)
 
 ### Community 31 - "validate_data.py"
 Cohesion: 0.08
 Nodes (45): read_rows(), TestAccessibilityGuidance, TestChartsTypographyAndIcons, TestCurrentReactGuidance, TestSemanticColors, _catalog_date(), _check_app_interface_contract(), _check_catalog_contract() (+37 more)
 
-### Community 32 - "structure.test.ts"
-Cohesion: 0.14
-Nodes (27): archiveBlock(), archiveFloor(), archiveProperty(), asAuditJson(), countActiveUnitsOnBlock(), countActiveUnitsOnFloor(), countActiveUnitsOnProperty(), createBlock() (+19 more)
-
 ### Community 33 - "audit-screen.tsx"
 Cohesion: 0.18
-Nodes (14): AuditScreen(), AuditScreenProps, diffFields(), FIELD_LABELS, fieldLabel(), formatRelativeTime(), formatValue(), getActionTone() (+6 more)
+Nodes (15): Tooltip, TooltipContent, TooltipProvider, TooltipTrigger, AuditScreen(), AuditScreenProps, diffFields(), FIELD_LABELS (+7 more)
 
 ### Community 34 - "search"
 Cohesion: 0.07
 Nodes (42): BM25, detect_domain(), get_cip_brief(), _load_csv(), Load CSV and return list of dicts, Core search function using BM25, Auto-detect the most relevant domain from query, Main search function with auto-domain detection (+34 more)
 
 ### Community 35 - "documents/actions.ts"
-Cohesion: 0.20
-Nodes (26): assertCanManageDocuments(), assertPathMatches(), assertStorageObjectsExist(), buildStoragePath(), clearCurrentDocument(), completeDocumentUpload(), createDocumentUploadUrl(), currentDocFilters() (+18 more)
+Cohesion: 0.18
+Nodes (25): assertCanManageDocuments(), assertPathMatches(), assertStorageObjectsExist(), buildStoragePath(), clearCurrentDocument(), completeDocumentUpload(), createDocumentUploadUrl(), currentDocFilters() (+17 more)
 
 ### Community 36 - "pdf/render.ts"
-Cohesion: 0.14
-Nodes (23): FORM_PDF_LAYOUT_VERSION, memoryCache, pdfCachePath(), readCachedPdf(), receiptCachePath(), rememberPdf(), writeCachedPdf(), registerPdfFonts() (+15 more)
+Cohesion: 0.18
+Nodes (21): clientDocuments, FORM_PDF_LAYOUT_VERSION, memoryCache, pdfCachePath(), readCachedPdf(), receiptCachePath(), rememberPdf(), writeCachedPdf() (+13 more)
 
 ### Community 37 - "Tailwind CSS Utility Reference"
 Cohesion: 0.05
 Nodes (43): Arbitrary Values, Aspect Ratio, Background Colors, Border Color, Border Radius, Border Style, Border Width, Borders (+35 more)
 
 ### Community 38 - "structure/actions.ts"
-Cohesion: 0.11
-Nodes (27): AuditAction, getFloorRateSummary(), updateFloorRates(), FloorRatesForm(), handleSubmit(), archiveBlockSchema, archiveFloorSchema, archivePropertySchema (+19 more)
+Cohesion: 0.07
+Nodes (60): archiveBlock(), archiveFloor(), archiveProperty(), asAuditJson(), AuditAction, countActiveUnitsOnBlock(), countActiveUnitsOnFloor(), countActiveUnitsOnProperty() (+52 more)
 
-### Community 39 - "receipts.ts"
-Cohesion: 0.24
-Nodes (17): generateMetadata(), SoldDetailPage(), renderReceiptPdf(), DEFAULT_BOOKING_OFFICE, installmentTypeLabel(), typicalInstallmentAmount(), buildBookingReceiptPdf(), buildSaleReceiptPdf() (+9 more)
+### Community 39 - "bookings/[id]/page.tsx"
+Cohesion: 0.31
+Nodes (8): BookingDetailPage(), generateMetadata(), generateMetadata(), SoldDetailPage(), getBookingInvoices(), listActiveSignatories, getBookingTitle, getSoldTitle
 
 ### Community 40 - "slide_search_core.py"
 Cohesion: 0.08
 Nodes (36): format_context(), format_result(), main(), Format a single search result for display, Format contextual recommendations for display., BM25, calculate_pattern_break(), detect_domain() (+28 more)
 
-### Community 41 - "import/actions.ts"
-Cohesion: 0.18
-Nodes (19): invalidateDashboardBundleCache(), invalidateNavCountsCache(), asAuditJson(), commitImportBatch(), ensureBlock(), ensureCategory(), ensureFloor(), floorLevelFromName() (+11 more)
+### Community 41 - "dashboard/queries.ts"
+Cohesion: 0.08
+Nodes (38): GET(), DashboardBundle, dashboardBundleCache, getCollectionsOverTime(), getDashboardBundle(), getFloorsLedger(), getLast12Months(), getSalesOverTime() (+30 more)
 
 ### Community 42 - "scripts/core.py"
 Cohesion: 0.08
 Nodes (40): _contains_phrase(), _domain_keywords(), _exact_match_diagnostic(), _exact_row_identity(), _file_signature(), _get_bm25(), _legacy_successor_guidance(), _load_csv() (+32 more)
 
-### Community 43 - "receipt-math.ts"
-Cohesion: 0.19
-Nodes (20): DownPaymentReceiptPdf(), money(), receiptPdfPlainText(), computeDownPaymentPlan(), computeReceiptTotals(), DEFAULT_DOWN_PAYMENT_PERCENT, divRoundHalfUp(), DownPaymentPlanKind (+12 more)
+### Community 43 - "receipts.ts"
+Cohesion: 0.15
+Nodes (27): computeDownPaymentPlan(), computeReceiptTotals(), DEFAULT_BOOKING_OFFICE, DEFAULT_DOWN_PAYMENT_PERCENT, divRoundHalfUp(), DownPaymentPlanKind, EXCESS_NOTE, installmentTypeLabel() (+19 more)
 
 ### Community 44 - "lib/auth.ts"
 Cohesion: 0.12
-Nodes (27): { GET, POST }, auth, isFailedAuthResult(), EnvLike, resolveAuthBaseURL(), resolveTrustedOrigins(), stripProtocol(), vercelOrigin() (+19 more)
+Nodes (25): { GET, POST }, handleSignOut(), signOutAction(), auth, isFailedAuthResult(), RequireSessionOptions, Session, SessionUser (+17 more)
 
 ### Community 45 - "nav.ts"
 Cohesion: 0.14
 Nodes (17): CommandMenu(), icons, UnitJumpTarget, adminNav, allNavItems, AppNavItem, insightsNav, inventoryNav (+9 more)
 
 ### Community 46 - "form-document.tsx"
-Cohesion: 0.08
-Nodes (32): BOOKING_FORM_CONTENT, COMPANY_LEGAL_NAME, dateLabel(), enclosureLines(), fillBlank(), FormPdfProps, legalPdfPlainText(), PageFooter() (+24 more)
-
-### Community 47 - "test_design_system_mode.py"
 Cohesion: 0.07
-Nodes (24): _contrast_ratio(), _derive_dark_palette(), _filter_anti_patterns_for_mode(), _palette_is_dark(), _query_wants_dark(), WCAG relative luminance of a #RRGGBB string, or None if unparseable., True when a colors.csv row's Background is a dark surface., WCAG contrast ratio for two hex colors, or None if either is invalid. (+16 more)
+Nodes (36): BOOKING_FORM_CONTENT, COMPANY_LEGAL_NAME, dateLabel(), enclosureLines(), fillBlank(), FormPdfProps, legalPdfPlainText(), PageFooter() (+28 more)
+
+### Community 47 - "_select_palette_for_mode"
+Cohesion: 0.11
+Nodes (14): _contrast_ratio(), _derive_dark_palette(), _palette_is_dark(), WCAG relative luminance of a #RRGGBB string, or None if unparseable., True when a colors.csv row's Background is a dark surface., WCAG contrast ratio for two hex colors, or None if either is invalid., Keep product brand tokens while deriving accessible dark surfaces., Pick the highest-ranked palette matching the resolved mode. Only the dark case… (+6 more)
 
 ### Community 48 - "Brand Guidelines v1.0"
 Cohesion: 0.05
@@ -637,16 +633,16 @@ Cohesion: 0.11
 Nodes (17): 1. Dashboard (`/dashboard`), 1. Foundations & Tokens, 2. Inventory (`/inventory`), 2. Typography & Numerical Formatting, 3. App Shell Architecture, 3. Unit Detail & Edit Sheet, 4. Building Hierarchy (`/structure`), 4. UI Component Library (`src/components/ui/`) (+9 more)
 
 ### Community 50 - "cleanup-e2e.ts"
-Cohesion: 0.35
-Nodes (8): looksLikeProduction(), main(), E2E_STRUCTURE_NAME_PATTERN, E2E_UNIT_CODE_PATTERN, isE2eStructureName(), isE2eUnitCode(), isAllowProductionFlag(), isApplyFlag()
+Cohesion: 0.23
+Nodes (11): looksLikeProduction(), main(), E2E_STRUCTURE_NAME_PATTERN, E2E_UNIT_CODE_PATTERN, isE2eStructureName(), isE2eUnitCode(), assertTestDatabase(), isAllowProductionFlag() (+3 more)
 
-### Community 51 - "installments/schema.ts"
-Cohesion: 0.10
-Nodes (19): paymentCategories, paymentMethods, EditPaymentInput, editPaymentSchema, moneyPattern, optionalMoneyPattern, RecordInstallmentPaymentInput, recordInstallmentPaymentSchema (+11 more)
+### Community 51 - "installments/calculator.ts"
+Cohesion: 0.09
+Nodes (26): editPayment(), parseInput(), recalculateSurchargePaidAmounts(), rescheduleInstallments(), resolveInstallmentPaidAt(), revalidateInstallmentPaths(), toggleBookingSurchargeExemption(), voidPayment() (+18 more)
 
-### Community 52 - "top-bar.tsx"
-Cohesion: 0.26
-Nodes (9): Breadcrumb, BreadcrumbContext, BreadcrumbProvider(), useBreadcrumbOverride(), BreadcrumbSet(), BREADCRUMB_ROUTES, getBreadcrumbSegments(), TopBar() (+1 more)
+### Community 52 - "installments/actions.ts"
+Cohesion: 0.15
+Nodes (16): paymentCategories, paymentMethods, EditPaymentInput, editPaymentSchema, moneyPattern, optionalMoneyPattern, RecordInstallmentPaymentInput, recordInstallmentPaymentSchema (+8 more)
 
 ### Community 53 - "scripts"
 Cohesion: 0.12
@@ -656,33 +652,33 @@ Nodes (17): scripts, build, db:cleanup-e2e, db:cleanup-e2e:apply, db:generate, d
 Cohesion: 0.12
 Nodes (37): ask(), Assets, C, clamp(), Ctx, diff(), drawFrame(), drawScene() (+29 more)
 
-### Community 55 - "parseDecimal"
-Cohesion: 0.04
-Nodes (112): InstallmentType, commissionPayments, commissions, cancelReservationInvoicesInTx(), syncBookingInvoicesInTx(), syncReservationInvoicesInTx(), Tx, getDashboardStats() (+104 more)
+### Community 55 - "sales/actions.ts"
+Cohesion: 0.11
+Nodes (40): cancelReservationInvoicesInTx(), syncReservationInvoicesInTx(), resolveOptionalPaymentProof(), cancelReservation(), createBooking(), createDirectSale(), createReservation(), deriveCommissionStatus() (+32 more)
 
-### Community 56 - "profile/actions.ts"
-Cohesion: 0.21
-Nodes (12): asAuditJson(), changeOwnPassword(), updateOwnName(), computePasswordStrength(), getInitials(), ProfileScreen(), ChangeOwnPasswordInput, changeOwnPasswordSchema (+4 more)
+### Community 56 - "recordInstallmentPayment"
+Cohesion: 0.14
+Nodes (21): recordInstallmentPayment(), RecordPaymentDialog(), handleMethodChange(), handleSubmit(), CategoryDueInfo, computeCategoryDueInfo(), computePrincipalForPreview(), mapInstallmentTypeToPaymentCategory() (+13 more)
 
 ### Community 57 - "devDependencies"
 Cohesion: 0.12
-Nodes (17): dotenv, eslint-config-next, devDependencies, dotenv, eslint-config-next, @testing-library/jest-dom, @testing-library/user-event, tsx (+9 more)
+Nodes (17): eslint-config-next, husky, devDependencies, eslint-config-next, husky, @testing-library/jest-dom, @testing-library/user-event, tsx (+9 more)
 
 ### Community 58 - "search"
-Cohesion: 0.10
-Nodes (8): Resolve a deprecated in-domain alias, or expose a cross-domain redirect., Main search function with auto-domain detection, search(), _style_search_destination(), TestDiagnosticsContracts, TestSearchDomains, read_rows(), TestStyleTaxonomy
+Cohesion: 0.11
+Nodes (7): Resolve a deprecated in-domain alias, or expose a cross-domain redirect., Main search function with auto-domain detection, search(), _style_search_destination(), TestSearchDomains, read_rows(), TestStyleTaxonomy
 
 ### Community 59 - "Design"
 Cohesion: 0.06
 Nodes (35): Banner Design (Built-in), Banner: Design Rules, Banner: Quick Size Reference, Banner: Top Art Styles, Banner: Workflow, CIP Design (Built-in), CIP: Generate Brief, CIP: Generate Mockups (+27 more)
 
-### Community 61 - "required.ts"
-Cohesion: 0.24
-Nodes (13): CLIENT_REQUIRED_DOC_TYPES, KIN_REQUIRED_DOC_TYPES, currentDocuments(), DocumentPresence, missingClientDocTypes(), missingKinDocTypes(), requiredDocumentErrorMessage(), requireClientDocuments() (+5 more)
+### Community 61 - "errors.ts"
+Cohesion: 0.06
+Nodes (47): maxDuration, GET(), Database, globalForDb, pingDatabase(), auditLog, agreements, UpdateCustomerResult (+39 more)
 
 ### Community 62 - "dependencies"
 Cohesion: 0.15
-Nodes (13): clsx, drizzle-orm, motion, dependencies, clsx, drizzle-orm, motion, postgres (+5 more)
+Nodes (13): clsx, drizzle-orm, motion, dependencies, clsx, drizzle-orm, motion, react-hook-form (+5 more)
 
 ### Community 63 - "Decisions"
 Cohesion: 0.17
@@ -693,8 +689,8 @@ Cohesion: 0.20
 Nodes (10): CAPTURES_DIR, createMockImage(), LAUNCH_VIDEO_DIR, main(), PUBLIC_DIR, RAW_VIDEOS_DIR, ROOT_DIR, SCREENSHOTS_DIR (+2 more)
 
 ### Community 65 - "import/parse.ts"
-Cohesion: 0.19
-Nodes (15): cell(), HEADER_ALIASES, ImportDraftRow, keyOf(), looksLikeSummary(), mapHeaders(), parseImportGrid(), floorLabelForLevel() (+7 more)
+Cohesion: 0.24
+Nodes (10): cell(), HEADER_ALIASES, ImportDraftRow, keyOf(), looksLikeSummary(), mapHeaders(), parseImportGrid(), DECIMAL_PATTERN (+2 more)
 
 ### Community 66 - "verify.sh"
 Cohesion: 0.56
@@ -708,13 +704,13 @@ Nodes (10): Architecture, Data rules, Handover, How to add a floor, How to add a
 Cohesion: 0.06
 Nodes (35): 1. Visual Communication First, 2. Minimal Text Integration, 3. Expert Craftsmanship, 4. Systematic Patterns, Analog Meditation, Approach, Canvas Boundaries, Canvas Design System (+27 more)
 
-### Community 69 - "client-ledger-document.tsx"
-Cohesion: 0.21
-Nodes (13): ClientLedgerScreenProps, ClientLedgerPdf(), ClientLedgerPdfProps, computeFallbackEntriesWithBalance(), computeScheduleRowsWithBalance(), formatDate(), formatDateTime(), styles (+5 more)
+### Community 69 - "reports/schema.ts"
+Cohesion: 0.27
+Nodes (15): getInstallmentsReport(), getSummaryReport(), endOfKarachiDay(), formatDateToIso(), parseIsoDate(), resolvePresetDates(), startOfKarachiDay(), isDueDatePassed() (+7 more)
 
-### Community 70 - "structure-panel.tsx"
-Cohesion: 0.25
-Nodes (10): initialLevel(), initialName(), panelKey(), StructurePanel(), StructurePanelForm(), handleArchive(), handleSubmit(), StructurePanelProps (+2 more)
+### Community 70 - "BookingWizard"
+Cohesion: 0.14
+Nodes (21): updateCustomer(), EditCustomerForm(), buildPayload(), handleSubmit(), validateField(), normalizeRelationPrefix(), normalizeTitle(), collectPending() (+13 more)
 
 ### Community 71 - "Agent instructions"
 Cohesion: 0.20
@@ -724,21 +720,21 @@ Nodes (9): Agent instructions, Code graph, Commit attribution, Conventions, File
 Cohesion: 0.20
 Nodes (9): Export, Find a unit, If the page says the database is waking, Import, Reverse a sale, Sell a unit, Sign in, User guide (+1 more)
 
-### Community 73 - "ClientLedgerScreenInner"
-Cohesion: 0.17
-Nodes (3): ClientLedgerScreenInner(), computeScheduleRowsWithBalance(), formatDate()
+### Community 73 - "customers/schema.ts"
+Cohesion: 0.13
+Nodes (17): CustomersScreenProps, CustomerListResult, CustomerFilter, customerFilters, CustomerFormInput, customerFormSchema, isValidLandlineOrMobile(), isValidMobilePhone() (+9 more)
 
 ### Community 74 - "design_system.py"
-Cohesion: 0.08
-Nodes (30): ansi_ljust(), _detect_page_type(), format_ascii_box(), format_markdown(), format_master_md(), format_page_override_md(), generate_design_system(), _generate_intelligent_overrides() (+22 more)
+Cohesion: 0.07
+Nodes (33): ansi_ljust(), _detect_page_type(), _filter_anti_patterns_for_mode(), format_ascii_box(), format_master_md(), format_page_override_md(), _generate_intelligent_overrides(), hex_to_ansi() (+25 more)
 
 ### Community 75 - "Prerequisites"
 Cohesion: 0.06
 Nodes (34): Accessibility, Available Domains, Available Stacks, Common Rules for Professional UI, Common Sticking Points, Example Workflow, How to Use This Skill, Icons & Visual Elements (+26 more)
 
 ### Community 76 - "spacing"
-Cohesion: 0.09
-Nodes (22): $type, $value, $type, $value, $type, $value, $type, $value (+14 more)
+Cohesion: 0.06
+Nodes (34): $type, $value, $type, $value, $type, $value, $type, $value (+26 more)
 
 ### Community 77 - "transitions-dev/SKILL.md"
 Cohesion: 0.22
@@ -764,13 +760,13 @@ Nodes (5): metadata, getQueryClient(), makeQueryClient(), QueryProvider(), Toast
 Cohesion: 0.06
 Nodes (33): 1. Parallel by Default, 2. Tool Selection Hierarchy, 3. Never Retry Verbatim, 4. Confirm Before Destructive Actions, After implementation, After write, Always capture output, Always read before write (+25 more)
 
-### Community 83 - "overdue-notice-document.tsx"
-Cohesion: 0.17
-Nodes (13): SARDARS_MALL_LOGO_DATA_URL, SARDARS_MALL_MARK_DATA_URL, formatReference(), PaymentReceiptPdf(), PaymentReceiptPdfData, styles, formatArea(), formatDate() (+5 more)
+### Community 83 - "client-ledger-document.tsx"
+Cohesion: 0.14
+Nodes (19): ClientLedgerScreenProps, OverdueNoticeDialogProps, buildUnpaidSummaryRow(), ClientLedgerPdf(), ClientLedgerPdfProps, ClientLedgerPdfVariant, ComputedScheduleRow, computeFallbackEntriesWithBalance() (+11 more)
 
-### Community 84 - "[type]/pdf/route.ts"
-Cohesion: 0.29
-Nodes (9): formatDate(), GET(), maxDuration, formatDate(), ReportColumn, ReportPdfDocument(), ReportPdfProps, ReportStat (+1 more)
+### Community 84 - "merge-actions.ts"
+Cohesion: 0.17
+Nodes (16): isValidMergeProofPath(), handleConfirmApprove(), approveUnitMerge(), executeApprovedMergeInTx(), requestUnitMerge(), revalidateMergePaths(), Tx, ApproveMergeRequestInput (+8 more)
 
 ### Community 85 - "search_stack"
 Cohesion: 0.10
@@ -780,9 +776,9 @@ Nodes (10): _exact_stack_identifier(), _project_row(), Resolve a standalone API 
 Cohesion: 0.06
 Nodes (32): Accordion, Alert, Alert Dialog, Avatar, Badge, Button, Card, Checkbox (+24 more)
 
-### Community 87 - "booking-detail-screen.tsx"
-Cohesion: 0.10
-Nodes (24): ActivityItem, ActivityList(), ActivityListProps, Checkbox, DefinitionList(), DefinitionListItem, DefinitionListProps, DefinitionRow() (+16 more)
+### Community 87 - "inventory-screen.tsx"
+Cohesion: 0.09
+Nodes (31): AppShellProps, getInitials(), navIcons, Sidebar(), SidebarProps, DropdownMenu(), DropdownMenuContent, DropdownMenuGroup (+23 more)
 
 ### Community 88 - "Frontend Design"
 Cohesion: 0.29
@@ -840,9 +836,9 @@ Nodes (32): 1. Mobile-First Design, 2. Consistent Breakpoint Usage, 3. Test at B
 Cohesion: 0.22
 Nodes (3): read_rows(), TestTextLayoutDataContracts, TestTextLayoutRetrieval
 
-### Community 102 - "(app)/layout.tsx"
-Cohesion: 0.27
-Nodes (6): AppGroupLayout(), MustChangePasswordGate(), LoginPage(), metadata, AppShell(), getSession
+### Community 102 - "[type]/pdf/route.ts"
+Cohesion: 0.19
+Nodes (14): formatDate(), GET(), maxDuration, formatDate(), ReportColumn, ReportPdfDocument(), ReportPdfProps, ReportStat (+6 more)
 
 ### Community 103 - "main"
 Cohesion: 0.67
@@ -880,9 +876,9 @@ Nodes (4): cspDirectives, nextConfig, securityHeaders, sentryEnabled
 Cohesion: 0.40
 Nodes (4): name, packageManager, private, version
 
-### Community 113 - "units/queries.ts"
-Cohesion: 0.09
-Nodes (27): GET(), expireCandidates(), expireOverdueReservationForUnit(), expireReservationIds(), expireReservationsCron(), maybeExpireOverdueReservations(), noteAutoExpirableReservation(), resetAutoExpireCacheForTests() (+19 more)
+### Community 113 - "validation.ts"
+Cohesion: 0.16
+Nodes (12): IMPORT_CHUNK_SIZE, MappingConfidenceLevel, ALIASES, detectHeaderMapping(), detectHeaderMappingDetailed(), emptyMapping(), findExisting(), ImportDbContext (+4 more)
 
 ### Community 114 - "storyboard.ts"
 Cohesion: 0.12
@@ -904,37 +900,49 @@ Nodes (3): MVP (this scaffold), Next, Roadmap
 Cohesion: 0.50
 Nodes (3): sin1, crons, regions
 
-### Community 121 - "changeUnitStatus"
-Cohesion: 0.67
-Nodes (4): changeUnitStatus(), UnitStatusActions(), reverse(), sell()
+### Community 121 - "audit.ts"
+Cohesion: 0.13
+Nodes (13): hasFlag(), INVENTORY_AUDIT_ENTITIES, main(), maskDatabaseTarget(), NamedTable, preloadEnv(), runReset(), STRUCTURE_AUDIT_ENTITIES (+5 more)
 
-### Community 122 - "agreement-pdf.test.ts"
-Cohesion: 0.16
-Nodes (11): AGREEMENT_PAGE_SIZE, LEGAL_HEIGHT_PT, LEGAL_WIDTH_PT, LETTERHEAD_FOOTER_TOP_PT, LETTERHEAD_PADDING_BOTTOM_PT, LETTERHEAD_START_PAGE, ASSH_LETTERHEAD_DATA_URL, collectText() (+3 more)
+### Community 122 - "blue"
+Cohesion: 0.18
+Nodes (15): $type, $value, $type, $value, $type, $value, 50, 600 (+7 more)
 
-### Community 130 - "payment-proofs-report-screen.tsx"
-Cohesion: 0.36
-Nodes (8): formatDateHeader(), formatDateKey(), formatDateTimeShort(), formatTime(), PaymentProofsReportScreen(), PaymentProofsReportScreenProps, PaymentProofReportRow, PaymentProofsReportData
+### Community 130 - "getCustomerProfile"
+Cohesion: 0.38
+Nodes (6): CustomerProfilePage(), generateMetadata(), maxDuration, clampZero(), computeDaysOverdue(), getCustomerProfile()
 
 ### Community 132 - "[type]/route.ts"
-Cohesion: 0.10
-Nodes (42): GET(), GET(), applyDataRowStyles(), applyHeaderStyles(), escapeCsvField(), formatExportDate(), generateFloorSummaryCsv(), generateFloorSummaryExcel() (+34 more)
+Cohesion: 0.35
+Nodes (17): GET(), CollectionsReportScreenProps, ExtendedTxRow, applyBrandHeader(), applyDataRowStyles(), applyTableHeaderStyles(), generateBookedUnitsExcel(), generateClientLedgerExcel() (+9 more)
 
 ### Community 134 - "Typography Specifications"
 Cohesion: 0.06
 Nodes (30): Accessibility, Base System, Best Practices, Clean & Modern, Common Font Pairings, Contrast Requirements, CSS Implementation, Editorial (+22 more)
 
+### Community 135 - "color"
+Cohesion: 0.21
+Nodes (14): $type, $value, 500, green, red, white, yellow, 500 (+6 more)
+
+### Community 139 - "invoice-document.tsx"
+Cohesion: 0.28
+Nodes (12): formatArea(), formatClientName(), formatFullDueDate(), formatInvoiceDate(), formatPlanLabel(), formatStatusLabel(), InvoicePage(), PALETTE (+4 more)
+
 ### Community 142 - "TestTailwindConfigGenerator"
 Cohesion: 0.06
 Nodes (16): Test adding colors multiple times., Test adding full color palette., Test adding custom spacing., Test adding custom breakpoints., Test TailwindConfigGenerator class., Test generating TypeScript configuration., Test validating config with empty theme extensions., Test writing configuration to file. (+8 more)
 
-### Community 146 - "Sidebar"
+### Community 146 - "documents/booking/[id]/pdf/route.ts"
 Cohesion: 0.29
-Nodes (5): getInitials(), Sidebar(), handleSignOut(), signOutAction(), deletedCookies
+Nodes (9): GET(), maxDuration, GET(), maxDuration, enclosureFromDownPayment(), paymentModeLabel(), PdfEnclosure, getBookingDetail (+1 more)
 
 ### Community 163 - "voucher-document.tsx"
-Cohesion: 0.07
-Nodes (51): buildInvoiceLineItems(), buildSurchargeNote(), formatInstallmentName(), formatInstallmentSubtitle(), InvoiceLineItem, InvoiceSnapshotInput, LinkedInstallmentRow, safePaisa() (+43 more)
+Cohesion: 0.23
+Nodes (15): computeReceiptMetrics(), dualStyles, formatArea(), formatClientName(), formatPaymentMethodLabel(), formatPlanLabel(), formatStatusLabel(), formatVoucherDate() (+7 more)
+
+### Community 169 - "payment-proofs-report-screen.tsx"
+Cohesion: 0.27
+Nodes (10): formatDateTime(), PaymentProofViewerButton(), formatDateHeader(), formatDateKey(), formatDateTimeShort(), formatTime(), PaymentProofsReportScreen(), PaymentProofsReportScreenProps (+2 more)
 
 ### Community 187 - "page.ts"
 Cohesion: 0.14
@@ -961,8 +969,8 @@ Cohesion: 0.07
 Nodes (28): Accordion, Alert, ARIA Labels, Checkbox and Radio, Color Contrast, Command Palette Navigation, Component-Specific Patterns, Dialog/Modal Navigation (+20 more)
 
 ### Community 207 - "import-screen.tsx"
-Cohesion: 0.14
-Nodes (20): ImportBatchHistory(), ImportBatchHistoryProps, confidenceClass(), FieldDef, FIELDS, ImportMappingStep(), ImportMappingStepProps, FilterTab (+12 more)
+Cohesion: 0.11
+Nodes (30): ImportBatchHistory(), ImportBatchHistoryProps, confidenceClass(), FieldDef, FIELDS, ImportMappingStep(), ImportMappingStepProps, FilterTab (+22 more)
 
 ### Community 208 - "html-token-validator.py"
 Cohesion: 0.13
@@ -1009,8 +1017,8 @@ Cohesion: 0.08
 Nodes (24): Accessibility Patterns, Alternative: Tailwind-Only Setup, Best Practices, Common Patterns, Component Layer: shadcn/ui, Component Library Guide, Component + Styling Setup, Core Stack (+16 more)
 
 ### Community 219 - "BM25"
-Cohesion: 0.12
-Nodes (8): BM25, BM25 ranking algorithm for text search, Lowercase, normalize synonyms, split, remove punctuation, filter stopwords, Build BM25 index from documents, Score all documents against query, All indexed terms, for suggestion/typo-recovery purposes., TestBm25CoreBehavior, TestTokenizer
+Cohesion: 0.07
+Nodes (16): BM25, BM25 ranking algorithm for text search, Lowercase, normalize synonyms, split, remove punctuation, filter stopwords, Build BM25 index from documents, Score all documents against query, All indexed terms, for suggestion/typo-recovery purposes., format_markdown(), generate_design_system() (+8 more)
 
 ### Community 220 - "Workflow"
 Cohesion: 0.08
@@ -1024,21 +1032,21 @@ Nodes (23): 10. Preamble Padding, 11. Over-scoping, 12. Quiet Workarounds, 13. S
 Cohesion: 0.08
 Nodes (23): After Tool Calls, Always open with:, Autonomous Operation Voice, Core Voice, Disagreement Protocol, Do, Don't, Examples (+15 more)
 
-### Community 223 - "reports/queries.ts"
-Cohesion: 0.09
-Nodes (38): main(), GET(), BookingDetailPage(), generateMetadata(), InstallmentsPage(), maxDuration, metadata, pingDatabase() (+30 more)
+### Community 223 - "invoice-breakdown.ts"
+Cohesion: 0.36
+Nodes (8): buildInvoiceLineItems(), buildSurchargeNote(), formatInstallmentName(), formatInstallmentSubtitle(), InvoiceSnapshotInput, LinkedInstallmentRow, safePaisa(), utcDayTimestamp()
 
-### Community 224 - "payment-proof-actions.ts"
-Cohesion: 0.29
-Nodes (7): handleOpen(), ALLOWED_MIMES, createPaymentProofUploadUrl(), createProofUploadSchema, extFromMime(), getPaymentProofSignedUrl(), handleViewProof()
+### Community 224 - "agreements/actions.ts"
+Cohesion: 0.09
+Nodes (38): completeSignedAgreementUpload(), createSignedAgreementUploadUrl(), extForAgreementMime(), nextAgreementNumber(), Tx, completeSignedAgreementUploadSchema, CreateAgreementInput, createAgreementSchema (+30 more)
 
 ### Community 225 - "Design System"
 Cohesion: 0.09
 Nodes (22): Best Practices, Chart.js Integration, Command, Component Spec Pattern, Contextual Decision Flow, Decision System CSVs, Design System, Integration (+14 more)
 
 ### Community 226 - "radius"
-Cohesion: 0.19
-Nodes (14): $type, $value, $type, $value, $type, $value, primitive, radius (+6 more)
+Cohesion: 0.12
+Nodes (23): $type, $value, sm, $type, $value, $type, $value, $type (+15 more)
 
 ### Community 227 - "Tailwind CSS Customization"
 Cohesion: 0.09
@@ -1057,8 +1065,8 @@ Cohesion: 0.10
 Nodes (12): main(), Add custom font families. Args: fonts: Dict of font_type: [font_names] e.g.,…, Add custom spacing values. Args: spacing: Dict of name: value e.g., {'18':…, Add custom breakpoints. Args: breakpoints: Dict of name: width e.g., {'3xl':…, Add plugin requirements. Args: plugins: List of plugin names e.g.,…, Get plugin recommendations based on configuration. Returns: List of recommended…, Generate Tailwind CSS configuration files., Validate configuration. Returns: Tuple of (valid, message) (+4 more)
 
 ### Community 231 - "fontSize"
-Cohesion: 0.12
-Nodes (16): $type, $value, $type, $value, $type, $value, $type, $value (+8 more)
+Cohesion: 0.10
+Nodes (21): $type, $value, $type, $value, $type, $value, $type, $value (+13 more)
 
 ### Community 232 - "Agent: General"
 Cohesion: 0.10
@@ -1105,16 +1113,16 @@ Cohesion: 0.11
 Nodes (18): 1. Wordmark (Logotype), 2. Lettermark (Monogram), 3. Pictorial Mark (Brand Mark), 4. Abstract Mark, 5. Mascot, 6. Emblem, 7. Combination Mark, Aesthetic Styles (+10 more)
 
 ### Community 243 - "gray"
-Cohesion: 0.05
-Nodes (53): $type, $value, $type, $value, $type, $value, $type, $value (+45 more)
+Cohesion: 0.11
+Nodes (19): $type, $value, $type, $value, $type, $value, $type, $value (+11 more)
 
 ### Community 244 - "color"
 Cohesion: 0.11
-Nodes (19): $type, $value, background, destructive, foreground, muted-foreground, primary-hover, secondary (+11 more)
+Nodes (19): $type, $value, background, foreground, muted-foreground, primary, primary-hover, secondary (+11 more)
 
 ### Community 245 - "excel.ts"
-Cohesion: 0.27
-Nodes (14): uploadAndParseSpreadsheet(), cellToPlainText(), chooseBestSheet(), parseCsvToMatrix(), parseSheetMatrix(), parseSpreadsheetBuffer(), pickHeaderRow(), sheetPreferenceBonus() (+6 more)
+Cohesion: 0.23
+Nodes (15): sheetFromRows(), cellToPlainText(), chooseBestSheet(), parseCsvToMatrix(), parseSheetMatrix(), parseSpreadsheetBuffer(), pickHeaderRow(), sheetPreferenceBonus() (+7 more)
 
 ### Community 246 - "Brand Consistency Checklist"
 Cohesion: 0.11
@@ -1140,9 +1148,9 @@ Nodes (17): 1. never patterns (critical), 2. choose the mechanism (critical), 3.
 Cohesion: 0.14
 Nodes (15): agent(), BOX, canary(), CLI, codeOf(), ctx, ESC, HERE (+7 more)
 
-### Community 252 - "lg"
-Cohesion: 0.60
-Nodes (5): lg, $type, $value, lg, lg
+### Community 252 - "logo-base64.ts"
+Cohesion: 0.31
+Nodes (6): SARDARS_MALL_LOGO_DATA_URL, SARDARS_MALL_MARK_DATA_URL, formatReference(), PaymentReceiptPdf(), PaymentReceiptPdfData, styles
 
 ### Community 253 - "start"
 Cohesion: 0.18
@@ -1189,8 +1197,8 @@ Cohesion: 0.12
 Nodes (9): Test adding components in dry run mode., Test ShadcnInstaller class., Test adding all components without config., Test adding all components in dry run mode., Test listing installed components without config., Test listing installed components when none exist., Test initialization with custom project root., Test checking for non-existent shadcn config. (+1 more)
 
 ### Community 265 - "down-payment-rollover.ts"
-Cohesion: 0.21
-Nodes (10): AdjustDownPaymentDialogProps, computeDownPaymentRollover(), RolloverInstallmentInput, RolloverNewInstallment, RolloverPlanResult, rolloverStrategies, RolloverStrategy, RolloverUpdatedInstallment (+2 more)
+Cohesion: 0.17
+Nodes (14): adjustDownPaymentShortfall(), AdjustDownPaymentDialogInner(), handleConfirm(), AdjustDownPaymentDialogProps, default30DaysIso(), computeDownPaymentRollover(), RolloverInstallmentInput, RolloverNewInstallment (+6 more)
 
 ### Community 266 - "CIP Design Reference"
 Cohesion: 0.13
@@ -1216,9 +1224,9 @@ Nodes (14): AIDA (Attention-Interest-Desire-Action), Before-After-Bridge, Contra
 Cohesion: 0.23
 Nodes (3): detect_domain(), Auto-detect the most relevant domain from query. Matches are weighted by…, TestDomainDetection
 
-### Community 272 - "sm"
-Cohesion: 0.60
-Nodes (5): sm, sm, sm, $type, $value
+### Community 272 - "overdue-notice-document.tsx"
+Cohesion: 0.36
+Nodes (7): formatArea(), formatDate(), OverdueNoticePdf(), OverdueNoticePdfData, OverdueNoticePdfProps, resolveMilestoneWord(), styles
 
 ### Community 273 - "Banner Design - Multi-Format Creative Banner System"
 Cohesion: 0.14
@@ -1248,9 +1256,9 @@ Nodes (13): Card Styles, Component Variants, CSS Structures, Feature Grid (3 col
 Cohesion: 0.14
 Nodes (13): Animation Tokens, Base Layer, Button Example, Component Classes, CSS Variables Setup, Dark Mode Toggle, HSL Format Benefits, shadcn/ui Alignment (+5 more)
 
-### Community 280 - "padding-x"
-Cohesion: 0.67
-Nodes (4): padding-x, padding-x, $type, $value
+### Community 280 - "input"
+Cohesion: 0.29
+Nodes (8): padding-x, input, $type, $value, focus-ring, padding-x, $type, $value
 
 ### Community 281 - "quick reference"
 Cohesion: 0.14
@@ -1316,9 +1324,9 @@ Nodes (6): Add all available shadcn/ui components. Args: overwrite: If True, ove
 Cohesion: 0.20
 Nodes (6): Generate configuration file content. Returns: Configuration file as string, Generate TypeScript configuration., Generate JavaScript configuration., Format plugins array for config. Validates each plugin name against a strict…, Add indentation to JSON string., Write configuration to file. Returns: Tuple of (success, message)
 
-### Community 297 - "inventory/route.ts"
-Cohesion: 0.39
-Nodes (6): GET(), GET(), inventoryExportRows(), workbookToBuffer(), firstParam(), parseInventorySearchParams()
+### Community 297 - "auth-origin.ts"
+Cohesion: 0.67
+Nodes (5): EnvLike, resolveAuthBaseURL(), resolveTrustedOrigins(), stripProtocol(), vercelOrigin()
 
 ### Community 298 - "Baseline UI"
 Cohesion: 0.18
@@ -1452,17 +1460,17 @@ Nodes (8): adjustBrightness(), { execFileSync }, extractColorsFromMarkdown(), fs
 Cohesion: 0.28
 Nodes (8): Path, Regression tests for validate-tokens.cjs. The validator used to skip any line…, A hardcoded hex on the same line as a var() token is still a violation., A line that references only tokens produces no false positives., _run(), test_flags_hardcoded_hex_sharing_line_with_token(), test_token_only_line_reports_no_violation(), CompletedProcess
 
-### Community 331 - "md"
-Cohesion: 0.67
-Nodes (4): $type, $value, md, md
+### Community 331 - ".generate"
+Cohesion: 0.25
+Nodes (5): Execute searches across multiple domains., Extract results list from search result dict., Generate complete design system recommendation. variance/motion/density are…, Bucket a 1-10 dial value into its tier config. Returns None if value is None., _resolve_dial()
 
 ### Community 332 - "Agent: Explore"
 Cohesion: 0.22
 Nodes (8): Agent: Explore, Exploration Depth by Tier, Explore Rules, MANDATORY: Full Codebase Map Phase, Phase 2 — Target Deep Dive (parallel batch), Phase 3 — Dependency and Impact Analysis (parallel batch), Phase 4 — Critical Analysis, What to Report
 
-### Community 333 - "input"
-Cohesion: 0.29
-Nodes (8): padding-y, input, $type, $value, focus-ring, padding-y, $type, $value
+### Community 333 - "padding-y"
+Cohesion: 0.67
+Nodes (4): padding-y, padding-y, $type, $value
 
 ### Community 334 - "Gravitas -- Model Routing Reference"
 Cohesion: 0.25
@@ -1477,8 +1485,8 @@ Cohesion: 0.25
 Nodes (7): Dependency-Directed Recon, Extended Recon (unfamiliar codebase or high fan-out), Gravitas -- Reconnaissance Reference, Recon Completeness Check, Recon Principle, Standard Recon (Tier 1 tasks), What Not to Do
 
 ### Community 337 - "createInvoice"
-Cohesion: 0.15
-Nodes (13): cancelInvoice(), createInvoice(), defaultDueDate(), installmentLabel(), parseInput(), handleConfirmCancel(), CreateInvoiceDialogInner(), handleGenerate() (+5 more)
+Cohesion: 0.08
+Nodes (16): cancelInvoice(), createInvoice(), defaultDueDate(), installmentLabel(), parseInput(), handleConfirmCancel(), CreateInvoiceDialogInner(), handleGenerate() (+8 more)
 
 ### Community 338 - "Slides Reference"
 Cohesion: 0.29
@@ -1492,9 +1500,9 @@ Nodes (6): Animation Classes, Background Images, Base Structure, Chart.js Integr
 Cohesion: 0.29
 Nodes (6): Animation Classes, Background Images, Base Structure, Chart.js Integration, CSS Variables Reference, HTML Slide Template
 
-### Community 341 - "16"
-Cohesion: 0.67
-Nodes (3): $type, $value, 16
+### Community 341 - "VoucherPdfData"
+Cohesion: 0.25
+Nodes (6): InvoiceLineItem, InvoicePdfDocument(), VoucherPdfData, BillingReceiptListItem, VoucherStamp, sampleInvoice
 
 ### Community 342 - "Session reels"
 Cohesion: 0.33
@@ -1504,9 +1512,9 @@ Nodes (5): Do this, Exporting, Look, Notes, Session reels
 Cohesion: 0.33
 Nodes (5): References (Knowledge Base), Routing, Slides, Subcommands, When to Use
 
-### Community 344 - "template.ts"
-Cohesion: 0.33
-Nodes (5): AGREEMENT_BANK_DETAILS, AGREEMENT_CLAUSES, AGREEMENT_DEFINITIONS, AgreementClauseSection, AgreementDefinitionRow
+### Community 344 - "destructive"
+Cohesion: 0.67
+Nodes (3): destructive, $type, $value
 
 ### Community 345 - "Property ERP: new UI implementation prompts"
 Cohesion: 0.33
@@ -1516,9 +1524,9 @@ Nodes (5): Before you start (one time), Mockup elements with no real data (the p
 Cohesion: 0.40
 Nodes (4): Brand Guidelines Template, Document Structure, Extractable Fields, Usage
 
-### Community 347 - "1"
-Cohesion: 0.67
-Nodes (3): $type, $value, 1
+### Community 347 - "stamp-status.ts"
+Cohesion: 0.36
+Nodes (5): resolveInvoiceStamp(), safePaisa(), VOUCHER_STAMPS, VoucherStampCode, baseReceipt
 
 ### Community 348 - "$type"
 Cohesion: 0.60
@@ -1532,25 +1540,21 @@ Nodes (5): radius, radius, radius, $type, $value
 Cohesion: 0.40
 Nodes (4): CLI, Protocol, Selection Rules, UI Skills Root
 
-### Community 351 - "3"
-Cohesion: 0.67
-Nodes (3): $type, $value, 3
+### Community 351 - "number-to-words.ts"
+Cohesion: 0.36
+Nodes (6): convertUnderThousand(), integerToWords(), ONES, pkrToWords(), SCALES, TENS
 
-### Community 352 - "8"
-Cohesion: 0.67
-Nodes (3): $type, $value, 8
+### Community 352 - "images.ts"
+Cohesion: 0.53
+Nodes (5): thumbnailStoragePath(), downloadImage(), downscale(), EmbeddedImage, embedStorageImage()
 
 ### Community 353 - "xl"
 Cohesion: 0.67
 Nodes (4): xl, xl, $type, $value
 
-### Community 354 - "primary"
-Cohesion: 0.67
-Nodes (3): primary, $type, $value
-
-### Community 357 - "UnitStatus"
-Cohesion: 0.67
-Nodes (3): UnitStatusBadgeProps, UnitStatus, ExistingUnitContext
+### Community 357 - "document-upload.tsx"
+Cohesion: 0.13
+Nodes (17): DocumentType, CustomerProfileScreenProps, EditCustomerDialogProps, CustomerProfileData, ClientDocumentFields(), DocSlotMap, KinDocumentFields(), ExistingDocument (+9 more)
 
 ### Community 358 - "destructive-foreground"
 Cohesion: 0.67
@@ -1572,25 +1576,29 @@ Nodes (3): ring, $type, $value
 Cohesion: 0.67
 Nodes (3): secondary-foreground, $type, $value
 
+### Community 403 - "$type"
+Cohesion: 0.60
+Nodes (5): $type, $value, 700, 700, 700
+
 ## Knowledge Gaps
-- **2191 isolated node(s):** `fs`, `path`, `fs`, `path`, `fs` (+2186 more)
+- **2204 isolated node(s):** `fs`, `path`, `fs`, `path`, `fs` (+2199 more)
   These have ≤1 connection - possible missing edges or undocumented components.
-- **107 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **110 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `requireSession()` connect `requireSession` to `[type]/route.ts`, `document-numbers.ts`, `dashboard/queries.ts`, `units/actions.ts`, `errors.ts`, `enums.ts`, `users/actions.ts`, `getAgreementDetail`, `permissions.ts`, `inventory/page.tsx`, `money.ts`, `agreements/actions.ts`, `dashboard-screen.tsx`, `bookings/new/page.tsx`, `structure.test.ts`, `documents/actions.ts`, `structure/actions.ts`, `receipts.ts`, `inventory/route.ts`, `import/actions.ts`, `lib/auth.ts`, `parseDecimal`, `profile/actions.ts`, `createInvoice`, `[type]/pdf/route.ts`, `reports/queries.ts`, `payment-proof-actions.ts`, `(app)/layout.tsx`, `units/queries.ts`, `excel.ts`, `changeUnitStatus`?**
-  _High betweenness centrality (0.010) - this node is a cross-community bridge._
-- **Why does `cn()` connect `cn` to `formatPkr`, `booking-wizard.tsx`, `cn.ts`, `button.tsx`, `skeleton.tsx`, `constants.ts`, `Sidebar`, `date-picker.tsx`, `permissions.ts`, `money.ts`, `dashboard-screen.tsx`, `app-shell.tsx`, `structure.test.ts`, `top-bar.tsx`, `parseDecimal`, `ClientLedgerScreenInner`, `import-screen.tsx`, `createInvoice`, `booking-detail-screen.tsx`, `OverdueNoticeDialog`?**
-  _High betweenness centrality (0.009) - this node is a cross-community bridge._
-- **Why does `parseDecimal()` connect `parseDecimal` to `formatPkr`, `booking-wizard.tsx`, `document-numbers.ts`, `dashboard/queries.ts`, `cn.ts`, `[type]/route.ts`, `errors.ts`, `down-payment-rollover.ts`, `button.tsx`, `units/actions.ts`, `money.ts`, `agreement-document.tsx`, `bookings/new/page.tsx`, `voucher-document.tsx`, `import/actions.ts`, `receipt-math.ts`, `createInvoice`, `booking-detail-screen.tsx`, `reports/queries.ts`, `units/queries.ts`?**
-  _High betweenness centrality (0.009) - this node is a cross-community bridge._
+- **Why does `formatPkr()` connect `formatPkr` to `cn`, `money.ts`, `booking-wizard.tsx`, `cn.ts`, `down-payment-rollover.ts`, `booking-detail-screen.tsx`, `invoice-document.tsx`, `requireSession`, `documents/booking/[id]/pdf/route.ts`, `parseDecimal`, `agreement-document.tsx`, `voucher-document.tsx`, `pdf/render.ts`, `structure/actions.ts`, `payment-proofs-report-screen.tsx`, `form-document.tsx`, `installments/calculator.ts`, `sales/actions.ts`, `recordInstallmentPayment`, `BookingWizard`, `import-screen.tsx`, `createInvoice`, `client-ledger-document.tsx`, `inventory-screen.tsx`, `[type]/pdf/route.ts`, `OverdueNoticeDialog`, `logo-base64.ts`?**
+  _High betweenness centrality (0.011) - this node is a cross-community bridge._
+- **Why does `cn()` connect `cn` to `money.ts`, `booking-wizard.tsx`, `cn.ts`, `down-payment-rollover.ts`, `booking-detail-screen.tsx`, `requireSession`, `constants.ts`, `formatPkr`, `parseDecimal`, `upload-signed-agreement-dialog.tsx`, `dashboard-screen.tsx`, `date-picker.tsx`, `skeleton.tsx`, `audit-screen.tsx`, `structure/actions.ts`, `sales/actions.ts`, `recordInstallmentPayment`, `BookingWizard`, `import-screen.tsx`, `createInvoice`, `inventory-screen.tsx`, `document-upload.tsx`, `OverdueNoticeDialog`?**
+  _High betweenness centrality (0.011) - this node is a cross-community bridge._
+- **Why does `requireSession()` connect `requireSession` to `getCustomerProfile`, `money.ts`, `[type]/route.ts`, `reports/queries.ts`, `booking-wizard.tsx`, `units/actions.ts`, `errorMessage`, `enums.ts`, `down-payment-rollover.ts`, `users/actions.ts`, `documents/booking/[id]/pdf/route.ts`, `export/route.ts`, `permissions.ts`, `inventory/page.tsx`, `parseDecimal`, `(app)/layout.tsx`, `dashboard-screen.tsx`, `bookings/new/page.tsx`, `documents/actions.ts`, `structure/actions.ts`, `bookings/[id]/page.tsx`, `dashboard/queries.ts`, `receipts.ts`, `lib/auth.ts`, `installments/calculator.ts`, `installments/actions.ts`, `sales/actions.ts`, `recordInstallmentPayment`, `errors.ts`, `BookingWizard`, `createInvoice`, `merge-actions.ts`, `agreements/actions.ts`, `[type]/pdf/route.ts`?**
+  _High betweenness centrality (0.011) - this node is a cross-community bridge._
 - **Are the 11 inferred relationships involving `requireSession()` (e.g. with `mockRole()` and `mockRole()`) actually correct?**
   _`requireSession()` has 11 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `fs`, `path`, `fs` to the rest of the system?**
-  _2191 weakly-connected nodes found - possible documentation gaps or missing edges._
-- **Should `validation.ts` be split into smaller, more focused modules?**
-  _Cohesion score 0.11962833914053426 - nodes in this community are weakly interconnected._
+  _2204 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `cn` be split into smaller, more focused modules?**
-  _Cohesion score 0.044866004215597714 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.0379746835443038 - nodes in this community are weakly interconnected._
+- **Should `money.ts` be split into smaller, more focused modules?**
+  _Cohesion score 0.05067920585161965 - nodes in this community are weakly interconnected._

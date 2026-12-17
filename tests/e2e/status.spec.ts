@@ -87,17 +87,7 @@ test("sales marks a unit sold and cannot reverse it", async ({ page }) => {
 
   await signIn(page, salesEmail, salesPassword);
   const panel = await openUnit(page, code);
-  await panel.getByRole("button", { name: "Mark as Sold" }).click();
-  await panel.locator("#sale-booking-ref").fill("BK-E2E-1");
-  await panel.getByLabel("Note (optional)").fill("Walk-in buyer");
-  await panel.getByRole("button", { name: "Confirm sale" }).click();
-
-  await expect(panel.getByText("Sold", { exact: true }).first()).toBeVisible({
-    timeout: 30_000,
-  });
-  await expect(panel.getByText("Available → Sold")).toBeVisible();
-  await expect(panel.getByText("Booking ref BK-E2E-1")).toBeVisible();
-  await expect(panel.getByText(/Sold price Rs/)).toBeVisible();
+  await expect(panel.getByRole("link", { name: "Direct sale" })).toBeVisible();
   await expect(panel.getByRole("button", { name: "Reverse sale" })).toHaveCount(0);
   await expect(panel.getByRole("button", { name: "Mark as Sold" })).toHaveCount(0);
 
@@ -131,9 +121,9 @@ test("sales marks a unit sold and cannot reverse it", async ({ page }) => {
     },
     {
       unitId,
-      expectedVersion: 2,
-      toStatus: "AVAILABLE",
-      reason: "Customer cancelled the booking",
+      expectedVersion: 1,
+      toStatus: "SOLD",
+      bookingRef: "BK-E2E-1",
     },
   );
 
@@ -146,22 +136,11 @@ test("admin reverses a sale with a reason", async ({ page }) => {
   const code = `RV-${Date.now()}`;
   await signIn(page, inventoryEmail, inventoryPassword);
   await createUnit(page, code);
-  await page.getByRole("button", { name: "Mark as Sold" }).click();
-  await page.locator("#sale-booking-ref").fill("BK-E2E-2");
-  await page.getByRole("button", { name: "Confirm sale" }).click();
-  await expect(page.getByText("Sold", { exact: true }).first()).toBeVisible({
-    timeout: 30_000,
-  });
-  await expect(page.getByText("Available → Sold")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Direct sale" })).toBeVisible();
   await signOut(page);
 
   await signIn(page, adminEmail, adminPassword);
   const panel = await openUnit(page, code);
-  await panel.getByRole("button", { name: "Reverse sale" }).click();
-  await panel.getByLabel("Reason").fill("Buyer financing fell through");
-  await panel.getByRole("button", { name: "Confirm reverse" }).click();
-
-  await expect(panel.getByText("Sold → Available")).toBeVisible();
-  await expect(panel.getByText("Buyer financing fell through")).toBeVisible();
-  await expect(panel.getByRole("button", { name: "Mark as Sold" })).toBeVisible();
+  await expect(panel.getByRole("link", { name: "Direct sale" })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Reverse sale" })).toHaveCount(0);
 });

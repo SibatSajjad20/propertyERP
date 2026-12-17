@@ -63,19 +63,34 @@ export const createMergeRequestSchema = z
     }
   });
 
-export const approveMergeRequestSchema = z.object({
-  mergeRequestId: z.string().uuid(),
-  // Optional admin overrides before execution
-  proposedUnitCode: unitCodeSchema.optional(),
-  proposedUnitNumber: z.string().trim().min(1).max(64).optional(),
-  targetFloorId: z.string().uuid().optional(),
-  targetCategoryId: z.string().uuid().optional(),
-  proposedNetAreaSqft: positiveArea.optional(),
-  proposedGrossAreaSqft: positiveArea.optional(),
-  proposedRatePerSqftPkr: moneyField.optional(),
-  proposedPriceAdjustmentPkr: moneyField.optional(),
-  proposedPriceAdjustmentReason: z.string().trim().max(500).nullable().optional(),
-});
+export const approveMergeRequestSchema = z
+  .object({
+    mergeRequestId: z.string().uuid(),
+    proposedUnitCode: unitCodeSchema.optional(),
+    proposedUnitNumber: z.string().trim().min(1).max(64).optional(),
+    targetFloorId: z.string().uuid().optional(),
+    targetCategoryId: z.string().uuid().optional(),
+    proposedNetAreaSqft: positiveArea.optional(),
+    proposedGrossAreaSqft: positiveArea.optional(),
+    proposedRatePerSqftPkr: moneyField
+      .optional()
+      .refine((v) => v === undefined || parseDecimal(v) >= 0n, "Rate cannot be negative"),
+    proposedPriceAdjustmentPkr: moneyField.optional(),
+    proposedPriceAdjustmentReason: z.string().trim().max(500).nullable().optional(),
+  })
+  .superRefine((val, ctx) => {
+    if (
+      val.proposedPriceAdjustmentPkr !== undefined &&
+      parseDecimal(val.proposedPriceAdjustmentPkr) !== 0n &&
+      !val.proposedPriceAdjustmentReason
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["proposedPriceAdjustmentReason"],
+        message: "A reason is required when price adjustment is non-zero.",
+      });
+    }
+  });
 
 export const rejectMergeRequestSchema = z.object({
   mergeRequestId: z.string().uuid(),

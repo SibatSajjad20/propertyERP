@@ -63,7 +63,8 @@ export const auth = betterAuth({
   },
   session: {
     cookieCache: {
-      enabled: true,
+      // Cookie cache can keep a session valid after disable/revoke.
+      enabled: process.env.NODE_ENV !== "production",
       maxAge: 60,
     },
   },
@@ -213,7 +214,7 @@ interface UserFlagsCacheEntry {
 }
 
 const userFlagsCache = new Map<string, UserFlagsCacheEntry>();
-const USER_FLAGS_CACHE_TTL_MS = 15_000; // 15 seconds for timely cross-instance revocation
+const USER_FLAGS_CACHE_TTL_MS = process.env.NODE_ENV === "production" ? 0 : 15_000;
 const MAX_USER_FLAGS_CACHE_ENTRIES = 500;
 
 export function clearUserFlagsCache(userId?: string) {

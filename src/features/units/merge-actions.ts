@@ -1,11 +1,12 @@
 "use server";
 
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { db } from "@/db";
 import { auditLog } from "@/db/schema/audit";
-import { blocks, categories, floors } from "@/db/schema/property";
+import { blocks, categories, floors, properties } from "@/db/schema/property";
+import { invalidateDashboardBundleCache } from "@/features/dashboard/queries";
 import {
   unitMergeRequests,
   unitMergeSources,
@@ -30,6 +31,7 @@ import {
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 function revalidateMergePaths(unitIds: string[] = []) {
+  invalidateDashboardBundleCache();
   revalidateTag("dashboard", "max");
   revalidateTag("report-summary", "max");
   revalidatePath("/inventory");
@@ -132,6 +134,12 @@ async function executeApprovedMergeInTx(
         `Source unit ${src.unitCode} is ${src.status}. Only AVAILABLE units can be merged.`,
       );
     }
+    if (!src.isSellable) {
+      throw new ConflictError(`Source unit ${src.unitCode} is not sellable.`);
+    }
+    if (src.mergedIntoUnitId) {
+      throw new ConflictError(`Source unit ${src.unitCode} has already been merged.`);
+    }
   }
 
   const finalUnitCode = (
@@ -157,7 +165,15 @@ async function executeApprovedMergeInTx(
     })
     .from(floors)
     .innerJoin(blocks, eq(blocks.id, floors.blockId))
-    .where(eq(floors.id, finalFloorId))
+    .innerJoin(properties, eq(properties.id, blocks.propertyId))
+    .where(
+      and(
+        eq(floors.id, finalFloorId),
+        isNull(floors.archivedAt),
+        isNull(blocks.archivedAt),
+        isNull(properties.archivedAt),
+      ),
+    )
     .limit(1);
 
   if (!targetFloor || targetFloor.propertyId !== request.propertyId) {
@@ -241,6 +257,7 @@ async function executeApprovedMergeInTx(
       archivedAt: now,
       isSellable: false,
       notes: `Merged into ${newUnit.unitCode} on ${now.toISOString().slice(0, 10)}`,
+      version: sql`${units.version} + 1`,
       updatedAt: now,
     })
     .where(inArray(units.id, sourceIds));
@@ -325,6 +342,8 @@ export async function requestUnitMerge(input: unknown) {
         unitCode: units.unitCode,
         unitNumber: units.unitNumber,
         status: units.status,
+        isSellable: units.isSellable,
+        mergedIntoUnitId: units.mergedIntoUnitId,
         floorId: units.floorId,
         floorName: floors.name,
         categoryId: units.categoryId,
@@ -337,7 +356,9 @@ export async function requestUnitMerge(input: unknown) {
       .from(units)
       .innerJoin(floors, eq(floors.id, units.floorId))
       .innerJoin(categories, eq(categories.id, units.categoryId))
-      .where(and(inArray(units.id, data.sourceUnitIds), isNull(units.archivedAt)));
+      .where(and(inArray(units.id, data.sourceUnitIds), isNull(units.archivedAt)))
+      .orderBy(asc(units.id))
+      .for("update");
 
     if (sourceRows.length !== data.sourceUnitIds.length) {
       throw new ValidationError("One or more selected units could not be found.");
@@ -353,6 +374,14 @@ export async function requestUnitMerge(input: unknown) {
         throw new ValidationError(
           `Unit ${u.unitCode} is currently ${u.status}. Only AVAILABLE units can be merged.`,
         );
+      }
+      if (!u.isSellable) {
+        throw new ValidationError(
+          `Unit ${u.unitCode} is not sellable and cannot be merged.`,
+        );
+      }
+      if (u.mergedIntoUnitId) {
+        throw new ValidationError(`Unit ${u.unitCode} has already been merged.`);
       }
     }
 

@@ -111,7 +111,7 @@ describe("Import cleaning rules", () => {
 
       expect(cleanStatus("SOLD")).toBe("SOLD");
       expect(cleanStatus("sold")).toBe("SOLD");
-      expect(cleanStatus("booked")).toBe("SOLD");
+      expect(cleanStatus("booked")).toBeNull();
       expect(cleanStatus("closed")).toBe("SOLD");
     });
 

@@ -27,4 +27,14 @@ describe("auth origin", () => {
       "https://erp-git-feat.vercel.app",
     );
   });
+
+  it("does not trust localhost origins in production", () => {
+    const origins = resolveTrustedOrigins({
+      NODE_ENV: "production",
+      VERCEL_ENV: "production",
+      BETTER_AUTH_URL: "https://erp.example.com",
+    });
+    expect(origins).toContain("https://erp.example.com");
+    expect(origins.some((origin) => origin.includes("localhost"))).toBe(false);
+  });
 });

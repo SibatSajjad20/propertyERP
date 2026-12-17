@@ -287,6 +287,10 @@ export async function recordInstallmentPayment(input: unknown) {
       }
     }
 
+    const surchargePaidById = new Map(
+      allInstRows.map((i) => [i.id, i.surchargePaidAmount || "0.00"]),
+    );
+
     const surchargePaisa = parseDecimal(parsed.surchargeAmountPkr || "0");
     const totalAmountPaisa = parseDecimal(parsed.amountPkr);
     if (totalAmountPaisa <= 0n) {
@@ -395,10 +399,12 @@ export async function recordInstallmentPayment(input: unknown) {
         remainingSurcharge -= applyPaisa;
         const newSurchargePaid =
           parseDecimal(inst.surchargePaidAmount || "0") + applyPaisa;
+        const newSurchargePaidPkr = formatDecimal(newSurchargePaid);
+        surchargePaidById.set(inst.id, newSurchargePaidPkr);
         await tx
           .update(installments)
           .set({
-            surchargePaidAmount: formatDecimal(newSurchargePaid),
+            surchargePaidAmount: newSurchargePaidPkr,
             updatedAt: new Date(),
           })
           .where(eq(installments.id, inst.id));
@@ -439,8 +445,31 @@ export async function recordInstallmentPayment(input: unknown) {
         .where(eq(installments.id, alloc.id));
     }
 
-    // Update booking paid total and status
-    const isCompleted = allocationResult.isCompleted;
+    const surchargeAfter = summarizeBookingSurcharges(
+      allocationResult.installments.map((alloc) => {
+        const orig = allInstRows.find((row) => row.id === alloc.id);
+        return {
+          amount: orig?.amount ?? alloc.paidAmount,
+          paidAmount: alloc.paidAmount,
+          dueDate: orig?.dueDate ?? paidAt,
+          status: alloc.status,
+          paidAt: resolveInstallmentPaidAt(
+            alloc,
+            allPayments,
+            existingPaidAtById.get(alloc.id),
+            paidAt,
+          ),
+          surchargeWaived: orig?.surchargeWaived,
+          surchargeWaivedAmount: orig?.surchargeWaivedAmount,
+          surchargePaidAmount:
+            surchargePaidById.get(alloc.id) ?? orig?.surchargePaidAmount,
+        };
+      }),
+      booking.surchargeExempt,
+      paidAt,
+    );
+    const isCompleted =
+      allocationResult.isCompleted && parseDecimal(surchargeAfter.totalNetDuePkr) === 0n;
     await tx
       .update(bookings)
       .set({
@@ -892,7 +921,32 @@ export async function editPayment(input: unknown) {
         .where(eq(installments.id, alloc.id));
     }
 
-    const newStatus = allocationResult.isCompleted ? "COMPLETED" : "ACTIVE";
+    const surchargeAfter = summarizeBookingSurcharges(
+      allocationResult.installments.map((alloc) => {
+        const orig = allInstRows.find((row) => row.id === alloc.id);
+        return {
+          amount: orig?.amount ?? alloc.paidAmount,
+          paidAmount: alloc.paidAmount,
+          dueDate: orig?.dueDate ?? now,
+          status: alloc.status,
+          paidAt: resolveInstallmentPaidAt(
+            alloc,
+            updatedPayments,
+            existingPaidAtById.get(alloc.id),
+            now,
+          ),
+          surchargeWaived: orig?.surchargeWaived,
+          surchargeWaivedAmount: orig?.surchargeWaivedAmount,
+          surchargePaidAmount:
+            surchargePaidById.get(alloc.id) ?? orig?.surchargePaidAmount,
+        };
+      }),
+      booking.surchargeExempt,
+      now,
+    );
+    const isCompleted =
+      allocationResult.isCompleted && parseDecimal(surchargeAfter.totalNetDuePkr) === 0n;
+    const newStatus = isCompleted ? "COMPLETED" : "ACTIVE";
     await tx
       .update(bookings)
       .set({
@@ -920,7 +974,7 @@ export async function editPayment(input: unknown) {
     await syncBookingInvoicesInTx(tx, booking.id);
 
     // If edited payment completes the booking, sync unit -> SOLD and create sales row
-    if (allocationResult.isCompleted && unit.status === "BOOKED") {
+    if (isCompleted && unit.status === "BOOKED") {
       await changeUnitStatusInTx(
         tx,
         {
@@ -1046,28 +1100,51 @@ export async function rescheduleInstallments(input: unknown) {
 
     // Freeze partially paid installments at their paid amount so historical receipts & totals stay intact
     for (const partial of partialInstToFreeze) {
+      const orig = existingInst.find((i) => i.id === partial.id);
+      const surchargeDue = orig
+        ? parseDecimal(
+            calculateInstallmentSurcharge(
+              {
+                amount: orig.amount,
+                paidAmount: orig.paidAmount,
+                dueDate: orig.dueDate,
+                status: orig.status,
+                paidAt: orig.paidAt,
+                surchargeWaived: orig.surchargeWaived,
+                surchargeWaivedAmount: orig.surchargeWaivedAmount,
+                surchargePaidAmount: orig.surchargePaidAmount,
+                bookingSurchargeExempt: booking.surchargeExempt,
+              },
+              now,
+            ).netDuePkr,
+          )
+        : 0n;
       await tx
         .update(installments)
         .set({
           amount: partial.paidAmount,
-          status: "PAID",
-          paidAt: now,
+          status: surchargeDue > 0n ? "PARTIAL" : "PAID",
+          paidAt: orig?.paidAt ?? now,
           updatedAt: now,
         })
         .where(eq(installments.id, partial.id));
     }
 
-    // Delete only completely unpaid installments that are being replaced
+    // Cancel (do not delete) unpaid rows so invoice FKs stay consistent.
     if (unpaidInstIdsToDelete.length > 0) {
       await tx
-        .delete(installments)
+        .update(installments)
+        .set({
+          status: "CANCELLED",
+          updatedAt: now,
+        })
         .where(inArray(installments.id, unpaidInstIdsToDelete));
     }
 
     // Determine starting sequence number for new installments from all kept rows
-    const deletedSet = new Set(unpaidInstIdsToDelete);
+    const cancelledSet = new Set(unpaidInstIdsToDelete);
     const paidSeqMax = existingInst
-      .filter((i) => !deletedSet.has(i.id))
+      .filter((i) => !cancelledSet.has(i.id))
       .reduce((max, i) => Math.max(max, i.seq), 0);
 
     // Insert new rescheduled installments
@@ -1080,6 +1157,7 @@ export async function rescheduleInstallments(input: unknown) {
           return {
             bookingId: booking.id,
             seq: paidSeqMax + idx + 1,
+            type: "REGULAR" as const,
             dueDate,
             amount: inst.amountPkr,
             paidAmount: "0.00",
@@ -1110,6 +1188,8 @@ export async function rescheduleInstallments(input: unknown) {
         })),
       },
     });
+
+    await syncBookingInvoicesInTx(tx, booking.id);
 
     return {
       bookingId: booking.id,

@@ -578,10 +578,10 @@ export async function getDashboardBundle(filter?: {
         ),
         inst as (
           select
-            count(*) filter (where ${installments.paidAmount} < ${installments.amount} and ${installments.dueDate} < now())::int as overdue_count,
-            coalesce(sum(${installments.amount} - ${installments.paidAmount}) filter (where ${installments.paidAmount} < ${installments.amount} and ${installments.dueDate} < now()), 0)::text as overdue_pkr,
-            count(*) filter (where ${installments.paidAmount} < ${installments.amount} and ${installments.dueDate} >= now() and ${installments.dueDate} <= now() + interval '7 days')::int as due_this_week_count,
-            coalesce(sum(${installments.amount} - ${installments.paidAmount}) filter (where ${installments.paidAmount} < ${installments.amount} and ${installments.dueDate} >= now() and ${installments.dueDate} <= now() + interval '7 days'), 0)::text as due_this_week_pkr
+            count(*) filter (where ${installments.paidAmount} < ${installments.amount} and (timezone('Asia/Karachi', ${installments.dueDate}))::date < (timezone('Asia/Karachi', now()))::date)::int as overdue_count,
+            coalesce(sum(${installments.amount} - ${installments.paidAmount}) filter (where ${installments.paidAmount} < ${installments.amount} and (timezone('Asia/Karachi', ${installments.dueDate}))::date < (timezone('Asia/Karachi', now()))::date), 0)::text as overdue_pkr,
+            count(*) filter (where ${installments.paidAmount} < ${installments.amount} and (timezone('Asia/Karachi', ${installments.dueDate}))::date >= (timezone('Asia/Karachi', now()))::date and (timezone('Asia/Karachi', ${installments.dueDate}))::date <= (timezone('Asia/Karachi', now()))::date + 7)::int as due_this_week_count,
+            coalesce(sum(${installments.amount} - ${installments.paidAmount}) filter (where ${installments.paidAmount} < ${installments.amount} and (timezone('Asia/Karachi', ${installments.dueDate}))::date >= (timezone('Asia/Karachi', now()))::date and (timezone('Asia/Karachi', ${installments.dueDate}))::date <= (timezone('Asia/Karachi', now()))::date + 7), 0)::text as due_this_week_pkr
           from ${installments}
           inner join ${bookings} on ${installments.bookingId} = ${bookings.id}
           where ${bookings.status} = 'ACTIVE'
@@ -659,7 +659,7 @@ export async function getDashboardBundle(filter?: {
             and(
               eq(bookings.status, "ACTIVE"),
               sql`${installments.paidAmount} < ${installments.amount}`,
-              sql`${installments.dueDate} < now()`,
+              sql`(timezone('Asia/Karachi', ${installments.dueDate}))::date < (timezone('Asia/Karachi', now()))::date`,
             ),
           )
           .orderBy(asc(installments.dueDate), asc(installments.seq))
@@ -684,8 +684,8 @@ export async function getDashboardBundle(filter?: {
             and(
               eq(bookings.status, "ACTIVE"),
               sql`${installments.paidAmount} < ${installments.amount}`,
-              sql`${installments.dueDate} >= now()`,
-              sql`${installments.dueDate} <= now() + interval '7 days'`,
+              sql`(timezone('Asia/Karachi', ${installments.dueDate}))::date >= (timezone('Asia/Karachi', now()))::date`,
+              sql`(timezone('Asia/Karachi', ${installments.dueDate}))::date <= (timezone('Asia/Karachi', now()))::date + 7`,
             ),
           )
           .orderBy(asc(installments.dueDate), asc(installments.seq))

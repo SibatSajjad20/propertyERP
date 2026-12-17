@@ -1,10 +1,11 @@
 "use server";
 
 import { and, eq, isNull, ne } from "drizzle-orm";
+import { z } from "zod";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { db } from "@/db";
 import { auditLog } from "@/db/schema/audit";
-import { blocks, categories, floors } from "@/db/schema/property";
+import { blocks, categories, floors, properties } from "@/db/schema/property";
 import { rateHistory, units } from "@/db/schema/units";
 import { requireSession } from "@/lib/auth";
 import {
@@ -86,8 +87,14 @@ async function loadFloorProperty(tx: Tx, floorId: string) {
     })
     .from(floors)
     .innerJoin(blocks, eq(blocks.id, floors.blockId))
+    .innerJoin(properties, eq(properties.id, blocks.propertyId))
     .where(
-      and(eq(floors.id, floorId), isNull(floors.archivedAt), isNull(blocks.archivedAt)),
+      and(
+        eq(floors.id, floorId),
+        isNull(floors.archivedAt),
+        isNull(blocks.archivedAt),
+        isNull(properties.archivedAt),
+      ),
     )
     .limit(1);
   if (!row) {
@@ -232,6 +239,23 @@ export async function updateUnit(input: unknown) {
       throw new ValidationError(
         "Rate, area, and adjustment on a sold unit can only be changed by an admin.",
       );
+    }
+    if (current.status === "RESERVED" || current.status === "BOOKED") {
+      if (pricingTouched) {
+        throw new ValidationError(
+          `Rate, area, and adjustment cannot be changed while the unit is ${current.status}.`,
+        );
+      }
+      if (parsed.isSellable === false) {
+        throw new ValidationError(
+          `Cannot mark a ${current.status} unit as not sellable.`,
+        );
+      }
+      if (parsed.floorId !== current.floorId || parsed.unitCode !== current.unitCode) {
+        throw new ValidationError(
+          `Floor and unit code cannot be changed while the unit is ${current.status}.`,
+        );
+      }
     }
 
     const floor = await loadFloorProperty(tx, parsed.floorId);
@@ -379,6 +403,16 @@ export async function changeUnitStatus(input: unknown) {
       "Use the Reservation or Booking workflow to reserve or book a unit.",
     );
   }
+  if (parsed.toStatus === "SOLD") {
+    throw new ValidationError(
+      "Use Direct Sale or complete a booking to mark a unit as sold.",
+    );
+  }
+  if (parsed.toStatus === "AVAILABLE") {
+    throw new ValidationError(
+      "Use reservation cancel, booking return, or buyback to return a unit to inventory.",
+    );
+  }
 
   const after = await db.transaction(async (tx) => {
     return changeUnitStatusInTx(tx, { ...parsed, soldPricePkr: undefined }, session.user);
@@ -407,7 +441,8 @@ export async function searchUnits(input: unknown) {
 export async function getInventoryData(query: InventoryQuery) {
   const session = await requireSession();
   assertCan(session.user.role, "units.read");
-  return listInventory(query);
+  const { unpaged: _ignored, ...safe } = query;
+  return listInventory({ ...safe, unpaged: false });
 }
 
 export async function getInventoryOptions() {
@@ -419,6 +454,10 @@ export async function getInventoryOptions() {
 export async function getUnitDetail(id: string) {
   const session = await requireSession();
   assertCan(session.user.role, "units.read");
-  const [row, history] = await Promise.all([getUnitById(id), listUnitStatusHistory(id)]);
+  const parsedId = z.string().uuid().parse(id);
+  const [row, history] = await Promise.all([
+    getUnitById(parsedId),
+    listUnitStatusHistory(parsedId),
+  ]);
   return { row, history };
 }

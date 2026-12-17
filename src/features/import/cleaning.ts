@@ -98,7 +98,7 @@ export function cleanArea(value: unknown): string | null {
   if (value === null || value === undefined) return null;
 
   if (typeof value === "number") {
-    if (!Number.isFinite(value) || value === 0) return null;
+    if (!Number.isFinite(value) || value === 0 || value < 0) return null;
     return value.toFixed(2);
   }
 
@@ -113,7 +113,7 @@ export function cleanArea(value: unknown): string | null {
   if (!str) return null;
 
   const num = Number(str);
-  if (Number.isNaN(num) || !Number.isFinite(num) || num === 0) {
+  if (Number.isNaN(num) || !Number.isFinite(num) || num === 0 || num < 0) {
     return null;
   }
 
@@ -147,7 +147,7 @@ export function cleanStatus(value: unknown): "AVAILABLE" | "SOLD" | null {
     return "AVAILABLE";
   }
 
-  if (upper === "SOLD" || upper === "BOOKED" || upper === "CLOSED") {
+  if (upper === "SOLD" || upper === "CLOSED") {
     return "SOLD";
   }
 

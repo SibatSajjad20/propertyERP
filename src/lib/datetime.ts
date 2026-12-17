@@ -1,4 +1,7 @@
-const KARACHI = "Asia/Karachi";
+export const KARACHI_TZ = "Asia/Karachi";
+const KARACHI = KARACHI_TZ;
+/** Pakistan does not observe DST. */
+const KARACHI_OFFSET_HOURS = 5;
 
 function part(
   parts: Intl.DateTimeFormatPart[],
@@ -66,4 +69,41 @@ export function isDueDatePassed(
   const asOfStamp = toKarachiDayStamp(asOfDate);
   if (dueStamp === null || asOfStamp === null) return false;
   return dueStamp < asOfStamp;
+}
+
+export function karachiYmd(date: Date = new Date()): {
+  year: number;
+  month: number;
+  day: number;
+} {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: KARACHI,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date);
+  return {
+    year: Number(part(parts, "year")),
+    month: Number(part(parts, "month")),
+    day: Number(part(parts, "day")),
+  };
+}
+
+/** Instant for a civil datetime in Asia/Karachi (UTC+5, no DST). */
+export function karachiWallTimeToUtc(
+  year: number,
+  month: number,
+  day: number,
+  hour = 0,
+  minute = 0,
+  second = 0,
+  ms = 0,
+): Date {
+  return new Date(
+    Date.UTC(year, month - 1, day, hour - KARACHI_OFFSET_HOURS, minute, second, ms),
+  );
+}
+
+export function lastDayOfMonth(year: number, month: number): number {
+  return new Date(Date.UTC(year, month, 0)).getUTCDate();
 }

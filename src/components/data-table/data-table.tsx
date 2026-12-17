@@ -202,6 +202,21 @@ export function DataTable({
                     </tr>
                   );
                 })}
+                {virtualizer.getVirtualItems().length > 0 ? (
+                  <tr aria-hidden="true">
+                    <td
+                      colSpan={inventoryColumns.length}
+                      style={{
+                        height: Math.max(
+                          0,
+                          virtualizer.getTotalSize() -
+                            (virtualizer.getVirtualItems().at(-1)?.end ?? 0),
+                        ),
+                      }}
+                      className="border-0 p-0"
+                    />
+                  </tr>
+                ) : null}
               </>
             )}
           </tbody>

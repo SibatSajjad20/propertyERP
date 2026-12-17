@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { user } from "@/db/schema/auth";
 import type { MergeRequestStatus } from "@/db/schema/enums";
@@ -152,7 +152,10 @@ export async function listMergeRequests(
   ];
   const usersList =
     userIds.length > 0
-      ? await db.select({ id: user.id, name: user.name }).from(user)
+      ? await db
+          .select({ id: user.id, name: user.name })
+          .from(user)
+          .where(inArray(user.id, userIds))
       : [];
   const userNameMap = new Map(usersList.map((u) => [u.id, u.name]));
 
@@ -210,7 +213,15 @@ export async function getMergeDetailsForUnit(
       .from(unitMergeSources)
       .where(eq(unitMergeSources.mergeRequestId, req.id))
       .orderBy(asc(unitMergeSources.unitCode)),
-    db.select({ id: user.id, name: user.name }).from(user),
+    db
+      .select({ id: user.id, name: user.name })
+      .from(user)
+      .where(
+        inArray(
+          user.id,
+          [req.requestedBy, req.reviewedBy].filter((id): id is string => Boolean(id)),
+        ),
+      ),
     signProofPaths([req.proofStoragePath]),
   ]);
 

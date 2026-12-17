@@ -96,7 +96,7 @@ export function MergeWizardScreen({
     const firstUnit = nextUnits[0]!;
 
     const cleanCodes = nextUnits.map((u) => u.unitCode.trim());
-    const mergedCode = cleanCodes.join("-");
+    const mergedCode = cleanCodes.join("-").slice(0, 32);
     const mergedNumber = nextUnits
       .map((u) => (u.unitNumber ? u.unitNumber.trim() : ""))
       .filter(Boolean)
@@ -105,8 +105,9 @@ export function MergeWizardScreen({
     const effectiveArea = parseDecimal(grossStr) > 0n ? sumGross : sumNet;
     let weightedRate = firstUnit.ratePerSqftPkr;
     if (effectiveArea > 0n && sumPrice > 0n) {
-      const rateNumber = Math.round(Number(sumPrice) / Number(effectiveArea));
-      weightedRate = rateNumber.toString();
+      weightedRate = formatDecimal(
+        (sumPrice * 100n + effectiveArea / 2n) / effectiveArea,
+      );
     }
 
     setProposedUnitCode(mergedCode);
@@ -504,6 +505,7 @@ export function MergeWizardScreen({
                   id="price-adj"
                   value={proposedPriceAdjustmentPkr}
                   onValueChange={setProposedPriceAdjustmentPkr}
+                  allowNegative
                   disabled={selectedIds.length < 2}
                 />
               </div>

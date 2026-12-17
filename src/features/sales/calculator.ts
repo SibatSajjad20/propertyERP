@@ -229,8 +229,9 @@ export function generateSchedule(params: {
   // Token adjustment deducted from down payment payable now
   const rawTokenPaisa = parseDecimal(params.tokenAdjustedPkr || "0");
   const tokenAdjustedPaisa =
-    rawTokenPaisa > 0n ? (rawTokenPaisa > downPaisa ? downPaisa : rawTokenPaisa) : 0n;
-  const payableDownPaymentNowPaisa = downPaisa - tokenAdjustedPaisa;
+    rawTokenPaisa > 0n ? (rawTokenPaisa > netPaisa ? netPaisa : rawTokenPaisa) : 0n;
+  const payableDownPaymentNowPaisa =
+    downPaisa > tokenAdjustedPaisa ? downPaisa - tokenAdjustedPaisa : 0n;
 
   // Possession payment (% or fixed PKR)
   const possessionResolved =
@@ -340,6 +341,10 @@ export function generateSchedule(params: {
     isValid = false;
     validationError =
       "Down payment, possession, and optional milestone amounts exceed the net price.";
+  }
+  if (rawBalloonTotalPaisa > 0n && balloonCount === 0) {
+    isValid = false;
+    validationError = "Balloon payments require a plan of at least 12 months.";
   }
 
   const regularBalancePaisa = netPaisa - fixedComponentsPaisa;

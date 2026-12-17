@@ -1,17 +1,23 @@
 import ExcelJS from "exceljs";
 import {
+  safeSpreadsheetKey,
   sanitizeSpreadsheetText,
   sanitizeSpreadsheetValue,
 } from "@/lib/spreadsheet-sanitize";
 import { isSummaryOrBlankRow } from "./cleaning";
-import { IMPORT_MAX_FILE_BYTES } from "./types";
+import {
+  IMPORT_MAX_COLS,
+  IMPORT_MAX_FILE_BYTES,
+  IMPORT_MAX_ROWS,
+  IMPORT_MAX_WORKSHEET_ROWS,
+} from "./types";
 import type { ParsedSpreadsheet, ValidatedImportRow } from "./types";
 import { scoreHeaderRow } from "./validation";
 
 export function validateFileSize(size: number): void {
   if (size > IMPORT_MAX_FILE_BYTES) {
     throw new Error(
-      `File size (${(size / (1024 * 1024)).toFixed(2)} MB) exceeds 10 MB limit.`,
+      `File size (${(size / (1024 * 1024)).toFixed(2)} MB) exceeds 5 MB limit.`,
     );
   }
 }
@@ -55,6 +61,11 @@ function cellToPlainText(value: unknown): string {
 function worksheetToMatrix(worksheet: ExcelJS.Worksheet): unknown[][] {
   const rows: unknown[][] = [];
   const maxRow = worksheet.rowCount;
+  if (maxRow > IMPORT_MAX_WORKSHEET_ROWS) {
+    throw new Error(
+      `Spreadsheet has too many rows (${maxRow}). Cap is ${IMPORT_MAX_WORKSHEET_ROWS}.`,
+    );
+  }
   for (let r = 1; r <= maxRow; r++) {
     const row = worksheet.getRow(r);
     const values = row.values;
@@ -62,11 +73,19 @@ function worksheetToMatrix(worksheet: ExcelJS.Worksheet): unknown[][] {
       rows.push([]);
       continue;
     }
+    if (values.length - 1 > IMPORT_MAX_COLS) {
+      throw new Error(
+        `Spreadsheet has too many columns (${values.length - 1}). Cap is ${IMPORT_MAX_COLS}.`,
+      );
+    }
     const line: unknown[] = [];
     for (let c = 1; c < values.length; c++) {
       line.push(cellToPlainText(values[c]));
     }
     rows.push(line);
+  }
+  if (rows.length > IMPORT_MAX_ROWS + 20) {
+    throw new Error(`Spreadsheet exceeds ${IMPORT_MAX_ROWS} data rows.`);
   }
   return rows;
 }
@@ -191,9 +210,9 @@ export function parseSheetMatrix(
       continue;
     }
 
-    const rowObj: Record<string, unknown> = {};
+    const rowObj: Record<string, unknown> = Object.create(null);
     for (let c = 0; c < headers.length; c++) {
-      const header = headers[c];
+      const header = safeSpreadsheetKey(headers[c] ?? "");
       if (!header) continue;
       rowObj[header] = cellToPlainText(row[c]);
     }
@@ -307,7 +326,14 @@ export async function generateErrorRowsWorkbook(
   const worksheet = workbook.addWorksheet("Import Errors");
 
   const columns = [
-    ...headers.map((h) => ({ header: h, key: h, width: Math.max(h.length + 4, 14) })),
+    ...headers.map((h) => {
+      const key = safeSpreadsheetKey(h) ?? "column";
+      return {
+        header: sanitizeSpreadsheetText(h),
+        key,
+        width: Math.max(h.length + 4, 14),
+      };
+    }),
     { header: "Validation Errors", key: "_errors", width: 40 },
     { header: "Validation Warnings", key: "_warnings", width: 35 },
   ];
@@ -322,9 +348,11 @@ export async function generateErrorRowsWorkbook(
   };
 
   for (const errRow of errorRows) {
-    const sanitizedRaw: Record<string, unknown> = {};
+    const sanitizedRaw: Record<string, unknown> = Object.create(null);
     for (const [k, v] of Object.entries(errRow.raw ?? {})) {
-      sanitizedRaw[k] = sanitizeSpreadsheetValue(v);
+      const key = safeSpreadsheetKey(k);
+      if (!key) continue;
+      sanitizedRaw[key] = sanitizeSpreadsheetValue(v);
     }
     const rowValues: Record<string, unknown> = {
       ...sanitizedRaw,

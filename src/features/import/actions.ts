@@ -6,7 +6,7 @@ import { db } from "@/db";
 import { auditLog } from "@/db/schema/audit";
 import { importBatches } from "@/db/schema/import";
 import { blocks, categories, floors } from "@/db/schema/property";
-import { bookings, reservations, sales } from "@/db/schema/sales";
+import { bookings, clients, nextOfKin, reservations, sales } from "@/db/schema/sales";
 import { rateHistory, units, unitStatusHistory } from "@/db/schema/units";
 import { normaliseFloorLabel } from "@/features/structure/floor-labels";
 import {
@@ -17,6 +17,7 @@ import { requireSession } from "@/lib/auth";
 import { ConflictError, NotFoundError, ValidationError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
 import { moneyEquals } from "@/lib/money";
+import { allocateDocumentNumbers } from "@/features/sales/document-numbers";
 import { assertCan } from "@/lib/permissions";
 import { isSellableCategory } from "./cleaning";
 import { parseSpreadsheetBuffer, validateFileSize } from "./excel";
@@ -34,6 +35,89 @@ type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 function asAuditJson(row: object): Record<string, unknown> {
   return JSON.parse(JSON.stringify(row)) as Record<string, unknown>;
+}
+
+const IMPORT_SOLD_CLIENT_CNIC = "99999-0000000-1";
+
+async function ensureImportedSoldSale(
+  tx: Tx,
+  args: {
+    unit: typeof units.$inferSelect;
+    buyer: string | null | undefined;
+    soldPricePkr: string | null | undefined;
+    actorId: string;
+    actorName: string;
+    now: Date;
+  },
+) {
+  const [existingSale] = await tx
+    .select({ id: sales.id })
+    .from(sales)
+    .where(and(eq(sales.unitId, args.unit.id), eq(sales.status, "ACTIVE")))
+    .limit(1);
+  if (existingSale) return;
+
+  const salePrice = args.soldPricePkr || args.unit.soldPricePkr;
+  if (!salePrice) {
+    throw new ValidationError(
+      `Unit ${args.unit.unitCode} is SOLD but has no sale price for a sales record.`,
+    );
+  }
+
+  let [client] = await tx
+    .select()
+    .from(clients)
+    .where(eq(clients.cnic, IMPORT_SOLD_CLIENT_CNIC))
+    .limit(1);
+  if (!client) {
+    const [createdClient] = await tx
+      .insert(clients)
+      .values({
+        title: "Mr",
+        fullName: "Excel Import",
+        relationPrefix: "S/O",
+        relationName: "Imported",
+        cnic: IMPORT_SOLD_CLIENT_CNIC,
+        phone: "00000000000",
+        homeAddress: "Imported from Excel",
+        postalAddress: "Imported from Excel",
+        createdAt: args.now,
+        updatedAt: args.now,
+      })
+      .returning();
+    if (!createdClient) {
+      throw new ValidationError("Failed to create import client for SOLD unit.");
+    }
+    client = createdClient;
+    await tx.insert(nextOfKin).values({
+      clientId: client.id,
+      name: "Imported",
+      relationPrefix: "S/O",
+      relationName: "Imported",
+      relation: "Relative",
+      phone: "00000000000",
+      address: "Imported from Excel",
+    });
+  }
+
+  const numbers = await allocateDocumentNumbers(tx, args.unit.unitCode, args.now);
+  const buyerNote = args.buyer?.trim() ? `Buyer: ${args.buyer.trim()}` : "Excel Import";
+  await tx.insert(sales).values({
+    unitId: args.unit.id,
+    clientId: client.id,
+    serialNo: numbers.serialNo,
+    applicationFormNo: numbers.applicationFormNo,
+    registrationNo: numbers.registrationNo,
+    salePrice,
+    soldAt: args.unit.soldAt ?? args.now,
+    notes: buyerNote,
+    paymentMethod: "CASH",
+    reference: "Excel import SOLD",
+    salesAgent: args.actorName,
+    bookingOffice: "SARDAR'S MALL",
+    status: "ACTIVE",
+    createdBy: args.actorId,
+  });
 }
 
 export async function previewImport(input: unknown) {
@@ -80,7 +164,9 @@ export async function uploadAndParseSpreadsheet(formData: FormData) {
   }
 
   const buffer = Buffer.from(await file.arrayBuffer());
-  const preferredSheet = String(formData.get("sheetName") ?? "") || undefined;
+  const preferredSheetRaw = String(formData.get("sheetName") ?? "").trim();
+  const preferredSheet =
+    preferredSheetRaw && preferredSheetRaw.length <= 80 ? preferredSheetRaw : undefined;
   const parsed = await parseSpreadsheetBuffer(buffer, file.name, {
     sheetName: preferredSheet,
   });
@@ -450,11 +536,27 @@ export async function commitImportBatch(input: unknown) {
             after: asAuditJson(created),
           });
           createdCount++;
+
+          if (isSold) {
+            await ensureImportedSoldSale(tx, {
+              unit: created,
+              buyer: sourceRow?.buyer,
+              soldPricePkr: sourceRow?.soldPricePkr ?? created.soldPricePkr,
+              actorId: session.user.id,
+              actorName: session.user.name,
+              now,
+            });
+          }
         }
       }
 
       // 4. Update existing units (rate permission checked upfront; history/audit batched)
       for (const { row, categoryId, existing } of toUpdate) {
+        if (existing.status === "RESERVED" || existing.status === "BOOKED") {
+          throw new ValidationError(
+            `Unit ${existing.unitCode} is ${existing.status} and cannot be updated by import.`,
+          );
+        }
         const currentVersion = existing.version;
         let nextStatus = existing.status;
         let nextSoldPrice = existing.soldPricePkr;
@@ -504,9 +606,12 @@ export async function commitImportBatch(input: unknown) {
             unitNumber: row.unitNumber,
             categoryId,
             netAreaSqft: row.netAreaSqft,
-            grossAreaSqft: row.grossAreaSqft ?? null,
+            grossAreaSqft:
+              existing.status === "SOLD" && session.user.role !== "ADMIN"
+                ? existing.grossAreaSqft
+                : (row.grossAreaSqft ?? existing.grossAreaSqft),
             ratePerSqftPkr: row.ratePerSqftPkr,
-            isSellable: row.isSellable,
+            isSellable: existing.status === "SOLD" ? existing.isSellable : row.isSellable,
             status: nextStatus,
             soldPricePkr: nextSoldPrice,
             soldAt: nextSoldAt,
@@ -546,6 +651,17 @@ export async function commitImportBatch(input: unknown) {
         });
 
         updatedCount++;
+
+        if (isBecomingSold) {
+          await ensureImportedSoldSale(tx, {
+            unit: updated,
+            buyer: row.buyer,
+            soldPricePkr: row.soldPricePkr ?? updated.soldPricePkr,
+            actorId: session.user.id,
+            actorName: session.user.name,
+            now,
+          });
+        }
       }
 
       // 5. Flush batched history and audit entries for this chunk
@@ -639,21 +755,30 @@ export async function commitImportBatch(input: unknown) {
  * Soft-reverts the latest active import batch using the audit trail and recorded snapshot.
  */
 export async function rollbackLatestBatch(input?: unknown) {
-  if (input) {
-    rollbackBatchSchema.parse(input);
-  }
+  const parsedRollback = rollbackBatchSchema.parse(input ?? {});
   const session = await requireSession();
   assertCan(session.user.role, "units.import");
 
   const reverted = await db.transaction(async (tx: Tx) => {
-    // 1. Lock the latest active batch
-    const [batch] = await tx
-      .select()
-      .from(importBatches)
-      .where(isNull(importBatches.rolledBackAt))
-      .orderBy(desc(importBatches.createdAt))
-      .limit(1)
-      .for("update");
+    const [batch] = parsedRollback.batchId
+      ? await tx
+          .select()
+          .from(importBatches)
+          .where(
+            and(
+              eq(importBatches.id, parsedRollback.batchId),
+              isNull(importBatches.rolledBackAt),
+            ),
+          )
+          .limit(1)
+          .for("update")
+      : await tx
+          .select()
+          .from(importBatches)
+          .where(isNull(importBatches.rolledBackAt))
+          .orderBy(desc(importBatches.createdAt))
+          .limit(1)
+          .for("update");
 
     if (!batch) {
       throw new NotFoundError("No active import batch available to roll back.");
@@ -703,6 +828,11 @@ export async function rollbackLatestBatch(input?: unknown) {
           .where(and(eq(units.id, change.unitId), isNull(units.archivedAt)))
           .for("update");
 
+        if (!current) {
+          throw new ConflictError(
+            `Cannot roll back batch: unit ${change.unitCode} was archived or merged after import.`,
+          );
+        }
         if (current) {
           if (
             Number.isInteger(expectedAfterVersion) &&
@@ -710,6 +840,11 @@ export async function rollbackLatestBatch(input?: unknown) {
           ) {
             throw new ConflictError(
               `Cannot roll back batch: unit ${current.unitCode} was modified after import.`,
+            );
+          }
+          if (current.mergedIntoUnitId) {
+            throw new ConflictError(
+              `Cannot roll back batch: unit ${current.unitCode} was merged after import.`,
             );
           }
           if (current.status === "SOLD") {
@@ -750,6 +885,11 @@ export async function rollbackLatestBatch(input?: unknown) {
           .where(and(eq(units.id, change.unitId), isNull(units.archivedAt)))
           .for("update");
 
+        if (!current) {
+          throw new ConflictError(
+            `Cannot roll back batch: unit ${change.unitCode} was archived or merged after import.`,
+          );
+        }
         if (current) {
           if (
             Number.isInteger(expectedAfterVersion) &&
@@ -757,6 +897,11 @@ export async function rollbackLatestBatch(input?: unknown) {
           ) {
             throw new ConflictError(
               `Cannot roll back batch: unit ${current.unitCode} was modified after import.`,
+            );
+          }
+          if (current.mergedIntoUnitId) {
+            throw new ConflictError(
+              `Cannot roll back batch: unit ${current.unitCode} was merged after import.`,
             );
           }
 
@@ -799,6 +944,8 @@ export async function rollbackLatestBatch(input?: unknown) {
               grossAreaSqft: before.grossAreaSqft,
               ratePerSqftPkr: before.ratePerSqftPkr,
               priceAdjustmentPkr: before.priceAdjustmentPkr,
+              priceAdjustmentReason: before.priceAdjustmentReason,
+              isSellable: before.isSellable,
               status: before.status,
               soldPricePkr: before.soldPricePkr,
               soldAt: before.soldAt ? new Date(before.soldAt) : null,

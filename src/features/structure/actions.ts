@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq, isNull, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { db } from "@/db";
 import { auditLog } from "@/db/schema/audit";
@@ -21,6 +21,7 @@ import {
   invalidateDashboardBundleCache,
   invalidateNavCountsCache,
 } from "@/features/dashboard/queries";
+import { invalidateInventoryFilterOptionsCache } from "@/features/units/queries";
 import {
   archiveBlockSchema,
   archiveFloorSchema,
@@ -100,6 +101,7 @@ async function writeAudit(
 function revalidateStructure() {
   invalidateDashboardBundleCache();
   invalidateNavCountsCache();
+  invalidateInventoryFilterOptionsCache();
   revalidateTag("structure", "max");
   revalidateTag("report-filters", "max");
   revalidateTag("dashboard", "max");
@@ -220,13 +222,37 @@ export async function archiveProperty(input: unknown): Promise<ArchiveResult> {
       return blocked;
     }
 
+    const now = new Date();
     const [row] = await tx
       .update(properties)
-      .set({ archivedAt: new Date(), updatedAt: new Date() })
+      .set({ archivedAt: now, updatedAt: now })
       .where(eq(properties.id, current.id))
       .returning();
     if (!row) {
       throw new NotFoundError("Property not found");
+    }
+
+    const childBlocks = await tx
+      .select({ id: blocks.id })
+      .from(blocks)
+      .where(and(eq(blocks.propertyId, current.id), isNull(blocks.archivedAt)));
+    if (childBlocks.length > 0) {
+      await tx
+        .update(floors)
+        .set({ archivedAt: now, updatedAt: now })
+        .where(
+          and(
+            inArray(
+              floors.blockId,
+              childBlocks.map((b) => b.id),
+            ),
+            isNull(floors.archivedAt),
+          ),
+        );
+      await tx
+        .update(blocks)
+        .set({ archivedAt: now, updatedAt: now })
+        .where(and(eq(blocks.propertyId, current.id), isNull(blocks.archivedAt)));
     }
 
     await writeAudit(tx, {
@@ -382,14 +408,19 @@ export async function archiveBlock(input: unknown): Promise<ArchiveResult> {
       return blocked;
     }
 
+    const now = new Date();
     const [row] = await tx
       .update(blocks)
-      .set({ archivedAt: new Date(), updatedAt: new Date() })
+      .set({ archivedAt: now, updatedAt: now })
       .where(eq(blocks.id, current.id))
       .returning();
     if (!row) {
       throw new NotFoundError("Block not found");
     }
+    await tx
+      .update(floors)
+      .set({ archivedAt: now, updatedAt: now })
+      .where(and(eq(floors.blockId, current.id), isNull(floors.archivedAt)));
 
     await writeAudit(tx, {
       actorId: session.user.id,
@@ -747,6 +778,7 @@ export async function updateFloorRates(input: unknown) {
       eq(units.floorId, parsed.floorId),
       isNull(units.archivedAt),
       eq(units.status, "AVAILABLE"),
+      eq(units.isSellable, true),
     ];
     if (parsed.categoryId) {
       conditions.push(eq(units.categoryId, parsed.categoryId));
@@ -848,6 +880,8 @@ export async function updateFloorRates(input: unknown) {
     "floor rates updated",
   );
 
+  invalidateDashboardBundleCache();
+  invalidateInventoryFilterOptionsCache();
   revalidateTag("structure", "max");
   revalidateTag("inventory", "max");
   revalidateTag("dashboard", "max");

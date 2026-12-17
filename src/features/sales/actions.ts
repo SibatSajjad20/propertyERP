@@ -540,19 +540,46 @@ export async function createBooking(input: unknown) {
         throw new ValidationError("This unit is not sellable.");
       }
 
-      // Find matching active unexpired reservation for this unit & client (locked)
-      const [activeReservation] = await tx
-        .select()
-        .from(reservations)
-        .where(
-          and(
-            eq(reservations.unitId, unit.id),
-            eq(reservations.clientId, client.id),
-            eq(reservations.status, "ACTIVE"),
-            gt(reservations.expiresAt, new Date()),
-          ),
-        )
-        .for("update");
+      let activeReservation: typeof reservations.$inferSelect | undefined;
+      if (parsed.reservationId) {
+        const [lockedReservation] = await tx
+          .select()
+          .from(reservations)
+          .where(eq(reservations.id, parsed.reservationId))
+          .for("update");
+        if (!lockedReservation) {
+          throw new NotFoundError("Reservation not found");
+        }
+        if (lockedReservation.unitId !== unit.id) {
+          throw new ValidationError("Reservation does not match the selected unit.");
+        }
+        if (lockedReservation.status !== "ACTIVE") {
+          throw new ValidationError(
+            `Cannot convert a ${lockedReservation.status.toLowerCase()} reservation.`,
+          );
+        }
+        if (lockedReservation.expiresAt <= new Date()) {
+          throw new ValidationError("Reservation has expired.");
+        }
+        if (lockedReservation.clientId !== client.id) {
+          throw new ValidationError("Client CNIC does not match the reservation holder.");
+        }
+        activeReservation = lockedReservation;
+      } else {
+        const [matchedReservation] = await tx
+          .select()
+          .from(reservations)
+          .where(
+            and(
+              eq(reservations.unitId, unit.id),
+              eq(reservations.clientId, client.id),
+              eq(reservations.status, "ACTIVE"),
+              gt(reservations.expiresAt, new Date()),
+            ),
+          )
+          .for("update");
+        activeReservation = matchedReservation;
+      }
 
       // Unit must be AVAILABLE or RESERVED by this client
       if (unit.status !== "AVAILABLE") {
@@ -1523,6 +1550,29 @@ export async function buybackSale(input: unknown) {
           updatedAt: new Date(),
         })
         .where(eq(commissions.id, commissionRow.id));
+    }
+
+    if (resolvedBookingId) {
+      await tx
+        .update(bookings)
+        .set({
+          status: "RETURNED",
+          updatedAt: new Date(),
+        })
+        .where(eq(bookings.id, resolvedBookingId));
+      await tx
+        .update(installments)
+        .set({
+          status: "CANCELLED",
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(installments.bookingId, resolvedBookingId),
+            sql`${installments.status} IN ('PENDING', 'PARTIAL', 'OVERDUE')`,
+          ),
+        );
+      await syncBookingInvoicesInTx(tx, resolvedBookingId);
     }
 
     // Unit status: SOLD -> AVAILABLE

@@ -1,5 +1,6 @@
 import type { UnitStatus, UserRole } from "@/db/schema/enums";
 import { computeTotalPrice } from "@/lib/money";
+import { UNIT_CODE_PATTERN } from "@/features/units/schema";
 import {
   cleanMoneyNumber,
   cleanRow,
@@ -240,17 +241,10 @@ export function scoreHeaderRow(cells: unknown[]): number {
   return score;
 }
 
-function findExisting(
-  context: ImportDbContext,
-  unitCode: string,
-  blockName: string,
-  mode: ImportMode,
-) {
-  return context.existingUnits.find((u) => {
-    if (u.unitCode.toLowerCase() !== unitCode.toLowerCase()) return false;
-    if (mode === "UPSERT") return true;
-    return u.blockName.toLowerCase() === blockName.toLowerCase();
-  });
+function findExisting(context: ImportDbContext, unitCode: string) {
+  return context.existingUnits.find(
+    (u) => u.unitCode.toLowerCase() === unitCode.toLowerCase(),
+  );
 }
 
 /**
@@ -277,7 +271,9 @@ export function validateRow(
         `Status "${String(rawStatus)}" treated as AVAILABLE and not sellable.`,
       );
     } else if (cleanStatus(rawStatus) === null) {
-      errors.push(`Invalid status "${String(rawStatus)}". Must be AVAILABLE or SOLD.`);
+      errors.push(
+        `Invalid status "${String(rawStatus)}". Must be AVAILABLE or SOLD. Booked and reserved units must be created in Sales.`,
+      );
     }
   }
 
@@ -286,6 +282,10 @@ export function validateRow(
   }
   if (!cleaned.unitCode) {
     errors.push("Unit code could not be determined.");
+  } else if (cleaned.unitCode.length > 32 || !UNIT_CODE_PATTERN.test(cleaned.unitCode)) {
+    errors.push(
+      `Unit code "${cleaned.unitCode}" must be at most 32 characters and use letters, numbers, and hyphens only.`,
+    );
   }
   if (cleaned.generatedUnitCode) {
     warnings.push(
@@ -386,7 +386,9 @@ export function validateRow(
 
   if (cleaned.grossAreaSqft && !Number.isNaN(netNum)) {
     const grossNum = Number(cleaned.grossAreaSqft);
-    if (!Number.isNaN(grossNum) && grossNum < netNum) {
+    if (!Number.isNaN(grossNum) && grossNum < 0) {
+      errors.push("Gross area cannot be negative.");
+    } else if (!Number.isNaN(grossNum) && grossNum < netNum) {
       warnings.push(
         `Gross area (${cleaned.grossAreaSqft} sq ft) is less than net area (${cleaned.netAreaSqft} sq ft).`,
       );
@@ -416,14 +418,17 @@ export function validateRow(
     }
   }
 
-  const existing = cleaned.unitCode
-    ? findExisting(context, cleaned.unitCode, cleaned.blockName, mode)
-    : undefined;
+  const existing = cleaned.unitCode ? findExisting(context, cleaned.unitCode) : undefined;
 
   if (existing) {
     if (mode === "CREATE_ONLY") {
       errors.push(`Unit code "${cleaned.unitCode}" already exists in inventory.`);
     } else {
+      if (existing.status === "RESERVED" || existing.status === "BOOKED") {
+        errors.push(
+          `Unit "${cleaned.unitCode}" is ${existing.status}. Import cannot change reserved or booked units.`,
+        );
+      }
       if (existing.status === "SOLD" && cleaned.status === "AVAILABLE") {
         warnings.push(
           `Unit "${cleaned.unitCode}" is currently SOLD in inventory. Reversing a sale via import is not permitted; sale status will be preserved.`,

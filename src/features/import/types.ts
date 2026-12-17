@@ -135,4 +135,7 @@ export const EMPTY_COLUMN_MAPPING: ColumnMapping = {
 };
 
 export const IMPORT_CHUNK_SIZE = 250;
-export const IMPORT_MAX_FILE_BYTES = 10 * 1024 * 1024;
+export const IMPORT_MAX_FILE_BYTES = 5 * 1024 * 1024;
+export const IMPORT_MAX_ROWS = 5000;
+export const IMPORT_MAX_WORKSHEET_ROWS = 20_000;
+export const IMPORT_MAX_COLS = 64;

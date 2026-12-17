@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { karachiWallTimeToUtc, karachiYmd, lastDayOfMonth } from "@/lib/datetime";
 
 export const reportPresets = [
   "this_month",
@@ -27,60 +28,88 @@ export const reportFiltersSchema = z.object({
 
 export type ReportFilters = z.infer<typeof reportFiltersSchema>;
 
+function startOfKarachiDay(year: number, month: number, day: number): Date {
+  return karachiWallTimeToUtc(year, month, day, 0, 0, 0, 0);
+}
+
+function endOfKarachiDay(year: number, month: number, day: number): Date {
+  return karachiWallTimeToUtc(year, month, day, 23, 59, 59, 999);
+}
+
+function parseIsoDate(
+  value: string,
+): { year: number; month: number; day: number } | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (!year || month < 1 || month > 12 || day < 1 || day > 31) return null;
+  return { year, month, day };
+}
+
 /**
- * Resolves standard date presets into concrete startDate and endDate strings (YYYY-MM-DD).
+ * Resolves standard date presets into concrete startDate and endDate instants
+ * for Asia/Karachi civil days (not the server local timezone).
  */
 export function resolvePresetDates(
   preset: ReportPreset = "this_month",
   customStart?: string,
   customEnd?: string,
 ): { startDate: Date; endDate: Date } {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = now.getMonth();
+  const { year: y, month: m } = karachiYmd();
 
   if (preset === "custom" && customStart && customEnd) {
-    const s = new Date(customStart + "T00:00:00");
-    const e = new Date(customEnd + "T23:59:59.999");
-    if (!isNaN(s.getTime()) && !isNaN(e.getTime())) {
-      return { startDate: s, endDate: e };
+    const s = parseIsoDate(customStart);
+    const e = parseIsoDate(customEnd);
+    if (s && e) {
+      return {
+        startDate: startOfKarachiDay(s.year, s.month, s.day),
+        endDate: endOfKarachiDay(e.year, e.month, e.day),
+      };
     }
   }
 
   switch (preset) {
     case "last_month": {
-      const start = new Date(y, m - 1, 1, 0, 0, 0);
-      const end = new Date(y, m, 0, 23, 59, 59, 999);
-      return { startDate: start, endDate: end };
+      const month = m === 1 ? 12 : m - 1;
+      const year = m === 1 ? y - 1 : y;
+      return {
+        startDate: startOfKarachiDay(year, month, 1),
+        endDate: endOfKarachiDay(year, month, lastDayOfMonth(year, month)),
+      };
     }
     case "this_quarter": {
-      const qStartMonth = Math.floor(m / 3) * 3;
-      const start = new Date(y, qStartMonth, 1, 0, 0, 0);
-      const end = new Date(y, qStartMonth + 3, 0, 23, 59, 59, 999);
-      return { startDate: start, endDate: end };
+      const qStartMonth = Math.floor((m - 1) / 3) * 3 + 1;
+      const qEndMonth = qStartMonth + 2;
+      return {
+        startDate: startOfKarachiDay(y, qStartMonth, 1),
+        endDate: endOfKarachiDay(y, qEndMonth, lastDayOfMonth(y, qEndMonth)),
+      };
     }
     case "this_year": {
-      const start = new Date(y, 0, 1, 0, 0, 0);
-      const end = new Date(y, 11, 31, 23, 59, 59, 999);
-      return { startDate: start, endDate: end };
+      return {
+        startDate: startOfKarachiDay(y, 1, 1),
+        endDate: endOfKarachiDay(y, 12, 31),
+      };
     }
     case "all": {
-      const start = new Date(2020, 0, 1, 0, 0, 0);
-      const end = new Date(y + 5, 11, 31, 23, 59, 59, 999);
-      return { startDate: start, endDate: end };
+      return {
+        startDate: startOfKarachiDay(2020, 1, 1),
+        endDate: endOfKarachiDay(y + 5, 12, 31),
+      };
     }
     case "this_month":
     default: {
-      const start = new Date(y, m, 1, 0, 0, 0);
-      const end = new Date(y, m + 1, 0, 23, 59, 59, 999);
-      return { startDate: start, endDate: end };
+      return {
+        startDate: startOfKarachiDay(y, m, 1),
+        endDate: endOfKarachiDay(y, m, lastDayOfMonth(y, m)),
+      };
     }
   }
 }
 
 export function formatDateToIso(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
+  const { year, month, day } = karachiYmd(d);
+  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }

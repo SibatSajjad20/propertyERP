@@ -659,4 +659,21 @@ describe("Surcharge Policy (30-day grace, 0.05%/day beyond day 30, Waive/Remove)
     expect(summary.totalNetDuePkr).toBe("0.00");
     expect(parseDecimal(summary.totalWaivedPkr)).toBeGreaterThan(0n);
   });
+
+  it("keeps surcharge due after principal-only payoff (PAID freeze at paidAt)", () => {
+    const res = calculateInstallmentSurcharge(
+      {
+        amount: "100000.00",
+        paidAmount: "100000.00",
+        dueDate: new Date("2026-01-01T00:00:00Z"),
+        status: "PAID",
+        paidAt: new Date("2026-02-05T00:00:00Z"),
+      },
+      new Date("2026-04-01T00:00:00Z"),
+    );
+    expect(res.chargeableDays).toBe(5);
+    expect(res.rawAccruedPkr).toBe("250.00");
+    expect(res.netDuePkr).toBe("250.00");
+    expect(res.unpaidPrincipalPkr).toBe("0.00");
+  });
 });

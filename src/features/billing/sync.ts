@@ -90,19 +90,43 @@ export async function syncBookingInvoicesInTx(tx: Tx, bookingId: string) {
       const linked = inv.installmentIds
         .map((id) => instMap.get(id))
         .filter((x): x is NonNullable<typeof x> => Boolean(x));
+      const live = linked.filter((i) => i.status !== "CANCELLED");
 
-      if (linked.length > 0) {
-        const allPaid = linked.every((i) => i.status === "PAID");
-        const anyPaid = linked.some(
-          (i) => i.status === "PAID" || parseDecimal(i.paidAmount || "0") > 0n,
-        );
-        if (allPaid) {
-          nextStatus = "PAID";
-        } else if (anyPaid) {
-          nextStatus = isPastDue ? "OVERDUE" : "PARTIAL";
-        } else {
-          nextStatus = isPastDue ? "OVERDUE" : "UNPAID";
-        }
+      if (live.length === 0) {
+        await tx
+          .update(invoices)
+          .set({
+            status: "CANCELLED",
+            cancelledAt: now,
+            cancelledReason: "Linked installments were rescheduled or cancelled",
+            updatedAt: now,
+          })
+          .where(eq(invoices.id, inv.id));
+        continue;
+      }
+
+      const principalSettled = (i: (typeof live)[number]) =>
+        i.status === "PAID" ||
+        parseDecimal(i.paidAmount || "0") >= parseDecimal(i.amount || "0");
+      const allPaid = live.every(principalSettled);
+      const anyPaid = live.some(
+        (i) => principalSettled(i) || parseDecimal(i.paidAmount || "0") > 0n,
+      );
+      if (allPaid) {
+        nextStatus = "PAID";
+      } else if (anyPaid) {
+        nextStatus = isPastDue ? "OVERDUE" : "PARTIAL";
+      } else {
+        nextStatus = isPastDue ? "OVERDUE" : "UNPAID";
+      }
+    } else if (inv.category === "CONSOLIDATED") {
+      const netPaisa = parseDecimal(booking.netPrice || "0");
+      if (paidTotalPaisa >= netPaisa) {
+        nextStatus = "PAID";
+      } else if (paidTotalPaisa > parseDecimal(inv.paidBeforeIssue || "0")) {
+        nextStatus = isPastDue ? "OVERDUE" : "PARTIAL";
+      } else {
+        nextStatus = isPastDue ? "OVERDUE" : "UNPAID";
       }
     }
 

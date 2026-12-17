@@ -38,9 +38,12 @@ export function resolveTrustedOrigins(env: EnvLike = process.env): string[] {
   if (env.BETTER_AUTH_URL) {
     origins.add(env.BETTER_AUTH_URL.replace(/\/$/, ""));
   }
-  origins.add("http://localhost:3000");
-  origins.add("http://127.0.0.1:3000");
-  origins.add("http://localhost:*");
-  origins.add("http://127.0.0.1:*");
+  const isProd = env.NODE_ENV === "production" && env.VERCEL_ENV !== "preview";
+  if (!isProd) {
+    origins.add("http://localhost:3000");
+    origins.add("http://127.0.0.1:3000");
+    origins.add("http://localhost:*");
+    origins.add("http://127.0.0.1:*");
+  }
   return [...origins];
 }

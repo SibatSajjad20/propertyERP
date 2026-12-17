@@ -55,7 +55,9 @@ export const units = pgTable(
     updatedAt: timestamp("updated_at").defaultNow().notNull(),
   },
   (table) => [
-    uniqueIndex("units_property_unit_code_idx").on(table.propertyId, table.unitCode),
+    uniqueIndex("units_property_unit_code_active_idx")
+      .on(table.propertyId, table.unitCode)
+      .where(sql`${table.archivedAt} is null`),
     index("units_property_archived_code_idx").on(
       table.propertyId,
       table.archivedAt,

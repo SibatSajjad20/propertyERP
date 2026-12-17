@@ -66,6 +66,9 @@ export const MoneyInput = React.forwardRef<HTMLInputElement, MoneyInputProps>(
     const cleanCurrent = cleanMoneyInput(displayValue, options);
 
     React.useEffect(() => {
+      if (inputRef.current && document.activeElement === inputRef.current) {
+        return;
+      }
       if (cleanProp !== cleanCurrent) {
         setDisplayValue(formatMoneyInput(cleanProp, options));
       }

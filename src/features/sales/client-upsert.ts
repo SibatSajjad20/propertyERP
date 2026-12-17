@@ -1,4 +1,4 @@
-import { eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { clients, nextOfKin } from "@/db/schema/sales";
 import { ValidationError } from "@/lib/errors";
@@ -38,33 +38,31 @@ export async function upsertClientAndKin(
   const cnic = clientData.cnic.trim();
   const resolvedTitle =
     clientData.title || (clientData.relationPrefix === "W/O" ? "Mrs" : "Mr");
-  const now = new Date();
+  const [existingClient] = await tx
+    .select()
+    .from(clients)
+    .where(eq(clients.cnic, cnic))
+    .limit(1)
+    .for("update");
 
-  const [client] = await tx
-    .insert(clients)
-    .values({
-      title: resolvedTitle,
-      fullName: clientData.fullName.trim(),
-      relationPrefix: clientData.relationPrefix,
-      relationName: clientData.relationName.trim(),
-      cnic,
-      phone: clientData.phone.trim(),
-      phoneOffice: clientData.phoneOffice?.trim() || null,
-      phoneRes: clientData.phoneRes?.trim() || null,
-      mobile2: clientData.mobile2?.trim() || null,
-      email: clientData.email?.trim() || null,
-      homeAddress: clientData.homeAddress.trim(),
-      postalAddress: clientData.postalAddress.trim(),
-    })
-    .onConflictDoUpdate({
-      target: clients.cnic,
-      set: {
-        title: clientData.title
-          ? clientData.title
-          : sql`COALESCE(${clients.title}, 'Mr')`,
+  let client = existingClient ?? null;
+  if (client) {
+    const incomingName = clientData.fullName.trim().toLowerCase();
+    const existingName = client.fullName.trim().toLowerCase();
+    if (incomingName && existingName && incomingName !== existingName) {
+      throw new ValidationError(
+        "A client with this CNIC already exists under a different name. Open that client record instead of overwriting it.",
+      );
+    }
+  } else {
+    const [inserted] = await tx
+      .insert(clients)
+      .values({
+        title: resolvedTitle,
         fullName: clientData.fullName.trim(),
         relationPrefix: clientData.relationPrefix,
         relationName: clientData.relationName.trim(),
+        cnic,
         phone: clientData.phone.trim(),
         phoneOffice: clientData.phoneOffice?.trim() || null,
         phoneRes: clientData.phoneRes?.trim() || null,
@@ -72,10 +70,10 @@ export async function upsertClientAndKin(
         email: clientData.email?.trim() || null,
         homeAddress: clientData.homeAddress.trim(),
         postalAddress: clientData.postalAddress.trim(),
-        updatedAt: now,
-      },
-    })
-    .returning();
+      })
+      .returning();
+    client = inserted ?? null;
+  }
 
   let kin: typeof nextOfKin.$inferSelect | null = null;
 

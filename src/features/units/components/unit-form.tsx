@@ -145,7 +145,11 @@ export function UnitForm({
         const parsed = createUnitSchema.parse(values);
         await onSubmit(parsed);
       } else {
-        const parsed = updateUnitSchema.parse(values);
+        const parsed = updateUnitSchema.parse({
+          ...values,
+          id: unit?.id,
+          version: unit?.version,
+        });
         await onSubmit(parsed);
       }
     } catch (err) {
