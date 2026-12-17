@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { authClient } from "@/lib/auth-client";
+import { loginFailureMessage } from "@/lib/auth-client-errors";
 
 const loginSchema = z.object({
   email: z.email("Enter a valid email address"),
@@ -32,27 +33,34 @@ export function LoginForm() {
 
   async function onSubmit(values: LoginValues) {
     setFormError(null);
-    const result = await authClient.signIn.email({
-      email: values.email,
-      password: values.password,
-    });
-    if (result.error) {
-      const fromApi = result.error.message?.trim();
-      const err =
-        fromApi && /too many|try again/i.test(fromApi)
-          ? fromApi
-          : "Invalid email or password.";
+    try {
+      const result = await authClient.signIn.email({
+        email: values.email,
+        password: values.password,
+      });
+      if (result.error) {
+        const err = loginFailureMessage(result.error);
+        setFormError(err);
+        toast.error(err);
+        return;
+      }
+      toast.success("Authentication successful");
+      let mustChangePassword = false;
+      try {
+        const session = await authClient.getSession();
+        mustChangePassword = Boolean(
+          (session.data?.user as { mustChangePassword?: boolean } | undefined)
+            ?.mustChangePassword,
+        );
+      } catch {
+        mustChangePassword = false;
+      }
+      window.location.replace(mustChangePassword ? "/settings/profile" : "/inventory");
+    } catch (error) {
+      const err = loginFailureMessage(error);
       setFormError(err);
       toast.error(err);
-      return;
     }
-    toast.success("Authentication successful");
-    const session = await authClient.getSession();
-    const mustChangePassword = Boolean(
-      (session.data?.user as { mustChangePassword?: boolean } | undefined)
-        ?.mustChangePassword,
-    );
-    window.location.replace(mustChangePassword ? "/settings/profile" : "/inventory");
   }
 
   return (

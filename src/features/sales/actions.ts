@@ -7,6 +7,7 @@ import type { z } from "zod";
 import { db } from "@/db";
 import { auditLog } from "@/db/schema/audit";
 import {
+  bookingParties,
   bookings,
   buybacks,
   clientDocuments,
@@ -20,11 +21,15 @@ import {
   refunds,
   reservationPayments,
   reservations,
+  saleParties,
   sales,
 } from "@/db/schema/sales";
+import { assertBiometricGateInTx } from "@/features/biometrics/gate";
 import type { CommissionStatus } from "@/db/schema/enums";
 import { upsertClientAndKin } from "./client-upsert";
+import { insertBookingParties, insertSaleParties, upsertDealBuyers } from "./parties";
 import { resolveOptionalPaymentProof } from "@/features/documents/payment-proof-helpers";
+import { assertNoOpenTransfer } from "@/features/transfers/lock";
 import {
   allocateBookingNumber,
   allocateDocumentNumbers,
@@ -211,6 +216,24 @@ async function requireClientDocuments(
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
+async function requireDealDocuments(
+  tx: Tx,
+  buyers: Array<{ client: { id: string }; kin: { id: string } | null }>,
+) {
+  for (const [index, buyer] of buyers.entries()) {
+    if (!buyer.kin) continue;
+    try {
+      await requireClientDocuments(tx, buyer.client.id, buyer.kin.id);
+    } catch (err) {
+      if (err instanceof ValidationError && buyers.length > 1) {
+        const who = index === 0 ? "Buyer 1" : `Co-buyer ${index + 1}`;
+        throw new ValidationError(`${who}: ${err.message}`);
+      }
+      throw err;
+    }
+  }
+}
+
 async function nextBookingNumber(tx: Tx, date = new Date()): Promise<string> {
   return allocateBookingNumber(tx, date);
 }
@@ -384,6 +407,19 @@ export async function cancelReservation(input: unknown) {
       throw new NotFoundError("Unit not found");
     }
 
+    await assertBiometricGateInTx(tx, {
+      clientIds: [res.clientId],
+      purpose: "RESERVATION_CANCEL",
+      entityType: "reservation",
+      entityId: res.id,
+      actorId: session.user.id,
+      actorRole: session.user.role,
+      consumedByAction: "cancelReservation",
+      biometricVerificationId: parsed.biometricVerificationId,
+      biometricOverrideReason: parsed.biometricOverrideReason,
+      requireEvenIfUnenrolled: true,
+    });
+
     // Change unit status: RESERVED -> AVAILABLE
     await changeUnitStatusInTx(
       tx,
@@ -517,14 +553,20 @@ export async function createBooking(input: unknown) {
     assertCan(session.user.role, "bookings.create");
 
     const created = await db.transaction(async (tx) => {
-      const { client, kin } = await upsertClientAndKin(
+      const savedBuyers = await upsertDealBuyers(
         tx,
-        parsed.client,
-        parsed.nextOfKin,
+        { client: parsed.client, nextOfKin: parsed.nextOfKin },
+        parsed.jointBuyers ?? [],
       );
+      const { client, kin } = savedBuyers[0]!;
       if (!kin) {
         throw new ValidationError("Next of kin is required");
       }
+      if (savedBuyers.some((b) => !b.kin)) {
+        throw new ValidationError("Next of kin is required for every buyer.");
+      }
+      await requireDealDocuments(tx, savedBuyers);
+      const partyClientIds = savedBuyers.map((b) => b.client.id);
 
       const [unit] = await tx
         .select()
@@ -791,6 +833,8 @@ export async function createBooking(input: unknown) {
 
       if (!booking) throw new Error("Failed to create booking");
 
+      await insertBookingParties(tx, booking.id, partyClientIds);
+
       // Convert existing active reservation and link token adjustment
       if (activeReservation) {
         await tx
@@ -966,19 +1010,25 @@ export async function createBooking(input: unknown) {
         );
 
         // Create sales record
-        await tx.insert(sales).values({
-          unitId: unit.id,
-          clientId: client.id,
-          bookingId: booking.id,
-          serialNo: numbers.serialNo,
-          applicationFormNo: numbers.applicationFormNo,
-          registrationNo: numbers.registrationNo,
-          salePrice: netPricePkr,
-          soldAt: bookedAt,
-          notes: `Completed booking ${bookingNo}`,
-          status: "ACTIVE",
-          createdBy: session.user.id,
-        });
+        const [saleRecord] = await tx
+          .insert(sales)
+          .values({
+            unitId: unit.id,
+            clientId: client.id,
+            bookingId: booking.id,
+            serialNo: numbers.serialNo,
+            applicationFormNo: numbers.applicationFormNo,
+            registrationNo: numbers.registrationNo,
+            salePrice: netPricePkr,
+            soldAt: bookedAt,
+            notes: `Completed booking ${bookingNo}`,
+            status: "ACTIVE",
+            createdBy: session.user.id,
+          })
+          .returning({ id: sales.id });
+        if (saleRecord) {
+          await insertSaleParties(tx, saleRecord.id, partyClientIds);
+        }
       } else {
         // Unit -> BOOKED
         await changeUnitStatusInTx(
@@ -1051,6 +1101,27 @@ export async function returnBooking(input: unknown) {
     if (!unit) {
       throw new NotFoundError("Unit not found");
     }
+    await assertNoOpenTransfer(tx, unit.id);
+
+    const partyRows = await tx
+      .select({ clientId: bookingParties.clientId })
+      .from(bookingParties)
+      .where(eq(bookingParties.bookingId, booking.id))
+      .for("update");
+    const returnClientIds = [booking.clientId, ...partyRows.map((p) => p.clientId)];
+
+    const biometricGate = await assertBiometricGateInTx(tx, {
+      clientIds: returnClientIds,
+      purpose: "BOOKING_RETURN",
+      entityType: "booking",
+      entityId: booking.id,
+      actorId: session.user.id,
+      actorRole: session.user.role,
+      consumedByAction: "returnBooking",
+      biometricVerificationId: parsed.biometricVerificationId,
+      biometricOverrideReason: parsed.biometricOverrideReason,
+      requireEvenIfUnenrolled: true,
+    });
 
     const [commissionRow] = await tx
       .select()
@@ -1184,6 +1255,9 @@ export async function returnBooking(input: unknown) {
         commissionDeducted: commissionDeductedPkr,
         refundAmount: refundAmountPkr,
         reason: parsed.reason,
+        biometricMode: biometricGate.mode,
+        biometricVerificationId:
+          "verificationId" in biometricGate ? biometricGate.verificationId : null,
       },
     });
 
@@ -1204,14 +1278,20 @@ export async function createDirectSale(input: unknown) {
     assertCan(session.user.role, "sales.create");
 
     const created = await db.transaction(async (tx) => {
-      const { client, kin } = await upsertClientAndKin(
+      const savedBuyers = await upsertDealBuyers(
         tx,
-        parsed.client,
-        parsed.nextOfKin,
+        { client: parsed.client, nextOfKin: parsed.nextOfKin },
+        parsed.jointBuyers ?? [],
       );
+      const { client, kin } = savedBuyers[0]!;
       if (!kin) {
         throw new ValidationError("Next of kin is required");
       }
+      if (savedBuyers.some((b) => !b.kin)) {
+        throw new ValidationError("Next of kin is required for every buyer.");
+      }
+      await requireDealDocuments(tx, savedBuyers);
+      const partyClientIds = savedBuyers.map((b) => b.client.id);
 
       const [unit] = await tx
         .select()
@@ -1307,6 +1387,8 @@ export async function createDirectSale(input: unknown) {
 
       if (!saleRecord) throw new Error("Failed to create sale");
 
+      await insertSaleParties(tx, saleRecord.id, partyClientIds);
+
       await tx.insert(receipts).values({
         saleId: saleRecord.id,
         receiptNo: numbers.applicationFormNo,
@@ -1347,6 +1429,7 @@ export async function buybackSale(input: unknown) {
         `Only SOLD units can be bought back (current status: ${unit.status}).`,
       );
     }
+    await assertNoOpenTransfer(tx, unit.id);
 
     let clientId: string | null = null;
     let originalPricePkr = unit.soldPricePkr || "0.00";
@@ -1454,6 +1537,37 @@ export async function buybackSale(input: unknown) {
         "Could not identify the client of the sold unit for buyback.",
       );
     }
+
+    const buybackClientIds = [clientId];
+    if (resolvedSaleId) {
+      const sParties = await tx
+        .select({ clientId: saleParties.clientId })
+        .from(saleParties)
+        .where(eq(saleParties.saleId, resolvedSaleId))
+        .for("update");
+      buybackClientIds.push(...sParties.map((p) => p.clientId));
+    }
+    if (resolvedBookingId) {
+      const bParties = await tx
+        .select({ clientId: bookingParties.clientId })
+        .from(bookingParties)
+        .where(eq(bookingParties.bookingId, resolvedBookingId))
+        .for("update");
+      buybackClientIds.push(...bParties.map((p) => p.clientId));
+    }
+
+    const biometricGate = await assertBiometricGateInTx(tx, {
+      clientIds: buybackClientIds,
+      purpose: "BUYBACK",
+      entityType: "unit",
+      entityId: unit.id,
+      actorId: session.user.id,
+      actorRole: session.user.role,
+      consumedByAction: "buybackSale",
+      biometricVerificationId: parsed.biometricVerificationId,
+      biometricOverrideReason: parsed.biometricOverrideReason,
+      requireEvenIfUnenrolled: true,
+    });
 
     const [commissionRow] = resolvedBookingId
       ? await tx
@@ -1608,6 +1722,9 @@ export async function buybackSale(input: unknown) {
         commissionDeducted: buybackRecord.commissionDeducted,
         buybackAmount: buybackRecord.buybackAmount,
         reason: parsed.reason,
+        biometricMode: biometricGate.mode,
+        biometricVerificationId:
+          "verificationId" in biometricGate ? biometricGate.verificationId : null,
       },
     });
 
@@ -1877,6 +1994,7 @@ export async function adjustDownPaymentShortfall(input: unknown) {
         "Down payment shortfall can only be adjusted on an active booking.",
       );
     }
+    await assertNoOpenTransfer(tx, booking.unitId);
 
     const bookingInsts = await tx
       .select()

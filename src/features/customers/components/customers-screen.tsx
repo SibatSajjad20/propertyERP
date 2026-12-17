@@ -119,13 +119,13 @@ export function CustomersScreen({
   const totalPages = Math.max(1, Math.ceil(initialData.total / initialData.pageSize));
 
   const handleRowClick = (row: CustomerListItem) => {
-    router.push(`/customers/${row.id}` as Route);
+    router.push(`/clients/${row.id}` as Route);
   };
 
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Customers"
+        title="Clients"
         description="View every client profile, associated units, installment dues, invoices, receipts, agreements, and documents."
       />
 
@@ -141,7 +141,7 @@ export function CustomersScreen({
             onChange={(e) => setSearchValue(e.target.value)}
             placeholder="Search by name, CNIC, phone, or email..."
             className="pr-8 pl-9"
-            aria-label="Search customers"
+            aria-label="Search clients"
           />
           {searchValue && (
             <button
@@ -274,6 +274,7 @@ export function CustomersScreen({
                             {visibleUnits.map((u) => (
                               <Pill
                                 key={u.unitId}
+                                tone={u.isJoint ? "joint" : undefined}
                                 className="unit-code text-[11.5px] font-medium"
                               >
                                 {u.unitCode}

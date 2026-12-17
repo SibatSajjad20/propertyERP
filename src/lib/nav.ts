@@ -36,8 +36,8 @@ export const inventoryNav: AppNavItem[] = [
 
 export const salesNav: AppNavItem[] = [
   {
-    href: "/customers" as Route,
-    label: "Customers",
+    href: "/clients" as Route,
+    label: "Clients",
     action: "customers.read",
   },
   {
@@ -64,6 +64,7 @@ export const salesNav: AppNavItem[] = [
     action: "invoices.read",
   },
   { href: "/agreements" as Route, label: "Agreements", action: "agreements.read" },
+  { href: "/transfers" as Route, label: "Transfers", action: "transfers.read" },
   { href: "/sold" as Route, label: "Sold", action: "sales.read", countKey: "soldTotal" },
 ];
 

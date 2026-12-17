@@ -32,5 +32,17 @@ describe("error utilities", () => {
 
     const nonTransientErr = new Error("Unique constraint violation");
     expect(isTransientDbError(nonTransientErr)).toBe(false);
+
+    const statementTimeout = new Error("Failed query: select from session");
+    statementTimeout.cause = Object.assign(
+      new Error("canceling statement due to statement timeout"),
+      {
+        code: "57014",
+      },
+    );
+    expect(isTransientDbError(statementTimeout)).toBe(true);
+    expect(errorMessage(statementTimeout)).toBe(
+      "A temporary database connection error occurred. Please try again.",
+    );
   });
 });

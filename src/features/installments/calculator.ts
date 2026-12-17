@@ -66,7 +66,7 @@ export function recalculateInstallmentAllocations({
 
   const principalPayments = activePayments
     .map((p) => {
-      if (p.category === "SURCHARGE") {
+      if (p.category === "SURCHARGE" || p.category === "TRANSFER_FEE") {
         return { receiptNo: p.receiptNo, principalPaisa: 0n };
       }
       const amt = parseDecimal(p.amount);
@@ -410,5 +410,6 @@ export function getPaymentAllocationLabel(
   if (payment.category === "POSSESSION") return "Possession";
   if (payment.category === "POST_POSSESSION") return "Post-Possession Payment";
   if (payment.category === "INSTALLMENT") return "Installment";
+  if (payment.category === "TRANSFER_FEE") return "Transfer Fee";
   return payment.category ? payment.category.replaceAll("_", " ") : "Payment";
 }

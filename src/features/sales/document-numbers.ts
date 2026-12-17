@@ -9,6 +9,7 @@ import {
   reservationPayments,
   reservations,
 } from "@/db/schema/sales";
+import { unitTransfers } from "@/db/schema/transfers";
 
 export const DOCUMENT_COUNTER_KEY = "FORM";
 export const RECEIPT_COUNTER_KEY = "receipt";
@@ -17,6 +18,8 @@ export const BOOKING_COUNTER_KEY = "BOOKING";
 export const TOKEN_COUNTER_KEY = "TOKEN";
 export const AGREEMENT_COUNTER_KEY = "AGREEMENT";
 export const INVOICE_COUNTER_KEY = "INVOICE";
+export const TRANSFER_COUNTER_KEY = "TRANSFER";
+export const TRANSFER_AGREEMENT_COUNTER_KEY = "TRFAGR";
 
 export type DocumentNumbers = {
   serialNo: number;
@@ -204,5 +207,43 @@ export async function allocateInvoiceNumber(tx: Tx, date: Date): Promise<string>
       .where(sql`${invoices.invoiceNo} LIKE ${prefix + "%"}`);
     return Number(maxRow?.maxSeq ?? 0);
   });
+  return `${prefix}${String(next).padStart(4, "0")}`;
+}
+
+export async function allocateTransferNumber(tx: Tx, date: Date): Promise<string> {
+  const year = date.getFullYear();
+  const prefix = `SM-TRF-${year}-`;
+  const next = await incrementCounter(tx, TRANSFER_COUNTER_KEY, year, async () => {
+    const [maxRow] = await tx
+      .select({
+        maxSeq: sql<number>`COALESCE(MAX(CASE WHEN SUBSTR(${unitTransfers.transferNo}, ${prefix.length + 1}) ~ '^[0-9]+$' THEN SUBSTR(${unitTransfers.transferNo}, ${prefix.length + 1})::int ELSE 0 END), 0)::int`,
+      })
+      .from(unitTransfers)
+      .where(sql`${unitTransfers.transferNo} LIKE ${prefix + "%"}`);
+    return Number(maxRow?.maxSeq ?? 0);
+  });
+  return `${prefix}${String(next).padStart(4, "0")}`;
+}
+
+export async function allocateTransferAgreementNumber(
+  tx: Tx,
+  date: Date,
+): Promise<string> {
+  const year = date.getFullYear();
+  const prefix = `SM-TRFAGR-${year}-`;
+  const next = await incrementCounter(
+    tx,
+    TRANSFER_AGREEMENT_COUNTER_KEY,
+    year,
+    async () => {
+      const [maxRow] = await tx
+        .select({
+          maxSeq: sql<number>`COALESCE(MAX(CASE WHEN SUBSTR(${unitTransfers.agreementNo}, ${prefix.length + 1}) ~ '^[0-9]+$' THEN SUBSTR(${unitTransfers.agreementNo}, ${prefix.length + 1})::int ELSE 0 END), 0)::int`,
+        })
+        .from(unitTransfers)
+        .where(sql`${unitTransfers.agreementNo} LIKE ${prefix + "%"}`);
+      return Number(maxRow?.maxSeq ?? 0);
+    },
+  );
   return `${prefix}${String(next).padStart(4, "0")}`;
 }

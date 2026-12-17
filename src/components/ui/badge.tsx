@@ -22,6 +22,7 @@ export const badgeVariants = cva(
         reserved: "bg-[#FEF6EE] text-[#B54708]",
         booked: "bg-primary-soft text-primary",
         sold: "bg-[#F1F3F6] text-text-secondary",
+        joint: "bg-joint-soft text-joint",
         primary: "bg-primary-soft text-primary",
         accent: "bg-primary-soft text-primary",
       },
@@ -45,6 +46,7 @@ const dotColors: Record<string, string> = {
   reserved: "bg-warn-dot",
   booked: "bg-primary",
   sold: "bg-[#475569]",
+  joint: "bg-joint",
   primary: "bg-primary",
   accent: "bg-primary",
 };

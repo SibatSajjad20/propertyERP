@@ -34,6 +34,8 @@
   --reserved: #d99a1e;
   --booked: #0b558b;
   --sold: #475569;
+  --joint: #0e7490;
+  --joint-soft: #e6f6f8;
   --chart-sold: #0b3f66;
   --chart-booked: #0b558b;
   --chart-reserved: #7fa6c6;
@@ -73,6 +75,8 @@
   --color-reserved: var(--reserved);
   --color-booked: var(--booked);
   --color-sold: var(--sold);
+  --color-joint: var(--joint);
+  --color-joint-soft: var(--joint-soft);
   --color-chart-sold: var(--chart-sold);
   --color-chart-booked: var(--chart-booked);
   --color-chart-reserved: var(--chart-reserved);

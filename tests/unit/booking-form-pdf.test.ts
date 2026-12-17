@@ -9,6 +9,10 @@ import {
   enclosureLines,
   legalPdfPlainText,
 } from "@/features/documents/pdf/form-document";
+import {
+  summarizeSchedule,
+  tidyDocumentCode,
+} from "@/features/documents/pdf/form-format";
 import { registerPdfFonts } from "@/features/documents/pdf/fonts";
 
 const sampleProps = {
@@ -101,9 +105,42 @@ describe("booking form PDF legal text", () => {
     expect(lines[0]).not.toContain("Rs. Rs");
     expect(lines[0]).not.toContain("Rs.Rs");
     expect(lines[0]).toContain("Rs. 1,23,05,000");
+    expect(lines.join(" ")).not.toContain("Cash No");
+    expect(lines[1]).toContain("Mode of payment: Cash");
+    expect(lines[1]).toContain("Instrument / receipt no.: DP-01");
   });
 
-  it("renders a booking with 12 installments and appendix in exactly 4 pages", async () => {
+  it("states the full installment schedule", () => {
+    expect(tidyDocumentCode("ASSH-GF--S15-26-SM021")).toBe("ASSH-GF-S15-26-SM021");
+    expect(tidyDocumentCode("ASSH-GF-S15-26-SM021")).toBe("ASSH-GF-S15-26-SM021");
+
+    const summary = summarizeSchedule({
+      plan: "QUARTERLY",
+      balancePkr: "38838375.00",
+      installments: [
+        ...Array.from({ length: 11 }, () => ({
+          amount: "2157688.00",
+          type: "REGULAR",
+          label: "Installment",
+        })),
+        { amount: "2157682.00", type: "REGULAR", label: "Installment #12" },
+        ...Array.from({ length: 3 }, (_, i) => ({
+          amount: "1726150.00",
+          type: "BALLOON",
+          label: `Year ${i + 1} Balloon Payment`,
+        })),
+        { amount: "7767675.00", type: "POSSESSION", label: "Possession Payment" },
+      ],
+    });
+    expect(summary.sentence).toContain("12 quarterly installments");
+    expect(summary.sentence).toContain("3 annual balloon payments");
+    expect(summary.sentence).toContain("possession payment");
+    expect(summary.sentence).toContain("Rs. 3,88,38,375");
+    expect(summary.roundingNote).toContain("Rs. 6");
+    expect(summary.totalPkr).toBe("38838375.00");
+  });
+
+  it("renders a booking with 12 installments and appendix in exactly 5 pages", async () => {
     registerPdfFonts();
     const propsWithInstallments = {
       ...sampleProps,
@@ -118,10 +155,10 @@ describe("booking form PDF legal text", () => {
     const buffer = await renderToBuffer(FormalFormPdf(propsWithInstallments));
     const text = buffer.toString("latin1");
     const pageMatches = text.match(/\/Type\s*\/Page\b/g) || [];
-    expect(pageMatches.length).toBe(4);
+    expect(pageMatches.length).toBe(5);
   });
 
-  it("renders a booking with 12 installments without appendix in exactly 3 pages", async () => {
+  it("renders a booking with 12 installments without appendix in exactly 4 pages", async () => {
     registerPdfFonts();
     const propsWithInstallments = {
       ...sampleProps,
@@ -136,10 +173,10 @@ describe("booking form PDF legal text", () => {
     const buffer = await renderToBuffer(FormalFormPdf(propsWithInstallments));
     const text = buffer.toString("latin1");
     const pageMatches = text.match(/\/Type\s*\/Page\b/g) || [];
-    expect(pageMatches.length).toBe(3);
+    expect(pageMatches.length).toBe(4);
   });
 
-  it("renders a booking with 24 installments without appendix in exactly 3 pages", async () => {
+  it("renders a booking with 24 installments without appendix in exactly 5 pages", async () => {
     registerPdfFonts();
     const propsWithInstallments = {
       ...sampleProps,
@@ -154,7 +191,7 @@ describe("booking form PDF legal text", () => {
     const buffer = await renderToBuffer(FormalFormPdf(propsWithInstallments));
     const text = buffer.toString("latin1");
     const pageMatches = text.match(/\/Type\s*\/Page\b/g) || [];
-    expect(pageMatches.length).toBe(3);
+    expect(pageMatches.length).toBe(4);
   });
 
   it("renders a booking without next of kin without error", async () => {
@@ -176,7 +213,7 @@ describe("booking form PDF legal text", () => {
     expect(pageMatches.length).toBe(3);
   });
 
-  it("renders a sale without installments and without appendix in exactly 2 pages", async () => {
+  it("renders a sale without installments and without appendix in exactly 3 pages", async () => {
     registerPdfFonts();
     const saleProps = {
       ...sampleProps,
@@ -187,10 +224,10 @@ describe("booking form PDF legal text", () => {
     const buffer = await renderToBuffer(FormalFormPdf(saleProps));
     const text = buffer.toString("latin1");
     const pageMatches = text.match(/\/Type\s*\/Page\b/g) || [];
-    expect(pageMatches.length).toBe(2);
+    expect(pageMatches.length).toBe(3);
   });
 
-  it("renders a booking with Post-Possession Amount and milestone row in exactly 3 pages", async () => {
+  it("renders a booking with Post-Possession Amount and milestone row in exactly 4 pages", async () => {
     registerPdfFonts();
     const propsWithPostPoss = {
       ...sampleProps,
@@ -231,7 +268,7 @@ describe("booking form PDF legal text", () => {
     const buffer = await renderToBuffer(FormalFormPdf(propsWithPostPoss));
     const text = buffer.toString("latin1");
     const pageMatches = text.match(/\/Type\s*\/Page\b/g) || [];
-    expect(pageMatches.length).toBe(3);
+    expect(pageMatches.length).toBe(4);
   });
 
   it("renders a discounted booking and discounted sale form within expected page counts", async () => {
@@ -260,7 +297,7 @@ describe("booking form PDF legal text", () => {
     };
     const bookingBuf = await renderToBuffer(FormalFormPdf(discountedBookingProps));
     const bookingPages = bookingBuf.toString("latin1").match(/\/Type\s*\/Page\b/g) || [];
-    expect(bookingPages.length).toBe(3);
+    expect(bookingPages.length).toBe(4);
 
     const discountedSaleProps = {
       ...discountedBookingProps,
@@ -269,6 +306,6 @@ describe("booking form PDF legal text", () => {
     };
     const saleBuf = await renderToBuffer(FormalFormPdf(discountedSaleProps));
     const salePages = saleBuf.toString("latin1").match(/\/Type\s*\/Page\b/g) || [];
-    expect(salePages.length).toBe(2);
+    expect(salePages.length).toBe(3);
   });
 });

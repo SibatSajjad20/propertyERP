@@ -69,3 +69,26 @@ export function isValidPaymentProofPath(storagePath: string): boolean {
   );
   return pattern.test(storagePath);
 }
+
+export function isValidTransferProofPath(storagePath: string): boolean {
+  if (!storagePath || hasTraversal(storagePath)) return false;
+  const pattern = new RegExp(
+    `^transfer-proofs/${UUID_PATTERN}\\.${ALLOWED_EXT_PATTERN}$`,
+    "i",
+  );
+  return pattern.test(storagePath);
+}
+
+export function isValidTransferAgreementPath(
+  transferId: string,
+  storagePath: string,
+): boolean {
+  if (!storagePath || hasTraversal(storagePath) || !UUID_EXACT.test(transferId)) {
+    return false;
+  }
+  const pattern = new RegExp(
+    `^transfer-agreements/${transferId}/${UUID_PATTERN}\\.${ALLOWED_EXT_PATTERN}$`,
+    "i",
+  );
+  return pattern.test(storagePath);
+}

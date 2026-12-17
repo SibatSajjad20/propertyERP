@@ -1,13 +1,14 @@
 // Exact text from the Sardar's Mall booking form (Excel "Booking Form" sheet). Do not edit wording.
 export const BOOKING_FORM_CONTENT = {
-  declarationTitle: "DECLARATION",
+  declarationTitle: "Declaration",
   declaration: [
     "I, hereby declare that I have read and understood the Terms and Conditions of the booking of the Shops, Office and Apartment Units in the project of Sardar's Mall and accept the same.",
     "I further agree to regularly pay the installments and dues etc. and abide by all the existing rules and regulations and those, which may be prescribed by ASSH Developers (Pvt) Ltd from time to time.",
   ],
   enclosure: [
-    "Enclosed herewith is a sum of Rs.___________________________ by Cash/Cheque/Pay Order No._______________________",
-    "Dated: ___________________________ drawn on ______________________ on account of booking of the above-mentioned unit.",
+    "Enclosed with this application is Rs. ___________________________ towards booking of the above unit.",
+    "Mode of payment: ________________________________  Instrument / receipt no.: _______________________",
+    "Date: ___________________________  Bank: _______________________",
   ],
   terms: [
     'The Applicant has submitted this Booking Form on the Booking Date stated in this Booking Form to confirm an allotment of a "unit" in Sardar\'s Mall (Project), a project by ASSH Developers (Pvt) Ltd ("ASSH Developers").',

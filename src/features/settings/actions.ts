@@ -32,6 +32,7 @@ export async function saveCompanySettings(input: unknown) {
         bankName: parsed.bankName,
         accountTitle: parsed.accountTitle,
         iban: parsed.iban,
+        transferFeePkr: parsed.transferFeePkr,
         updatedAt: now,
       })
       .where(eq(companySettings.id, settings.id));
@@ -80,6 +81,7 @@ export async function saveCompanySettings(input: unknown) {
         bankName: beforeSettings?.bankName ?? settings.bankName,
         accountTitle: beforeSettings?.accountTitle ?? settings.accountTitle,
         iban: beforeSettings?.iban ?? settings.iban,
+        transferFeePkr: beforeSettings?.transferFeePkr ?? settings.transferFeePkr,
         signatories: beforeSignatories.map((s) => ({
           id: s.id,
           name: s.name,
@@ -91,6 +93,7 @@ export async function saveCompanySettings(input: unknown) {
         bankName: parsed.bankName,
         accountTitle: parsed.accountTitle,
         iban: parsed.iban,
+        transferFeePkr: parsed.transferFeePkr,
         signatories: parsed.signatories.map((s) => ({
           id: s.id ?? null,
           name: s.name,

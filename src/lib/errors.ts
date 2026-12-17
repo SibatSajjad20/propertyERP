@@ -8,6 +8,12 @@ const TRANSIENT_DB_CODES = new Set([
   "EPIPE",
   "ECONNREFUSED",
   "EAI_AGAIN",
+  // Postgres: statement cancelled, lock wait, deadlock, or pool saturation.
+  "57014",
+  "55P03",
+  "40P01",
+  "40001",
+  "53300",
 ]);
 
 export function isTransientDbError(err: unknown): boolean {
@@ -25,7 +31,11 @@ export function isTransientDbError(err: unknown): boolean {
         rec.message.includes("Client network socket disconnected") ||
         rec.message.includes("Connection terminated") ||
         rec.message.includes("socket hang up") ||
-        rec.message.includes("connection closed"))
+        rec.message.includes("connection closed") ||
+        rec.message.includes("statement timeout") ||
+        rec.message.includes("canceling statement") ||
+        rec.message.includes("lock timeout") ||
+        rec.message.includes("deadlock detected"))
     ) {
       return true;
     }

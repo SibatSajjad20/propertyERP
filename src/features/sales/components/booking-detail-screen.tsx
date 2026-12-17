@@ -77,7 +77,14 @@ import {
   toggleBookingSurchargeExemption,
   waiveInstallmentSurcharge,
 } from "@/features/installments/actions";
-import { DocumentsSection } from "@/features/documents/components/documents-section";
+import {
+  DocumentsSection,
+  type DocumentParty,
+} from "@/features/documents/components/documents-section";
+import {
+  BiometricVerifyGate,
+  type BiometricGateState,
+} from "@/features/biometrics/components/biometric-verify-gate";
 import { PrintableReceiptDialog } from "./printable-documents";
 import {
   CLIENT_ALL_DOC_TYPES,
@@ -94,6 +101,7 @@ import type { BillingInvoiceListItem } from "@/features/billing/queries";
 import { AdjustDownPaymentDialog } from "./adjust-down-payment-dialog";
 import { CommissionPanel, type CommissionDetailData } from "./commission-panel";
 import { Checkbox } from "@/components/ui/checkbox";
+import { JointBadge } from "./joint-badge";
 
 interface BookingDetailScreenProps {
   data: any;
@@ -141,6 +149,12 @@ export function BookingDetailScreen({
   // Dialog states
   const [recordPaymentOpen, setRecordPaymentOpen] = React.useState(false);
   const [returnBookingOpen, setReturnBookingOpen] = React.useState(false);
+  const [returnBioGate, setReturnBioGate] = React.useState<BiometricGateState>({
+    ready: false,
+    requiresVerification: false,
+    biometricVerificationId: null,
+    biometricOverrideReason: null,
+  });
   const [activeReceipt, setActiveReceipt] = React.useState<any>(null);
   const [voucherTarget, setVoucherTarget] = React.useState<VoucherPreviewTarget | null>(
     null,
@@ -341,6 +355,8 @@ export function BookingDetailScreen({
         chequeNo: refundChequeNo || undefined,
         bank: refundBank || undefined,
         reason: returnReason,
+        biometricVerificationId: returnBioGate.biometricVerificationId,
+        biometricOverrideReason: returnBioGate.biometricOverrideReason,
       });
 
       toast.success("Booking returned and unit released back to Available.");
@@ -372,9 +388,24 @@ export function BookingDetailScreen({
     return currentDocuments(documents ?? []);
   }, [documents]);
 
+  const documentParties = React.useMemo<DocumentParty[]>(() => {
+    const parties = (data.parties ?? []) as Array<{
+      client: { id: string; fullName: string; cnic: string };
+      nextOfKin: { id: string; name: string } | null;
+    }>;
+    return parties.map((party) => ({
+      clientId: party.client.id,
+      kinId: party.nextOfKin?.id ?? null,
+      buyerName: party.client.fullName,
+      buyerCnic: party.client.cnic,
+      nomineeName: party.nextOfKin?.name ?? null,
+    }));
+  }, [data.parties]);
+
   const totalPossibleDocs = React.useMemo(() => {
-    return CLIENT_ALL_DOC_TYPES.length + (nextOfKin ? KIN_ALL_DOC_TYPES.length : 0);
-  }, [nextOfKin]);
+    const people = Math.max(1, documentParties.length);
+    return people * (CLIENT_ALL_DOC_TYPES.length + KIN_ALL_DOC_TYPES.length);
+  }, [documentParties.length]);
 
   // Next installment calculation
   const nextInstallment = React.useMemo(() => {
@@ -513,9 +544,12 @@ export function BookingDetailScreen({
         idTitle={true}
         back={{ label: "Bookings", href: "/bookings" }}
         badge={
-          <Pill tone={statusTone}>
-            {booking.status} · {booking.paidPercent}% paid
-          </Pill>
+          <span className="flex items-center gap-1.5">
+            {booking.isJoint ? <JointBadge /> : null}
+            <Pill tone={statusTone}>
+              {booking.status} · {booking.paidPercent}% paid
+            </Pill>
+          </span>
         }
         meta={[
           `Serial #${booking.serialNo}`,
@@ -863,121 +897,107 @@ export function BookingDetailScreen({
             </Panel>
 
             {/* Applicant Details along with Nominee Details */}
-            <Panel title="Applicant Details">
+            <Panel title={booking.isJoint ? "Joint applicants" : "Applicant Details"}>
               <div className="space-y-5">
-                <div>
-                  <h4 className="mb-2 text-[11px] font-semibold tracking-wide text-ink-muted uppercase">
-                    Applicant Information
-                  </h4>
-                  <DefinitionList
-                    items={[
+                {(data.parties && data.parties.length > 1
+                  ? data.parties
+                  : [
                       {
-                        label: "Full Name",
-                        value: `${booking.clientTitle ? `${booking.clientTitle} ` : ""}${booking.clientName}`,
-                      },
-                      {
-                        label: `${booking.clientRelationPrefix || "S/O"}`,
-                        value: booking.clientRelationName,
-                      },
-                      {
-                        label: "CNIC",
-                        value: (
-                          <span className="font-sans font-medium text-ink tabular-nums">
-                            {booking.clientCnic}
-                          </span>
-                        ),
-                      },
-                      {
-                        label: "Phone",
-                        value: (
-                          <span className="tabular-nums">{booking.clientPhone}</span>
-                        ),
-                      },
-                      {
-                        label: "Home Address",
-                        value: (
-                          <span className="break-words text-ink">
-                            {booking.homeAddress}
-                          </span>
-                        ),
-                      },
-                      {
-                        label: "Postal Address",
-                        value: (
-                          <span className="break-words text-ink">
-                            {booking.postalAddress}
-                          </span>
-                        ),
-                      },
-                    ]}
-                  />
-                </div>
-
-                <div className="border-t border-line pt-4">
-                  <h4 className="mb-2 text-[11px] font-semibold tracking-wide text-ink-muted uppercase">
-                    Nominee Details
-                  </h4>
-                  {nextOfKin ? (
-                    <DefinitionList
-                      items={[
-                        {
-                          label: "Nominee Name",
-                          value: nextOfKin.name,
+                        client: {
+                          id: booking.clientId,
+                          title: booking.clientTitle,
+                          fullName: booking.clientName,
+                          relationPrefix: booking.clientRelationPrefix,
+                          relationName: booking.clientRelationName,
+                          cnic: booking.clientCnic,
+                          phone: booking.clientPhone,
+                          homeAddress: booking.homeAddress,
+                          postalAddress: booking.postalAddress,
                         },
-                        {
-                          label: "Relation",
-                          value: nextOfKin.relation,
-                        },
-                        ...(nextOfKin.relationName
-                          ? [
-                              {
-                                label: nextOfKin.relationPrefix || "S/O",
-                                value: nextOfKin.relationName,
-                              },
-                            ]
-                          : []),
-                        ...(nextOfKin.cnic
-                          ? [
+                        nextOfKin,
+                      },
+                    ]
+                ).map(
+                  (
+                    party: {
+                      client: {
+                        id?: string;
+                        title?: string;
+                        fullName: string;
+                        relationPrefix?: string;
+                        relationName?: string;
+                        cnic: string;
+                        phone: string;
+                        homeAddress: string;
+                        postalAddress?: string;
+                      };
+                      nextOfKin: typeof nextOfKin;
+                    },
+                    index: number,
+                  ) => (
+                    <div
+                      key={party.client.id ?? party.client.cnic}
+                      className={index > 0 ? "border-t border-line pt-4" : undefined}
+                    >
+                      <h4 className="mb-2 text-[11px] font-semibold tracking-wide text-ink-muted uppercase">
+                        {booking.isJoint
+                          ? `Applicant ${index + 1}`
+                          : "Applicant Information"}
+                      </h4>
+                      <DefinitionList
+                        items={[
+                          {
+                            label: "Full Name",
+                            value: `${party.client.title ? `${party.client.title} ` : ""}${party.client.fullName}`,
+                          },
+                          {
+                            label: party.client.relationPrefix || "S/O",
+                            value: party.client.relationName,
+                          },
+                          {
+                            label: "CNIC",
+                            value: (
+                              <span className="font-sans font-medium text-ink tabular-nums">
+                                {party.client.cnic}
+                              </span>
+                            ),
+                          },
+                          {
+                            label: "Phone",
+                            value: (
+                              <span className="tabular-nums">{party.client.phone}</span>
+                            ),
+                          },
+                          {
+                            label: "Home Address",
+                            value: (
+                              <span className="break-words text-ink">
+                                {party.client.homeAddress}
+                              </span>
+                            ),
+                          },
+                        ]}
+                      />
+                      {party.nextOfKin ? (
+                        <div className="mt-4">
+                          <h4 className="mb-2 text-[11px] font-semibold tracking-wide text-ink-muted uppercase">
+                            Nominee {booking.isJoint ? index + 1 : ""}
+                          </h4>
+                          <DefinitionList
+                            items={[
+                              { label: "Nominee Name", value: party.nextOfKin.name },
+                              { label: "Relation", value: party.nextOfKin.relation },
                               {
                                 label: "CNIC",
-                                value: (
-                                  <span className="font-sans font-medium text-ink tabular-nums">
-                                    {nextOfKin.cnic}
-                                  </span>
-                                ),
+                                value: party.nextOfKin.cnic ?? "—",
                               },
-                            ]
-                          : []),
-                        ...(nextOfKin.phone
-                          ? [
-                              {
-                                label: "Phone",
-                                value: (
-                                  <span className="tabular-nums">{nextOfKin.phone}</span>
-                                ),
-                              },
-                            ]
-                          : []),
-                        ...(nextOfKin.address
-                          ? [
-                              {
-                                label: "Address",
-                                value: (
-                                  <span className="break-words text-ink">
-                                    {nextOfKin.address}
-                                  </span>
-                                ),
-                              },
-                            ]
-                          : []),
-                      ]}
-                    />
-                  ) : (
-                    <p className="text-[12.5px] text-ink-muted">
-                      No nominee registered for this booking.
-                    </p>
-                  )}
-                </div>
+                            ]}
+                          />
+                        </div>
+                      ) : null}
+                    </div>
+                  ),
+                )}
               </div>
             </Panel>
           </div>
@@ -1440,6 +1460,9 @@ export function BookingDetailScreen({
             urlKey={booking.id}
             role={role}
             replacePermission="bookings.create"
+            parties={documentParties}
+            buyerName={booking.clientName}
+            nomineeName={nextOfKin?.name ?? null}
           />
         </TabsContent>
 
@@ -1817,6 +1840,21 @@ export function BookingDetailScreen({
                 placeholder="Reason for client return or contract cancellation"
               />
             </div>
+
+            <BiometricVerifyGate
+              clientIds={
+                documentParties.length > 0
+                  ? documentParties.map((p) => p.clientId)
+                  : [booking.clientId]
+              }
+              purpose="BOOKING_RETURN"
+              entityType="booking"
+              entityId={booking.id}
+              role={role}
+              requireEvenIfUnenrolled
+              resetKey={returnBookingOpen}
+              onChange={setReturnBioGate}
+            />
           </div>
 
           <DialogFooter>
@@ -1830,7 +1868,11 @@ export function BookingDetailScreen({
             <Button
               variant="dangerSolid"
               onClick={handleReturnBooking}
-              disabled={isSubmittingReturn || returnReason.trim().length < 10}
+              disabled={
+                isSubmittingReturn ||
+                returnReason.trim().length < 10 ||
+                !returnBioGate.ready
+              }
             >
               {isSubmittingReturn ? "Processing..." : "Approve Return & Release Unit"}
             </Button>

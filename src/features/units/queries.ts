@@ -6,6 +6,14 @@ import { db, withTransientDbRetry } from "@/db";
 import { user } from "@/db/schema/auth";
 import { blocks, categories, floors, properties } from "@/db/schema/property";
 import { bookings, clients } from "@/db/schema/sales";
+import {
+  fallbackPartyFromPrimary,
+  formatJointNames,
+  isJointDeal,
+  listBookingParties,
+  listJointUnitIds,
+  resolveParties,
+} from "@/features/sales/parties";
 import { unitStatusHistory, units } from "@/db/schema/units";
 import { maybeExpireOverdueReservations } from "@/features/sales/cron";
 import { logger } from "@/lib/logger";
@@ -252,10 +260,13 @@ export async function listInventory(query: Partial<InventoryQuery> = {}): Promis
       "server timing: listInventory",
     );
 
+    const jointUnitIds = await listJointUnitIds(pageRows.map((row) => row.id));
+
     return {
       rows: pageRows.map((row) => ({
         ...row,
         soldAt: row.soldAt ? row.soldAt.toISOString() : null,
+        isJoint: jointUnitIds.has(row.id),
       })),
       totals,
       totalCount: totals.count,
@@ -469,6 +480,7 @@ export type UnitActiveBookingInfo = {
   listPrice: string;
   netPrice: string;
   paidTotal: string;
+  isJoint: boolean;
 };
 
 export async function getUnitActiveBooking(
@@ -478,7 +490,9 @@ export async function getUnitActiveBooking(
     .select({
       bookingId: bookings.id,
       bookingNo: bookings.bookingNo,
+      clientId: clients.id,
       clientName: clients.fullName,
+      clientCnic: clients.cnic,
       listPrice: bookings.listPrice,
       netPrice: bookings.netPrice,
       paidTotal: bookings.paidTotal,
@@ -488,5 +502,25 @@ export async function getUnitActiveBooking(
     .where(and(eq(bookings.unitId, unitId), eq(bookings.status, "ACTIVE")))
     .limit(1);
 
-  return row ?? null;
+  if (!row) return null;
+  const parties = resolveParties(
+    await listBookingParties(row.bookingId),
+    fallbackPartyFromPrimary({
+      id: row.clientId,
+      fullName: row.clientName,
+      cnic: row.clientCnic,
+    }),
+  );
+  const joint = isJointDeal(parties);
+  return {
+    bookingId: row.bookingId,
+    bookingNo: row.bookingNo,
+    clientName: joint
+      ? formatJointNames(parties.map((p) => p.client.fullName))
+      : row.clientName,
+    listPrice: row.listPrice,
+    netPrice: row.netPrice,
+    paidTotal: row.paidTotal,
+    isJoint: joint,
+  };
 }

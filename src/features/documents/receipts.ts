@@ -245,10 +245,25 @@ export async function buildBookingReceiptPdf(
     bookingDate: dateLabel(data.booking.createdAt),
     bookingOffice: data.booking.bookingOffice || DEFAULT_BOOKING_OFFICE,
     salesAgent: data.booking.salesAgent || data.booking.createdByName || "—",
-    clientName: data.booking.clientName,
+    clientName: data.booking.jointClientName || data.booking.clientName,
     relationPrefix: data.booking.clientRelationPrefix || "S/O",
     relationName: data.booking.clientRelationName || "",
     clientCnic: data.booking.clientCnic,
+    jointClients: (data.parties ?? []).map(
+      (p: {
+        client: {
+          fullName: string;
+          cnic: string;
+          relationPrefix: string;
+          relationName: string;
+        };
+      }) => ({
+        name: p.client.fullName,
+        cnic: p.client.cnic,
+        relationPrefix: p.client.relationPrefix,
+        relationName: p.client.relationName,
+      }),
+    ),
     clientEmail: data.booking.clientEmail || "—",
     clientPhone: data.booking.clientPhone,
     clientAddress: data.booking.homeAddress,

@@ -27,7 +27,9 @@ export async function GET(
         sellerName: detail.agreement.sellerName,
         anticipatedCompletionDate: detail.agreement.anticipatedCompletionDate,
         buyer: detail.buyer,
+        buyers: detail.buyers,
         nominee: detail.nominee,
+        nominees: detail.nominees,
         unit: {
           unitCode: detail.unit.unitCode,
           categoryName: detail.unit.categoryName,

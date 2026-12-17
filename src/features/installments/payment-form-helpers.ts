@@ -174,7 +174,7 @@ export function computePrincipalForPreview(
   amountPkr: string,
   surchargeAmountPkr: string,
 ): string | null {
-  if (category === "SURCHARGE") {
+  if (category === "SURCHARGE" || category === "TRANSFER_FEE") {
     return null;
   }
 

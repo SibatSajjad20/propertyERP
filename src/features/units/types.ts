@@ -25,6 +25,7 @@ export type InventoryRow = {
   bookingRef: string | null;
   notes: string | null;
   isMergedUnit?: boolean;
+  isJoint?: boolean;
   version: number;
   soldAt: string | null;
   soldBy: string | null;

@@ -13,6 +13,7 @@ import {
   Receipt,
 } from "@phosphor-icons/react";
 import { Pill } from "@/components/ui/badge";
+import { JointBadge } from "./joint-badge";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/page-header";
 import { StatStrip, StatCell } from "@/components/ui/stat-strip";
@@ -56,7 +57,14 @@ import {
 import { cn } from "@/lib/cn";
 import { toast } from "sonner";
 import type { UserRole, PaymentMethod } from "@/db/schema/enums";
-import { DocumentsSection } from "@/features/documents/components/documents-section";
+import {
+  DocumentsSection,
+  type DocumentParty,
+} from "@/features/documents/components/documents-section";
+import {
+  BiometricVerifyGate,
+  type BiometricGateState,
+} from "@/features/biometrics/components/biometric-verify-gate";
 import { buybackSale } from "../actions";
 import { calculateBuybackWithCommission } from "../calculator";
 import { PrintableReceiptDialog } from "./printable-documents";
@@ -99,6 +107,12 @@ export function SoldDetailScreen({
   const [paidAt, setPaidAt] = React.useState(new Date().toISOString().slice(0, 10));
   const [reason, setReason] = React.useState("");
   const [isSubmitting, setIsSubmitting] = React.useState(false);
+  const [buybackBioGate, setBuybackBioGate] = React.useState<BiometricGateState>({
+    ready: false,
+    requiresVerification: false,
+    biometricVerificationId: null,
+    biometricOverrideReason: null,
+  });
 
   const buybackRecord = data.buyback;
   const commission: CommissionDetailData | null = !isDirect
@@ -113,6 +127,19 @@ export function SoldDetailScreen({
   const clientId = isDirect ? data.data.clientId : data.data.booking.clientId;
   const kin = isDirect ? data.data.nextOfKin : data.data.nextOfKin;
   const documents = isDirect ? data.data.documents : data.data.documents;
+  const documentParties = React.useMemo<DocumentParty[]>(() => {
+    const parties = (data.data.parties ?? []) as Array<{
+      client: { id: string; fullName: string; cnic: string };
+      nextOfKin: { id: string; name: string } | null;
+    }>;
+    return parties.map((party) => ({
+      clientId: party.client.id,
+      kinId: party.nextOfKin?.id ?? null,
+      buyerName: party.client.fullName,
+      buyerCnic: party.client.cnic,
+      nomineeName: party.nextOfKin?.name ?? null,
+    }));
+  }, [data.data.parties]);
   const installments = !isDirect ? (data.data.installments ?? []) : [];
   const payments = !isDirect ? (data.data.payments ?? []) : [];
 
@@ -189,6 +216,10 @@ export function SoldDetailScreen({
       toast.error("Please enter an approval reason of at least 10 characters");
       return;
     }
+    if (!buybackBioGate.ready) {
+      toast.error("Verify the client fingerprint or record an Admin override first.");
+      return;
+    }
 
     setIsSubmitting(true);
     try {
@@ -208,6 +239,8 @@ export function SoldDetailScreen({
         bank: bank || undefined,
         paidAt,
         reason,
+        biometricVerificationId: buybackBioGate.biometricVerificationId,
+        biometricOverrideReason: buybackBioGate.biometricOverrideReason,
       });
 
       toast.success("Unit buyback recorded. Unit is now Available.");
@@ -228,9 +261,12 @@ export function SoldDetailScreen({
         idTitle={true}
         title={item.unitCode}
         badge={
-          <Pill tone={isBoughtBack ? "muted" : "sold"}>
-            {isBoughtBack ? "Bought Back (Available)" : "Sold"}
-          </Pill>
+          <span className="inline-flex items-center gap-1.5">
+            <Pill tone={isBoughtBack ? "muted" : "sold"}>
+              {isBoughtBack ? "Bought Back (Available)" : "Sold"}
+            </Pill>
+            {item.isJoint ? <JointBadge /> : null}
+          </span>
         }
         meta={[
           `Serial #${item.serialNo}`,
@@ -614,10 +650,13 @@ export function SoldDetailScreen({
             clientId={clientId}
             kinId={kin?.id ?? null}
             documents={documents ?? []}
-            initialUrls={data.signedUrls ?? []}
+            initialUrls={data.data.signedUrls ?? data.signedUrls ?? []}
             urlKey={isDirect ? data.data.id : data.data.booking.id}
             role={role}
             replacePermission="sales.create"
+            parties={documentParties}
+            buyerName={isDirect ? data.data.clientName : data.data.booking.clientName}
+            nomineeName={kin?.name ?? null}
           />
         </TabsContent>
       </Tabs>
@@ -808,6 +847,21 @@ export function SoldDetailScreen({
                 placeholder="e.g. Investor liquidating portfolio, repurchased for commercial holding"
               />
             </div>
+
+            <BiometricVerifyGate
+              clientIds={
+                documentParties.length > 0
+                  ? documentParties.map((p) => p.clientId)
+                  : [clientId]
+              }
+              purpose="BUYBACK"
+              entityType="unit"
+              entityId={item.unitId}
+              role={role}
+              requireEvenIfUnenrolled
+              resetKey={buybackOpen}
+              onChange={setBuybackBioGate}
+            />
           </div>
 
           <DialogFooter>
@@ -821,7 +875,9 @@ export function SoldDetailScreen({
             <Button
               variant="primary"
               onClick={handleConfirmBuyback}
-              disabled={isSubmitting || reason.trim().length < 10}
+              disabled={
+                isSubmitting || reason.trim().length < 10 || !buybackBioGate.ready
+              }
             >
               {isSubmitting ? "Processing Buyback..." : "Confirm Buyback"}
             </Button>

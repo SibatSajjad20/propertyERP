@@ -36,8 +36,21 @@ import {
 import type { ExistingDocument } from "@/features/documents/components/document-upload";
 import { collectPending, flushPendingUploads } from "@/features/documents/upload-client";
 import { createBooking } from "../actions";
-import { CNIC_REGEX, formatCnic, type ClientInput, type NextOfKinInput } from "../schema";
+import { type ClientInput, type NextOfKinInput } from "../schema";
+import { type BuyerDraft } from "../buyer-draft";
+import {
+  clientFieldIssues,
+  documentErrorsFromIssues,
+  duplicateBuyerIssues,
+  fieldErrorsForPrefix,
+  instrumentStepIssues,
+  kinFieldIssues,
+  missingRequiredDocIssues,
+  type StepIssue,
+} from "../buyer-validation";
 import { ClientForm } from "./client-form";
+import { StepIssueList } from "./step-issue-list";
+import { JointBuyersEditor } from "./joint-buyers-editor";
 import {
   DEFAULT_COMMISSION_DRAFT,
   PaymentPlanPanel,
@@ -196,6 +209,10 @@ export function BookingWizard({
   const [clientDocs, setClientDocs] = React.useState<DocSlotMap>({});
   const [kinDocs, setKinDocs] = React.useState<DocSlotMap>({});
   const [docErrors, setDocErrors] = React.useState<Partial<Record<string, string>>>({});
+  const [revealClientErrors, setRevealClientErrors] = React.useState(false);
+  const [revealKinErrors, setRevealKinErrors] = React.useState(false);
+  const [revealPaymentErrors, setRevealPaymentErrors] = React.useState(false);
+  const [extraBuyers, setExtraBuyers] = React.useState<BuyerDraft[]>([]);
 
   const liveSchedule = React.useMemo(() => {
     if (!selectedUnit) return null;
@@ -273,35 +290,178 @@ export function BookingWizard({
     parseDecimal(liveSchedule.postPossessionAmountPkr) > 0n,
   );
   const canProceedStep1 = Boolean(selectedUnit);
-  const canProceedStep2 = Boolean(
-    liveSchedule &&
-    liveSchedule.isValid &&
-    parseDecimal(liveSchedule.downPaymentPkr) > 0n &&
-    parseDecimal(liveSchedule.possessionAmountPkr) > 0n &&
-    (!hasPostPossessionAmount || Boolean(paymentState.postPossessionDueDate.trim())) &&
-    paymentState.installmentCount > 0,
+
+  const paymentStepIssues = React.useMemo(() => {
+    const issues: StepIssue[] = [];
+    if (!liveSchedule) {
+      issues.push({
+        key: "schedule",
+        message: "Enter down payment, possession, and installment count.",
+      });
+      return issues;
+    }
+    if (!liveSchedule.isValid && liveSchedule.validationError) {
+      issues.push({ key: "schedule", message: liveSchedule.validationError });
+    }
+    if (parseDecimal(liveSchedule.downPaymentPkr) <= 0n) {
+      issues.push({
+        key: "downPayment",
+        message: "Down payment is required and must be greater than 0.",
+      });
+    }
+    if (parseDecimal(liveSchedule.possessionAmountPkr) <= 0n) {
+      issues.push({
+        key: "possession",
+        message: "Possession payment is required and must be greater than 0.",
+      });
+    }
+    if (hasPostPossessionAmount && !paymentState.postPossessionDueDate.trim()) {
+      issues.push({
+        key: "postPossessionDueDate",
+        message: "Select a due date for the post-possession payment.",
+      });
+    }
+    if (paymentState.installmentCount <= 0) {
+      issues.push({
+        key: "installmentCount",
+        message: "Installment count must be at least 1.",
+      });
+    }
+    issues.push(
+      ...instrumentStepIssues(
+        paymentState.paymentMethod,
+        paymentState.chequeNo,
+        paymentState.bank,
+        "Booking payment",
+      ),
+    );
+    if (paymentState.commission.enabled) {
+      const c = paymentState.commission;
+      const commTotalPaisa = liveCommission?.totalPaisa ?? 0n;
+      const netPaisa = parseDecimal(liveSchedule.netPricePkr);
+      if (commTotalPaisa <= 0n) {
+        issues.push({
+          key: "commissionValue",
+          message: "Enter a commission amount or percentage greater than 0.",
+        });
+      }
+      if (commTotalPaisa > netPaisa) {
+        issues.push({
+          key: "commissionValue",
+          message: "Commission cannot exceed the unit’s net price.",
+        });
+      }
+      issues.push(
+        ...clientFieldIssues(
+          {
+            title: "Mr",
+            fullName: c.brokerName,
+            relationPrefix: "S/O",
+            relationName: "Broker",
+            cnic: c.brokerCnic,
+            phone: c.brokerPhone,
+            email: "",
+            homeAddress: "House 1 Street 1",
+            postalAddress: "House 1 Street 1",
+          },
+          "Middleman",
+          "broker_",
+        ).filter((item) => ["fullName", "phone", "cnic"].includes(item.field ?? "")),
+      );
+      if (c.payoutMode === "PARTIAL") {
+        const paidNowPaisa = liveCommission?.paidNowPaisa ?? 0n;
+        if (paidNowPaisa <= 0n || paidNowPaisa >= commTotalPaisa) {
+          issues.push({
+            key: "commissionPaidNow",
+            message:
+              "Partial commission payout must be greater than 0 and less than total commission.",
+          });
+        }
+      }
+      issues.push(
+        ...instrumentStepIssues(
+          c.method,
+          c.chequeNo,
+          c.bank,
+          "Commission payout",
+          "comm_",
+        ),
+      );
+    }
+    return issues;
+  }, [
+    hasPostPossessionAmount,
+    liveCommission,
+    liveSchedule,
+    paymentState.bank,
+    paymentState.chequeNo,
+    paymentState.commission,
+    paymentState.installmentCount,
+    paymentState.paymentMethod,
+    paymentState.postPossessionDueDate,
+  ]);
+
+  const buyersForDuplicate = React.useMemo(
+    () => [
+      { label: "Buyer 1", keyPrefix: "", client },
+      ...extraBuyers.map((buyer, index) => ({
+        label: `Co-buyer ${index + 2}`,
+        keyPrefix: `joint_${index}_`,
+        client: buyer.client,
+      })),
+    ],
+    [client, extraBuyers],
   );
 
-  const isClientCnicValid = CNIC_REGEX.test(formatCnic(client.cnic));
-  const isKinCnicValid =
-    !nextOfKin.cnic?.trim() || CNIC_REGEX.test(formatCnic(nextOfKin.cnic));
+  const clientStepIssues = React.useMemo(() => {
+    const issues: StepIssue[] = [
+      ...clientFieldIssues(client, "Buyer 1", ""),
+      ...extraBuyers.flatMap((buyer, index) =>
+        clientFieldIssues(buyer.client, `Co-buyer ${index + 2}`, `joint_${index}_`),
+      ),
+      ...duplicateBuyerIssues(buyersForDuplicate),
+      ...missingRequiredDocIssues(clientDocs, "Buyer 1", "client", ""),
+      ...extraBuyers.flatMap((buyer, index) =>
+        missingRequiredDocIssues(
+          buyer.clientDocs,
+          `Co-buyer ${index + 2}`,
+          "client",
+          `joint_${index}_`,
+        ),
+      ),
+    ];
+    return issues;
+  }, [buyersForDuplicate, client, clientDocs, extraBuyers]);
 
-  const canProceedStep3 = Boolean(
-    client.fullName.trim().length >= 2 &&
-    client.relationName.trim().length >= 2 &&
-    isClientCnicValid &&
-    client.phone.trim().length >= 10 &&
-    client.homeAddress.trim().length >= 5 &&
-    client.postalAddress.trim().length >= 5,
-  );
-  const canProceedStep4 = Boolean(
-    nextOfKin.name.trim().length >= 2 &&
-    nextOfKin.relationName.trim().length >= 2 &&
-    nextOfKin.relation.trim().length >= 2 &&
-    nextOfKin.phone.trim().length >= 10 &&
-    isKinCnicValid &&
-    Boolean(nextOfKin.cnic?.trim()),
-  );
+  const kinStepIssues = React.useMemo(() => {
+    const issues: StepIssue[] = [
+      ...kinFieldIssues(nextOfKin, "Buyer 1 nominee", ""),
+      ...extraBuyers.flatMap((buyer, index) =>
+        kinFieldIssues(
+          buyer.nextOfKin,
+          `Co-buyer ${index + 2} nominee`,
+          `joint_${index}_`,
+        ),
+      ),
+      ...missingRequiredDocIssues(kinDocs, "Buyer 1 nominee", "kin", ""),
+      ...extraBuyers.flatMap((buyer, index) =>
+        missingRequiredDocIssues(
+          buyer.kinDocs,
+          `Co-buyer ${index + 2} nominee`,
+          "kin",
+          `joint_${index}_`,
+        ),
+      ),
+    ];
+    return issues;
+  }, [extraBuyers, kinDocs, nextOfKin]);
+
+  const clientFocusIndex = clientStepIssues.find((item) => item.key.startsWith("joint_"));
+  const kinFocusIndex = kinStepIssues.find((item) => item.key.startsWith("joint_"));
+  const clientJointFocus = clientFocusIndex
+    ? Number(clientFocusIndex.key.split("_")[1])
+    : null;
+  const kinJointFocus = kinFocusIndex ? Number(kinFocusIndex.key.split("_")[1]) : null;
 
   function applyMatchedDocs(match: {
     clientId: string;
@@ -368,6 +528,31 @@ export function BookingWizard({
     });
   }
 
+  async function flushExtraBuyerDocs() {
+    const nextBuyers = [...extraBuyers];
+    for (let i = 0; i < nextBuyers.length; i++) {
+      const buyer = nextBuyers[i]!;
+      const pending = collectPending({
+        client: buyer.clientDocs,
+        kin: buyer.kinDocs,
+      });
+      if (pending.length === 0) continue;
+      const saved = await flushPendingUploads({
+        pending,
+        client: buyer.client,
+        nextOfKin: buyer.nextOfKin,
+        clientId: buyer.clientId,
+        kinId: buyer.kinId,
+      });
+      nextBuyers[i] = {
+        ...buyer,
+        clientId: saved.clientId,
+        kinId: saved.kinId ?? buyer.kinId,
+      };
+    }
+    setExtraBuyers(nextBuyers);
+  }
+
   async function nextStep() {
     if (advancingRef.current || isSubmitting) return;
     advancingRef.current = true;
@@ -378,108 +563,50 @@ export function BookingWizard({
         toast.error("Please select a unit to proceed");
         return;
       }
-      if (step === 2 && !canProceedStep2) {
-        if (liveSchedule && !liveSchedule.isValid && liveSchedule.validationError) {
-          toast.error(liveSchedule.validationError);
-        } else if (liveSchedule && parseDecimal(liveSchedule.possessionAmountPkr) <= 0n) {
-          toast.error("Possession payment is required and must be greater than 0");
-        } else if (
-          hasPostPossessionAmount &&
-          !paymentState.postPossessionDueDate.trim()
-        ) {
-          toast.error("Please select a due date for the Post-Possession payment");
-        } else {
-          toast.error("Please enter valid down payment and possession amounts");
-        }
-        return;
-      }
-      if (step === 2 && paymentState.commission.enabled) {
-        const c = paymentState.commission;
-        const commTotalPaisa = liveCommission?.totalPaisa ?? 0n;
-        const netPaisa = liveSchedule ? parseDecimal(liveSchedule.netPricePkr) : 0n;
-        if (commTotalPaisa <= 0n) {
-          toast.error("Please enter a commission amount or percentage greater than 0");
+      if (step === 2) {
+        if (paymentStepIssues.length > 0) {
+          setRevealPaymentErrors(true);
+          toast.error(paymentStepIssues[0]!.message);
+          document.getElementById("booking-step-issues")?.scrollIntoView({
+            behavior: "smooth",
+            block: "center",
+          });
           return;
         }
-        if (commTotalPaisa > netPaisa) {
-          toast.error("Commission cannot exceed the unit's net price");
-          return;
-        }
-        if (c.brokerName.trim().length < 2) {
-          toast.error("Please enter the middleman's full name");
-          return;
-        }
-        if (!CNIC_REGEX.test(formatCnic(c.brokerCnic))) {
-          toast.error("Middleman CNIC must be 13 digits (12345-1234567-1)");
-          return;
-        }
-        if (c.brokerPhone.trim().length < 10) {
-          toast.error("Please enter a valid middleman phone number");
-          return;
-        }
-        if (c.payoutMode === "PARTIAL") {
-          const paidNowPaisa = liveCommission?.paidNowPaisa ?? 0n;
-          if (paidNowPaisa <= 0n || paidNowPaisa >= commTotalPaisa) {
-            toast.error(
-              "For partial commission payout, enter an amount greater than 0 and less than total commission",
-            );
-            return;
-          }
-        }
+        setRevealPaymentErrors(false);
       }
       if (step === 3) {
-        if (client.fullName.trim().length < 2) {
-          toast.error("Please enter the client's full name (at least 2 characters)");
+        if (clientStepIssues.length > 0) {
+          setRevealClientErrors(true);
+          setDocErrors((prev) => ({
+            ...prev,
+            ...documentErrorsFromIssues(clientStepIssues),
+          }));
+          toast.error(clientStepIssues[0]!.message);
+          document.getElementById("booking-step-issues")?.scrollIntoView({
+            behavior: "smooth",
+            block: "center",
+          });
           return;
         }
-        if (client.relationName.trim().length < 2) {
-          toast.error("Please enter the client's S/O or W/O name");
-          return;
-        }
-        if (!client.cnic.trim()) {
-          toast.error("Please enter the client's CNIC");
-          return;
-        }
-        if (!isClientCnicValid) {
-          const digits = client.cnic.replace(/\D/g, "").length;
-          toast.error(
-            `CNIC must be 13 digits matching format 12345-1234567-1 (currently ${digits} digits)`,
-          );
-          return;
-        }
-        if (client.phone.trim().length < 10) {
-          toast.error("Please enter a valid phone number (at least 10 digits)");
-          return;
-        }
-        if (
-          client.homeAddress.trim().length < 5 ||
-          client.postalAddress.trim().length < 5
-        ) {
-          toast.error("Home and postal addresses must each be at least 5 characters");
-          return;
-        }
+        setRevealClientErrors(false);
         setDocErrors({});
       }
       if (step === 4) {
-        if (
-          nextOfKin.name.trim().length < 2 ||
-          nextOfKin.relationName.trim().length < 2 ||
-          nextOfKin.relation.trim().length < 2
-        ) {
-          toast.error("Please fill in nominee name, S/O or W/O name, and relation");
+        if (kinStepIssues.length > 0) {
+          setRevealKinErrors(true);
+          setDocErrors((prev) => ({
+            ...prev,
+            ...documentErrorsFromIssues(kinStepIssues),
+          }));
+          toast.error(kinStepIssues[0]!.message);
+          document.getElementById("booking-step-issues")?.scrollIntoView({
+            behavior: "smooth",
+            block: "center",
+          });
           return;
         }
-        if (nextOfKin.phone.trim().length < 10) {
-          toast.error("Please enter a valid nominee phone number (at least 10 digits)");
-          return;
-        }
-        if (!nextOfKin.cnic?.trim() || !isKinCnicValid) {
-          const digits = (nextOfKin.cnic || "").replace(/\D/g, "").length;
-          toast.error(
-            `Nominee CNIC must be 13 digits (format: 12345-1234567-1, currently ${digits} digits)`,
-          );
-          return;
-        }
+        setRevealKinErrors(false);
         setDocErrors({});
       }
       setCurrentStep(Math.min(5, step + 1));
@@ -499,16 +626,32 @@ export function BookingWizard({
     submittingRef.current = true;
     setIsSubmitting(true);
     try {
-      let docUploadWarning: string | null = null;
+      const blocked = [...clientStepIssues, ...kinStepIssues];
+      if (blocked.length > 0) {
+        setRevealClientErrors(clientStepIssues.length > 0);
+        setRevealKinErrors(kinStepIssues.length > 0);
+        setDocErrors(documentErrorsFromIssues(blocked));
+        toast.error(blocked[0]!.message);
+        setCurrentStep(clientStepIssues.length > 0 ? 3 : 4);
+        submittingRef.current = false;
+        setIsSubmitting(false);
+        return;
+      }
       try {
         await flushWizardDocs("all");
+        await flushExtraBuyerDocs();
       } catch (docErr: any) {
         const msg =
           typeof docErr?.message === "string" &&
           !docErr.message.includes("Minified React error")
             ? docErr.message
             : "Document storage is unavailable right now";
-        docUploadWarning = msg;
+        toast.error(
+          `Documents were not saved (${msg}). Add the required files and try again.`,
+        );
+        submittingRef.current = false;
+        setIsSubmitting(false);
+        return;
       }
 
       const response = await createBooking({
@@ -516,6 +659,13 @@ export function BookingWizard({
         reservationId,
         client,
         nextOfKin,
+        jointBuyers:
+          extraBuyers.length > 0
+            ? extraBuyers.map((b) => ({
+                client: b.client,
+                nextOfKin: b.nextOfKin,
+              }))
+            : undefined,
         discountType: paymentState.discountType || undefined,
         discountValue: paymentState.discountValue || undefined,
         discountReason: paymentState.discountReason || undefined,
@@ -586,11 +736,6 @@ export function BookingWizard({
       }
 
       const result = response.data;
-      if (docUploadWarning) {
-        toast.warning(
-          `Booking created, but documents were not uploaded (${docUploadWarning}). You can upload them on the booking page.`,
-        );
-      }
 
       toast.success(`Booking ${result?.bookingNo || ""} created successfully!`, {
         action: result?.id
@@ -652,7 +797,7 @@ export function BookingWizard({
             variant="primary"
             size="md"
             onClick={() => void nextStep()}
-            disabled={!canProceedStep2 || isAdvancing}
+            disabled={isAdvancing}
             loading={isAdvancing}
           >
             Next: Client Details
@@ -666,7 +811,7 @@ export function BookingWizard({
             variant="primary"
             size="md"
             onClick={() => void nextStep()}
-            disabled={!canProceedStep3 || isAdvancing}
+            disabled={isAdvancing}
             loading={isAdvancing}
           >
             Next: Next of Kin
@@ -680,7 +825,7 @@ export function BookingWizard({
             variant="primary"
             size="md"
             onClick={() => void nextStep()}
-            disabled={!canProceedStep4 || isAdvancing}
+            disabled={isAdvancing}
             loading={isAdvancing}
           >
             Next: Review & Confirm
@@ -809,83 +954,97 @@ export function BookingWizard({
 
           {/* Step 2: Payment Plan */}
           {currentStep === 2 && selectedUnit && (
-            <PaymentPlanPanel
-              listPricePkr={selectedUnit.computedPricePkr || "0.00"}
-              areaSqft={effectivePricingArea(
-                selectedUnit.grossAreaSqft,
-                selectedUnit.netAreaSqft,
-              )}
-              ratePerSqftPkr={selectedUnit.ratePerSqftPkr}
-              role={role}
-              discountType={paymentState.discountType}
-              discountValue={paymentState.discountValue}
-              discountReason={paymentState.discountReason}
-              downPaymentType={paymentState.downPaymentType}
-              downPaymentValue={paymentState.downPaymentValue}
-              possessionType={paymentState.possessionType}
-              possessionValue={paymentState.possessionValue}
-              optionalMilestoneMode={paymentState.optionalMilestoneMode}
-              balloonType={paymentState.balloonType}
-              balloonValue={paymentState.balloonValue}
-              postPossessionType={paymentState.postPossessionType}
-              postPossessionValue={paymentState.postPossessionValue}
-              postPossessionDueDate={paymentState.postPossessionDueDate}
-              reservationTokenAmount={reservationTokenAmount}
-              reservationTokenReceiptNo={reservationTokenReceiptNo}
-              adjustTokenAmount={paymentState.adjustTokenAmount}
-              partialDownPayment={paymentState.partialDownPayment}
-              amountReceivedNowPkr={paymentState.amountReceivedNowPkr}
-              plan={paymentState.plan}
-              installmentCount={paymentState.installmentCount}
-              installmentRounding={paymentState.installmentRounding}
-              bookingDate={paymentState.bookingDate}
-              startDate={paymentState.startDate}
-              paymentMethod={paymentState.paymentMethod}
-              chequeNo={paymentState.chequeNo}
-              bank={paymentState.bank}
-              notes={paymentState.notes}
-              proof={paymentState.proof}
-              commission={paymentState.commission}
-              onChange={(fields) => {
-                if (fields.startDate !== undefined) {
-                  startDateEditedRef.current = true;
-                }
-                setPaymentState((prev) => {
-                  const next = { ...prev, ...fields };
-                  if (
-                    fields.bookingDate !== undefined &&
-                    fields.bookingDate.trim() !== "" &&
-                    !startDateEditedRef.current &&
-                    fields.startDate === undefined
-                  ) {
-                    next.startDate = addOneMonthIso(fields.bookingDate);
+            <>
+              {revealPaymentErrors ? (
+                <StepIssueList id="booking-step-issues" issues={paymentStepIssues} />
+              ) : null}
+              <PaymentPlanPanel
+                listPricePkr={selectedUnit.computedPricePkr || "0.00"}
+                areaSqft={effectivePricingArea(
+                  selectedUnit.grossAreaSqft,
+                  selectedUnit.netAreaSqft,
+                )}
+                ratePerSqftPkr={selectedUnit.ratePerSqftPkr}
+                role={role}
+                discountType={paymentState.discountType}
+                discountValue={paymentState.discountValue}
+                discountReason={paymentState.discountReason}
+                downPaymentType={paymentState.downPaymentType}
+                downPaymentValue={paymentState.downPaymentValue}
+                possessionType={paymentState.possessionType}
+                possessionValue={paymentState.possessionValue}
+                optionalMilestoneMode={paymentState.optionalMilestoneMode}
+                balloonType={paymentState.balloonType}
+                balloonValue={paymentState.balloonValue}
+                postPossessionType={paymentState.postPossessionType}
+                postPossessionValue={paymentState.postPossessionValue}
+                postPossessionDueDate={paymentState.postPossessionDueDate}
+                reservationTokenAmount={reservationTokenAmount}
+                reservationTokenReceiptNo={reservationTokenReceiptNo}
+                adjustTokenAmount={paymentState.adjustTokenAmount}
+                partialDownPayment={paymentState.partialDownPayment}
+                amountReceivedNowPkr={paymentState.amountReceivedNowPkr}
+                plan={paymentState.plan}
+                installmentCount={paymentState.installmentCount}
+                installmentRounding={paymentState.installmentRounding}
+                bookingDate={paymentState.bookingDate}
+                startDate={paymentState.startDate}
+                paymentMethod={paymentState.paymentMethod}
+                chequeNo={paymentState.chequeNo}
+                bank={paymentState.bank}
+                notes={paymentState.notes}
+                proof={paymentState.proof}
+                commission={paymentState.commission}
+                onChange={(fields) => {
+                  if (fields.startDate !== undefined) {
+                    startDateEditedRef.current = true;
                   }
-                  return next;
-                });
-              }}
-            />
+                  setPaymentState((prev) => {
+                    const next = { ...prev, ...fields };
+                    if (
+                      fields.bookingDate !== undefined &&
+                      fields.bookingDate.trim() !== "" &&
+                      !startDateEditedRef.current &&
+                      fields.startDate === undefined
+                    ) {
+                      next.startDate = addOneMonthIso(fields.bookingDate);
+                    }
+                    return next;
+                  });
+                }}
+              />
+            </>
           )}
 
           {/* Step 3: Client Details */}
           {currentStep === 3 && (
             <div className="space-y-6">
+              {revealClientErrors && clientStepIssues.length > 0 ? (
+                <StepIssueList id="booking-step-issues" issues={clientStepIssues} />
+              ) : null}
               <Panel
-                title="Applicant Identity"
-                hint="Primary client personal and legal information"
+                title="Buyer 1"
+                hint="This person is the primary buyer. Co-buyers are added in the joint booking section below."
               >
                 <ClientForm
                   client={client}
                   nextOfKin={nextOfKin}
                   onChangeClient={setClient}
                   onChangeNextOfKin={setNextOfKin}
+                  showClient
                   showNextOfKin={false}
+                  errors={
+                    revealClientErrors
+                      ? fieldErrorsForPrefix(clientStepIssues, "")
+                      : undefined
+                  }
                   onMatched={applyMatchedDocs}
                 />
               </Panel>
 
               <Panel
-                title="Client Documents"
-                hint="Identification documents (Photo, CNIC front and back)"
+                title="Buyer 1 documents"
+                hint="Passport photo and both CNIC sides are required before you can continue. Live photo and thumb impression are optional."
               >
                 <ClientDocumentFields
                   clientId={clientId}
@@ -901,23 +1060,42 @@ export function BookingWizard({
                   }}
                 />
               </Panel>
+
+              <JointBuyersEditor
+                extraBuyers={extraBuyers}
+                onChange={setExtraBuyers}
+                mode="client"
+                errors={docErrors}
+                issues={revealClientErrors ? clientStepIssues : undefined}
+                focusIndex={revealClientErrors ? clientJointFocus : null}
+                onDocErrorClear={(key) =>
+                  setDocErrors((prev) => ({ ...prev, [key]: undefined }))
+                }
+              />
             </div>
           )}
 
           {/* Step 4: Next of Kin */}
           {currentStep === 4 && (
             <div className="space-y-6">
+              {revealKinErrors && kinStepIssues.length > 0 ? (
+                <StepIssueList id="booking-step-issues" issues={kinStepIssues} />
+              ) : null}
               <Panel
-                title="Nominee Identity"
-                hint="Next of kin designated as legal heir or representative"
+                title="Buyer 1 nominee"
+                hint="Next of kin for the primary buyer only. Buyer details stay on the previous step. Each co-buyer’s nominee is in the section below."
               >
                 <ClientForm
                   client={client}
                   nextOfKin={nextOfKin}
                   onChangeClient={setClient}
                   onChangeNextOfKin={setNextOfKin}
-                  showNextOfKin={true}
+                  showClient={false}
+                  showNextOfKin
                   kinCnicRequired
+                  errors={
+                    revealKinErrors ? fieldErrorsForPrefix(kinStepIssues, "") : undefined
+                  }
                   onMatched={applyMatchedDocs}
                 />
               </Panel>
@@ -945,6 +1123,18 @@ export function BookingWizard({
                   }}
                 />
               </Panel>
+
+              <JointBuyersEditor
+                extraBuyers={extraBuyers}
+                onChange={setExtraBuyers}
+                mode="kin"
+                errors={docErrors}
+                issues={revealKinErrors ? kinStepIssues : undefined}
+                focusIndex={revealKinErrors ? kinJointFocus : null}
+                onDocErrorClear={(key) =>
+                  setDocErrors((prev) => ({ ...prev, [key]: undefined }))
+                }
+              />
             </div>
           )}
 
@@ -1030,8 +1220,16 @@ export function BookingWizard({
 
               {/* Applicant & Nominee */}
               <Panel
-                title="Applicant & Nominee"
-                hint="Confirmed identity and ownership information"
+                title={
+                  extraBuyers.length > 0
+                    ? "Joint applicants & nominees"
+                    : "Applicant & Nominee"
+                }
+                hint={
+                  extraBuyers.length > 0
+                    ? "Each buyer is a separate client; this unit will be marked as jointly owned"
+                    : "Confirmed identity and ownership information"
+                }
               >
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div className="rounded-[10px] border border-line bg-surface p-4">
@@ -1075,6 +1273,51 @@ export function BookingWizard({
                       )}
                     </div>
                   </div>
+                  {extraBuyers.map((buyer, index) => (
+                    <React.Fragment key={`review-buyer-${index}`}>
+                      <div className="rounded-[10px] border border-line bg-surface p-4">
+                        <span className="text-[11px] font-semibold tracking-wide text-ink-muted uppercase">
+                          Co-buyer {index + 2}
+                        </span>
+                        <p className="mt-1 text-[14.5px] font-bold text-ink">
+                          {buyer.client.title} {buyer.client.fullName}
+                        </p>
+                        <p className="text-[12.5px] text-ink-muted">
+                          {buyer.client.relationPrefix} {buyer.client.relationName}
+                        </p>
+                        <div className="mt-3 space-y-1 text-[12px]">
+                          <p className="font-medium text-ink tabular-nums">
+                            CNIC: {buyer.client.cnic}
+                          </p>
+                          <p className="text-ink-muted tabular-nums">
+                            Phone: {buyer.client.phone}
+                          </p>
+                          <p className="text-ink-muted">
+                            Address: {buyer.client.homeAddress}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="rounded-[10px] border border-line bg-surface p-4">
+                        <span className="text-[11px] font-semibold tracking-wide text-ink-muted uppercase">
+                          Co-buyer {index + 2} nominee
+                        </span>
+                        <p className="mt-1 text-[14.5px] font-bold text-ink">
+                          {buyer.nextOfKin.name} ({buyer.nextOfKin.relation})
+                        </p>
+                        <p className="text-[12.5px] text-ink-muted">
+                          {buyer.nextOfKin.relationPrefix} {buyer.nextOfKin.relationName}
+                        </p>
+                        <div className="mt-3 space-y-1 text-[12px]">
+                          <p className="font-medium text-ink tabular-nums">
+                            CNIC: {buyer.nextOfKin.cnic}
+                          </p>
+                          <p className="text-ink-muted tabular-nums">
+                            Phone: {buyer.nextOfKin.phone}
+                          </p>
+                        </div>
+                      </div>
+                    </React.Fragment>
+                  ))}
                 </div>
               </Panel>
 

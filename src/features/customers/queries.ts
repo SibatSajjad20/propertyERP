@@ -5,6 +5,7 @@ import { db } from "@/db";
 import { blocks, categories, floors } from "@/db/schema/property";
 import {
   agreements,
+  bookingParties,
   bookings,
   clientDocuments,
   clients,
@@ -15,8 +16,16 @@ import {
   receipts,
   reservationPayments,
   reservations,
+  saleParties,
   sales,
 } from "@/db/schema/sales";
+import { unitTransferAssignors, unitTransfers } from "@/db/schema/transfers";
+import {
+  formatJointNames,
+  isJointDeal,
+  listBookingPartiesByIds,
+  listSalePartiesByIds,
+} from "@/features/sales/parties";
 import { units } from "@/db/schema/units";
 import type {
   AgreementStatus,
@@ -64,6 +73,7 @@ export interface CustomerListUnitTag {
   unitId: string;
   unitCode: string;
   status: UnitStatus;
+  isJoint?: boolean;
 }
 
 export interface CustomerListItem {
@@ -122,6 +132,8 @@ export interface CustomerAssociatedUnit {
   bookingNo?: string;
   reservationId?: string;
   saleId?: string;
+  isJoint?: boolean;
+  jointWith?: string;
 }
 
 export interface CustomerInstallmentLinkedReceipt {
@@ -379,7 +391,37 @@ export async function listCustomers(
   }
 
   const clientIds = clientRows.map((c) => c.id);
+  const clientIdSet = new Set(clientIds);
   const now = new Date();
+
+  const [bookingPartyLinks, salePartyLinks] = await Promise.all([
+    db
+      .select({
+        bookingId: bookingParties.bookingId,
+        clientId: bookingParties.clientId,
+      })
+      .from(bookingParties)
+      .where(inArray(bookingParties.clientId, clientIds)),
+    db
+      .select({
+        saleId: saleParties.saleId,
+        clientId: saleParties.clientId,
+      })
+      .from(saleParties)
+      .where(inArray(saleParties.clientId, clientIds)),
+  ]);
+
+  const partyBookingIds = [...new Set(bookingPartyLinks.map((row) => row.bookingId))];
+  const partySaleIds = [...new Set(salePartyLinks.map((row) => row.saleId))];
+
+  const bookingWhere =
+    partyBookingIds.length > 0
+      ? or(inArray(bookings.clientId, clientIds), inArray(bookings.id, partyBookingIds))
+      : inArray(bookings.clientId, clientIds);
+  const saleWhere =
+    partySaleIds.length > 0
+      ? or(inArray(sales.clientId, clientIds), inArray(sales.id, partySaleIds))
+      : inArray(sales.clientId, clientIds);
 
   const [bookingRows, reservationRows, saleRows] = await Promise.all([
     db
@@ -395,7 +437,7 @@ export async function listCustomers(
       })
       .from(bookings)
       .innerJoin(units, eq(bookings.unitId, units.id))
-      .where(inArray(bookings.clientId, clientIds)),
+      .where(bookingWhere),
     db
       .select({
         id: reservations.id,
@@ -422,8 +464,53 @@ export async function listCustomers(
       })
       .from(sales)
       .innerJoin(units, eq(sales.unitId, units.id))
-      .where(inArray(sales.clientId, clientIds)),
+      .where(saleWhere),
   ]);
+
+  const listedBookingIds = bookingRows.map((b) => b.id);
+  const listedSaleIds = saleRows.map((s) => s.id);
+  const [allBookingParties, allSaleParties] = await Promise.all([
+    listedBookingIds.length > 0
+      ? db
+          .select({
+            bookingId: bookingParties.bookingId,
+            clientId: bookingParties.clientId,
+          })
+          .from(bookingParties)
+          .where(inArray(bookingParties.bookingId, listedBookingIds))
+      : Promise.resolve([] as { bookingId: string; clientId: string }[]),
+    listedSaleIds.length > 0
+      ? db
+          .select({
+            saleId: saleParties.saleId,
+            clientId: saleParties.clientId,
+          })
+          .from(saleParties)
+          .where(inArray(saleParties.saleId, listedSaleIds))
+      : Promise.resolve([] as { saleId: string; clientId: string }[]),
+  ]);
+
+  const membersByBooking = new Map<string, string[]>();
+  for (const row of allBookingParties) {
+    const list = membersByBooking.get(row.bookingId) ?? [];
+    list.push(row.clientId);
+    membersByBooking.set(row.bookingId, list);
+  }
+  const membersBySale = new Map<string, string[]>();
+  for (const row of allSaleParties) {
+    const list = membersBySale.get(row.saleId) ?? [];
+    list.push(row.clientId);
+    membersBySale.set(row.saleId, list);
+  }
+
+  const membersForBooking = (bookingId: string, fallbackClientId: string) => {
+    const members = membersByBooking.get(bookingId);
+    return members && members.length > 0 ? members : [fallbackClientId];
+  };
+  const membersForSale = (saleId: string, fallbackClientId: string) => {
+    const members = membersBySale.get(saleId);
+    return members && members.length > 0 ? members : [fallbackClientId];
+  };
 
   const activeBookingIds = bookingRows
     .filter((b) => b.status === "ACTIVE")
@@ -448,26 +535,25 @@ export async function listCustomers(
           )
       : [];
 
-  const bookingToClient = new Map<string, string>();
-  for (const b of bookingRows) {
-    bookingToClient.set(b.id, b.clientId);
-  }
-
   const overdueByClient = new Map<string, { count: number; amount: bigint }>();
   for (const inst of openInstallmentRows) {
     if (!isDueDatePassed(inst.dueDate, now) && inst.status !== "OVERDUE") {
       continue;
     }
-    const clientId = bookingToClient.get(inst.bookingId);
-    if (!clientId) continue;
     const remaining = clampZero(
       parseDecimal(inst.amount) - parseDecimal(inst.paidAmount),
     );
     if (remaining <= 0n) continue;
-    const prev = overdueByClient.get(clientId) ?? { count: 0, amount: 0n };
-    prev.count += 1;
-    prev.amount += remaining;
-    overdueByClient.set(clientId, prev);
+    const booking = bookingRows.find((b) => b.id === inst.bookingId);
+    const memberIds = membersForBooking(inst.bookingId, booking?.clientId ?? "").filter(
+      (id) => clientIdSet.has(id),
+    );
+    for (const memberId of memberIds) {
+      const prev = overdueByClient.get(memberId) ?? { count: 0, amount: 0n };
+      prev.count += 1;
+      prev.amount += remaining;
+      overdueByClient.set(memberId, prev);
+    }
   }
 
   const unitMapByClient = new Map<string, Map<string, CustomerListUnitTag>>();
@@ -509,21 +595,30 @@ export async function listCustomers(
   );
 
   for (const b of bookingRows) {
-    const { unitMap, metrics } = ensureClient(b.clientId);
-    if (!unitMap.has(b.unitId)) {
-      unitMap.set(b.unitId, {
-        unitId: b.unitId,
-        unitCode: b.unitCode,
-        status: b.unitStatus,
-      });
-    }
-    if (b.status === "ACTIVE") {
-      metrics.activeBookingsCount += 1;
-      metrics.totalValue += parseDecimal(b.netPrice);
-      metrics.totalPaid += parseDecimal(b.paidTotal);
-    } else if (b.status === "COMPLETED" && !activeSaleBookingIds.has(b.id)) {
-      metrics.totalValue += parseDecimal(b.netPrice);
-      metrics.totalPaid += parseDecimal(b.paidTotal);
+    const joint = membersForBooking(b.id, b.clientId).length > 1;
+    const memberIds = membersForBooking(b.id, b.clientId).filter((id) =>
+      clientIdSet.has(id),
+    );
+    for (const memberId of memberIds) {
+      const { unitMap, metrics } = ensureClient(memberId);
+      if (!unitMap.has(b.unitId)) {
+        unitMap.set(b.unitId, {
+          unitId: b.unitId,
+          unitCode: b.unitCode,
+          status: b.unitStatus,
+          isJoint: joint,
+        });
+      } else if (joint) {
+        unitMap.get(b.unitId)!.isJoint = true;
+      }
+      if (b.status === "ACTIVE") {
+        metrics.activeBookingsCount += 1;
+        metrics.totalValue += parseDecimal(b.netPrice);
+        metrics.totalPaid += parseDecimal(b.paidTotal);
+      } else if (b.status === "COMPLETED" && !activeSaleBookingIds.has(b.id)) {
+        metrics.totalValue += parseDecimal(b.netPrice);
+        metrics.totalPaid += parseDecimal(b.paidTotal);
+      }
     }
   }
 
@@ -543,18 +638,27 @@ export async function listCustomers(
   }
 
   for (const s of saleRows) {
-    const { unitMap, metrics } = ensureClient(s.clientId);
-    if (!unitMap.has(s.unitId)) {
-      unitMap.set(s.unitId, {
-        unitId: s.unitId,
-        unitCode: s.unitCode,
-        status: s.unitStatus,
-      });
-    }
-    if (s.status === "ACTIVE") {
-      metrics.soldUnitsCount += 1;
-      metrics.totalValue += parseDecimal(s.salePrice);
-      metrics.totalPaid += parseDecimal(s.salePrice);
+    const joint = membersForSale(s.id, s.clientId).length > 1;
+    const memberIds = membersForSale(s.id, s.clientId).filter((id) =>
+      clientIdSet.has(id),
+    );
+    for (const memberId of memberIds) {
+      const { unitMap, metrics } = ensureClient(memberId);
+      if (!unitMap.has(s.unitId)) {
+        unitMap.set(s.unitId, {
+          unitId: s.unitId,
+          unitCode: s.unitCode,
+          status: s.unitStatus,
+          isJoint: joint,
+        });
+      } else if (joint) {
+        unitMap.get(s.unitId)!.isJoint = true;
+      }
+      if (s.status === "ACTIVE") {
+        metrics.soldUnitsCount += 1;
+        metrics.totalValue += parseDecimal(s.salePrice);
+        metrics.totalPaid += parseDecimal(s.salePrice);
+      }
     }
   }
 
@@ -695,6 +799,40 @@ export async function getCustomerProfile(
 
   const now = new Date();
 
+  const [partyBookingLinks, partySaleLinks] = await Promise.all([
+    db
+      .select({ bookingId: bookingParties.bookingId })
+      .from(bookingParties)
+      .where(eq(bookingParties.clientId, clientId)),
+    db
+      .select({ saleId: saleParties.saleId })
+      .from(saleParties)
+      .where(eq(saleParties.clientId, clientId)),
+  ]);
+  const partyBookingIds = [...new Set(partyBookingLinks.map((row) => row.bookingId))];
+  const partySaleIds = [...new Set(partySaleLinks.map((row) => row.saleId))];
+  const bookingWhere =
+    partyBookingIds.length > 0
+      ? or(eq(bookings.clientId, clientId), inArray(bookings.id, partyBookingIds))
+      : eq(bookings.clientId, clientId);
+  const saleWhere =
+    partySaleIds.length > 0
+      ? or(eq(sales.clientId, clientId), inArray(sales.id, partySaleIds))
+      : eq(sales.clientId, clientId);
+  const invoiceWhere =
+    partyBookingIds.length > 0
+      ? or(eq(invoices.clientId, clientId), inArray(invoices.bookingId, partyBookingIds))
+      : eq(invoices.clientId, clientId);
+  const agreementFilters = [eq(agreements.clientId, clientId)];
+  if (partyBookingIds.length > 0) {
+    agreementFilters.push(inArray(agreements.bookingId, partyBookingIds));
+  }
+  if (partySaleIds.length > 0) {
+    agreementFilters.push(inArray(agreements.saleId, partySaleIds));
+  }
+  const agreementWhere =
+    agreementFilters.length === 1 ? agreementFilters[0] : or(...agreementFilters);
+
   const [
     kinRows,
     bookingRows,
@@ -741,7 +879,7 @@ export async function getCustomerProfile(
       .innerJoin(floors, eq(units.floorId, floors.id))
       .innerJoin(blocks, eq(floors.blockId, blocks.id))
       .innerJoin(categories, eq(units.categoryId, categories.id))
-      .where(eq(bookings.clientId, clientId))
+      .where(bookingWhere)
       .orderBy(desc(bookings.createdAt)),
     db
       .select({
@@ -798,7 +936,7 @@ export async function getCustomerProfile(
       .innerJoin(floors, eq(units.floorId, floors.id))
       .innerJoin(blocks, eq(floors.blockId, blocks.id))
       .innerJoin(categories, eq(units.categoryId, categories.id))
-      .where(eq(sales.clientId, clientId))
+      .where(saleWhere)
       .orderBy(desc(sales.soldAt)),
     db
       .select({
@@ -820,7 +958,7 @@ export async function getCustomerProfile(
       })
       .from(invoices)
       .innerJoin(units, eq(invoices.unitId, units.id))
-      .where(eq(invoices.clientId, clientId))
+      .where(invoiceWhere)
       .orderBy(desc(invoices.issueDate)),
     db
       .select({
@@ -838,7 +976,7 @@ export async function getCustomerProfile(
       })
       .from(agreements)
       .innerJoin(units, eq(agreements.unitId, units.id))
-      .where(eq(agreements.clientId, clientId))
+      .where(agreementWhere)
       .orderBy(desc(agreements.createdAt)),
     listCurrentDocumentsForClient(clientId),
     getClientLedgerReport(clientId, { preset: "all" }).catch((err) => {
@@ -1106,7 +1244,93 @@ export async function getCustomerProfile(
     });
   }
 
+  const assignorTransferLinks = await db
+    .select({ transferId: unitTransferAssignors.transferId })
+    .from(unitTransferAssignors)
+    .where(eq(unitTransferAssignors.clientId, clientId));
+  const assignorTransferIds = [
+    ...new Set(assignorTransferLinks.map((r) => r.transferId)),
+  ];
+  const transferredOutWhere =
+    assignorTransferIds.length > 0
+      ? and(
+          eq(unitTransfers.status, "COMPLETED"),
+          or(
+            eq(unitTransfers.fromClientId, clientId),
+            inArray(unitTransfers.id, assignorTransferIds),
+          ),
+        )
+      : and(
+          eq(unitTransfers.fromClientId, clientId),
+          eq(unitTransfers.status, "COMPLETED"),
+        );
+
+  const transferredOut = await db
+    .select({
+      transfer: unitTransfers,
+      unitCode: units.unitCode,
+      unitNumber: units.unitNumber,
+      floorName: floors.name,
+      blockName: blocks.name,
+      categoryName: categories.name,
+      netAreaSqft: units.netAreaSqft,
+      grossAreaSqft: units.grossAreaSqft,
+      unitStatus: units.status,
+    })
+    .from(unitTransfers)
+    .innerJoin(units, eq(unitTransfers.unitId, units.id))
+    .innerJoin(floors, eq(units.floorId, floors.id))
+    .innerJoin(blocks, eq(floors.blockId, blocks.id))
+    .innerJoin(categories, eq(units.categoryId, categories.id))
+    .where(transferredOutWhere);
+
+  for (const row of transferredOut) {
+    if (unitsMap.has(row.transfer.unitId)) continue;
+    unitsMap.set(row.transfer.unitId, {
+      unitId: row.transfer.unitId,
+      unitCode: row.unitCode,
+      unitNumber: row.unitNumber,
+      floorName: row.floorName,
+      blockName: row.blockName,
+      categoryName: row.categoryName,
+      netAreaSqft: row.netAreaSqft,
+      grossAreaSqft: row.grossAreaSqft,
+      unitStatus: row.unitStatus,
+      relationship: "HISTORICAL",
+      relationshipLabel: `Transferred out (${row.transfer.transferNo})`,
+      primaryHref: `/transfers/${row.transfer.id}`,
+      totalPrice: row.transfer.frozenNetPricePkr ?? "0.00",
+      paidAmount: row.transfer.frozenPaidTotalPkr ?? "0.00",
+      balance: "0.00",
+      bookingId: row.transfer.bookingId ?? undefined,
+      saleId: row.transfer.saleId ?? undefined,
+    });
+  }
+
   const associatedUnits = [...unitsMap.values()];
+  const bookingIdsForParties = associatedUnits
+    .map((u) => u.bookingId)
+    .filter((id): id is string => Boolean(id));
+  const saleIdsForParties = associatedUnits
+    .map((u) => u.saleId)
+    .filter((id): id is string => Boolean(id));
+  const [bookingPartyMap, salePartyMap] = await Promise.all([
+    listBookingPartiesByIds(bookingIdsForParties),
+    listSalePartiesByIds(saleIdsForParties),
+  ]);
+  for (const unit of associatedUnits) {
+    const parties =
+      (unit.bookingId ? bookingPartyMap.get(unit.bookingId) : undefined) ??
+      (unit.saleId ? salePartyMap.get(unit.saleId) : undefined) ??
+      [];
+    if (!isJointDeal(parties)) continue;
+    const others = parties
+      .filter((p) => p.client.id !== clientId)
+      .map((p) => p.client.fullName);
+    unit.isJoint = true;
+    unit.jointWith = formatJointNames(others);
+    unit.relationshipLabel = `${unit.relationshipLabel} · Joint`;
+  }
 
   // Index non-voided payments & down-payment receipts by receiptNo for installment row actions
   const receiptByNo = new Map<string, CustomerInstallmentLinkedReceipt>();

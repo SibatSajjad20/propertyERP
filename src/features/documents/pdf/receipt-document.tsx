@@ -34,6 +34,12 @@ export type DownPaymentReceiptProps = {
   relationPrefix: string;
   relationName: string;
   clientCnic: string;
+  jointClients?: Array<{
+    name: string;
+    cnic: string;
+    relationPrefix?: string;
+    relationName?: string;
+  }>;
   clientEmail: string;
   clientPhone: string;
   clientAddress: string;
@@ -150,9 +156,25 @@ export function DownPaymentReceiptPdf(props: DownPaymentReceiptProps) {
           <View style={{ flex: 1 }}>
             <Text style={pdfStyles.sectionTitle}>CUSTOMER INFO</Text>
             <View style={{ borderTopWidth: 0.5, borderTopColor: LINE, paddingTop: 6 }}>
-              <Row label="Name" value={props.clientName} />
+              <Row
+                label={
+                  props.jointClients && props.jointClients.length > 0 ? "Buyers" : "Name"
+                }
+                value={
+                  props.jointClients && props.jointClients.length > 0
+                    ? props.jointClients.map((c) => c.name).join(" & ")
+                    : props.clientName
+                }
+              />
               <Row label={props.relationPrefix || "S/O"} value={props.relationName} />
-              <Row label="CNIC" value={props.clientCnic} />
+              <Row
+                label="CNIC"
+                value={
+                  props.jointClients && props.jointClients.length > 0
+                    ? props.jointClients.map((c) => c.cnic).join(" / ")
+                    : props.clientCnic
+                }
+              />
               <Row label="Email" value={props.clientEmail} />
               <Row label="Contact #" value={props.clientPhone} />
               <Row label="Address" value={props.clientAddress} />
@@ -206,7 +228,7 @@ export function DownPaymentReceiptPdf(props: DownPaymentReceiptProps) {
               <Text
                 style={[
                   pdfStyles.td,
-                  { width: "20%", textAlign: "right", fontFamily: "Geist" },
+                  { width: "20%", textAlign: "right", fontFamily: "Inter" },
                 ]}
               >
                 {money(payment.amount)}
@@ -217,7 +239,7 @@ export function DownPaymentReceiptPdf(props: DownPaymentReceiptProps) {
             <Text
               style={[
                 pdfStyles.td,
-                { width: "80%", fontFamily: "Geist", fontWeight: 700 },
+                { width: "80%", fontFamily: "Inter", fontWeight: 700 },
               ]}
             >
               Total
@@ -228,7 +250,7 @@ export function DownPaymentReceiptPdf(props: DownPaymentReceiptProps) {
                 {
                   width: "20%",
                   textAlign: "right",
-                  fontFamily: "Geist",
+                  fontFamily: "Inter",
                   fontWeight: 700,
                 },
               ]}
@@ -243,15 +265,31 @@ export function DownPaymentReceiptPdf(props: DownPaymentReceiptProps) {
         ) : null}
 
         <View
-          style={{ flexDirection: "row", justifyContent: "space-between", marginTop: 28 }}
+          style={{
+            flexDirection: "row",
+            justifyContent: "space-between",
+            flexWrap: "wrap",
+            marginTop: 28,
+            gap: 12,
+          }}
         >
-          <View style={{ width: "30%" }}>
-            <View style={{ borderTopWidth: 1, borderTopColor: INK, paddingTop: 6 }}>
-              <Text style={pdfStyles.signLabel}>Customer</Text>
-              <Text style={pdfStyles.signSub}>{props.clientName}</Text>
-              <Text style={pdfStyles.signSub}>{props.clientCnic}</Text>
+          {(props.jointClients && props.jointClients.length > 0
+            ? props.jointClients
+            : [{ name: props.clientName, cnic: props.clientCnic }]
+          ).map((party, index) => (
+            <View key={`${party.cnic}-${index}`} style={{ width: "30%" }}>
+              <View style={{ borderTopWidth: 1, borderTopColor: INK, paddingTop: 6 }}>
+                <Text style={pdfStyles.signLabel}>
+                  Customer
+                  {props.jointClients && props.jointClients.length > 1
+                    ? ` ${index + 1}`
+                    : ""}
+                </Text>
+                <Text style={pdfStyles.signSub}>{party.name}</Text>
+                <Text style={pdfStyles.signSub}>{party.cnic}</Text>
+              </View>
             </View>
-          </View>
+          ))}
           <View style={{ width: "30%" }}>
             <View style={{ borderTopWidth: 1, borderTopColor: INK, paddingTop: 6 }}>
               <Text style={pdfStyles.signLabel}>Authorized</Text>

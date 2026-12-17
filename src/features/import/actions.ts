@@ -18,6 +18,7 @@ import { ConflictError, NotFoundError, ValidationError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
 import { moneyEquals } from "@/lib/money";
 import { allocateDocumentNumbers } from "@/features/sales/document-numbers";
+import { insertSaleParties } from "@/features/sales/parties";
 import { assertCan } from "@/lib/permissions";
 import { isSellableCategory } from "./cleaning";
 import { parseSpreadsheetBuffer, validateFileSize } from "./excel";
@@ -102,22 +103,28 @@ async function ensureImportedSoldSale(
 
   const numbers = await allocateDocumentNumbers(tx, args.unit.unitCode, args.now);
   const buyerNote = args.buyer?.trim() ? `Buyer: ${args.buyer.trim()}` : "Excel Import";
-  await tx.insert(sales).values({
-    unitId: args.unit.id,
-    clientId: client.id,
-    serialNo: numbers.serialNo,
-    applicationFormNo: numbers.applicationFormNo,
-    registrationNo: numbers.registrationNo,
-    salePrice,
-    soldAt: args.unit.soldAt ?? args.now,
-    notes: buyerNote,
-    paymentMethod: "CASH",
-    reference: "Excel import SOLD",
-    salesAgent: args.actorName,
-    bookingOffice: "SARDAR'S MALL",
-    status: "ACTIVE",
-    createdBy: args.actorId,
-  });
+  const [saleRecord] = await tx
+    .insert(sales)
+    .values({
+      unitId: args.unit.id,
+      clientId: client.id,
+      serialNo: numbers.serialNo,
+      applicationFormNo: numbers.applicationFormNo,
+      registrationNo: numbers.registrationNo,
+      salePrice,
+      soldAt: args.unit.soldAt ?? args.now,
+      notes: buyerNote,
+      paymentMethod: "CASH",
+      reference: "Excel import SOLD",
+      salesAgent: args.actorName,
+      bookingOffice: "SARDAR'S MALL",
+      status: "ACTIVE",
+      createdBy: args.actorId,
+    })
+    .returning({ id: sales.id });
+  if (saleRecord) {
+    await insertSaleParties(tx, saleRecord.id, [client.id]);
+  }
 }
 
 export async function previewImport(input: unknown) {

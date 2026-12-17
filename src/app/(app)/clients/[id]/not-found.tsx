@@ -11,7 +11,7 @@ export default function CustomerNotFound() {
         description="The requested client profile does not exist or the link is invalid."
         action={
           <Button asChild variant="secondary">
-            <Link href={"/customers" as Route}>Back to Customers</Link>
+            <Link href={"/clients" as Route}>Back to Clients</Link>
           </Button>
         }
       />

@@ -5,3 +5,5 @@ export * from "./units";
 export * from "./audit";
 export * from "./import";
 export * from "./sales";
+export * from "./transfers";
+export * from "./biometrics";

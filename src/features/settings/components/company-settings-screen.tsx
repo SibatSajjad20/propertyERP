@@ -5,6 +5,7 @@ import { Plus, Trash } from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { MoneyInput } from "@/components/ui/money-input";
 import { Label } from "@/components/ui/label";
 import { PageHeader } from "@/components/page-header";
 import { FormSection } from "@/components/ui/form-section";
@@ -23,12 +24,18 @@ export function CompanySettingsScreen({
   settings,
   signatories,
 }: {
-  settings: { bankName: string; accountTitle: string; iban: string };
+  settings: {
+    bankName: string;
+    accountTitle: string;
+    iban: string;
+    transferFeePkr: string;
+  };
   signatories: SignatoryDraft[];
 }) {
   const [bankName, setBankName] = React.useState(settings.bankName);
   const [accountTitle, setAccountTitle] = React.useState(settings.accountTitle);
   const [iban, setIban] = React.useState(settings.iban);
+  const [transferFeePkr, setTransferFeePkr] = React.useState(settings.transferFeePkr);
   const [rows, setRows] = React.useState<SignatoryDraft[]>(
     signatories.length > 0
       ? signatories
@@ -43,6 +50,7 @@ export function CompanySettingsScreen({
         bankName,
         accountTitle,
         iban,
+        transferFeePkr,
         signatories: rows.filter((row) => row.name.trim() && row.designation.trim()),
       });
       toast.success("Company settings saved");
@@ -98,6 +106,16 @@ export function CompanySettingsScreen({
                 value={iban}
                 onChange={(e) => setIban(e.target.value.toUpperCase())}
                 className="font-sans font-medium tracking-wide uppercase"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="transfer-fee" className="text-[12px] font-medium text-ink">
+                Default unit transfer fee (PKR)
+              </Label>
+              <MoneyInput
+                id="transfer-fee"
+                value={transferFeePkr}
+                onValueChange={setTransferFeePkr}
               />
             </div>
           </div>

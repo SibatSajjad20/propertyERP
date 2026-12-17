@@ -10,6 +10,7 @@ import {
   reservationPayments,
   sales,
 } from "@/db/schema/sales";
+import { unitTransfers } from "@/db/schema/transfers";
 import { requireSession } from "@/lib/auth";
 import { errorMessage, ValidationError } from "@/lib/errors";
 import { assertCan } from "@/lib/permissions";
@@ -130,6 +131,13 @@ export async function getPaymentProofSignedUrl(storagePath: string) {
           .select({ id: commissionPayments.id })
           .from(commissionPayments)
           .where(eq(commissionPayments.proofPath, storagePath))
+          .limit(1)
+      )[0] ||
+      (
+        await db
+          .select({ id: unitTransfers.id })
+          .from(unitTransfers)
+          .where(eq(unitTransfers.feeProofPath, storagePath))
           .limit(1)
       )[0];
 

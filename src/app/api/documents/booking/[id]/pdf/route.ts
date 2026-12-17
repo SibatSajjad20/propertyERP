@@ -57,6 +57,7 @@ export async function GET(
       date: data.booking.createdAt,
       printDate: new Date(),
       clientId: data.booking.clientId,
+      kinId: data.nextOfKin?.id ?? null,
       includeAppendix,
       unit: {
         unitCode: data.booking.unitCode,
@@ -92,6 +93,52 @@ export async function GET(
             relation: data.nextOfKin.relation,
           }
         : null,
+      jointApplicants: (data.parties ?? []).slice(1).map(
+        (party: {
+          client: {
+            id: string;
+            fullName: string;
+            relationPrefix: string;
+            relationName: string;
+            cnic: string;
+            phone: string;
+            homeAddress: string;
+            postalAddress: string;
+          };
+          nextOfKin: {
+            name: string;
+            relationPrefix: string;
+            relationName: string;
+            cnic: string | null;
+            phone: string;
+            address: string | null;
+            relation: string;
+          } | null;
+        }) => ({
+          clientId: party.client.id,
+          client: {
+            name: party.client.fullName,
+            relationPrefix: party.client.relationPrefix,
+            relationName: party.client.relationName,
+            cnic: party.client.cnic,
+            phone: party.client.phone,
+            address: party.client.homeAddress,
+            postalAddress: party.client.postalAddress,
+            residentialAddress: party.client.homeAddress,
+          },
+          nextOfKin: party.nextOfKin
+            ? {
+                name: party.nextOfKin.name,
+                relationPrefix: party.nextOfKin.relationPrefix,
+                relationName: party.nextOfKin.relationName,
+                cnic: party.nextOfKin.cnic ?? "",
+                phone: party.nextOfKin.phone,
+                address: party.nextOfKin.address ?? "",
+                relation: party.nextOfKin.relation,
+              }
+            : null,
+        }),
+      ),
       payment: {
         listPrice: data.booking.listPrice,
         netPrice: data.booking.netPrice,

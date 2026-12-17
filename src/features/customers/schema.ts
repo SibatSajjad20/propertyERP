@@ -5,6 +5,15 @@ import {
   CNIC_REGEX,
   formatCnic,
 } from "@/features/sales/schema";
+import {
+  EMAIL_MESSAGE,
+  isValidLandlineOrMobile,
+  isValidMobilePhone,
+  isValidPersonName,
+  LANDLINE_PHONE_MESSAGE,
+  MOBILE_PHONE_MESSAGE,
+  PERSON_NAME_MESSAGE,
+} from "@/lib/person";
 
 export const customerFilters = ["all", "overdue", "booked", "reserved", "sold"] as const;
 export type CustomerFilter = (typeof customerFilters)[number];
@@ -18,29 +27,7 @@ export const listCustomersSchema = z.object({
 
 export type ListCustomersInput = z.input<typeof listCustomersSchema>;
 
-const PERSON_NAME_REGEX = /^[A-Za-z][A-Za-z\s.'-]*$/;
-const TWO_LETTERS_REGEX = /[A-Za-z].*[A-Za-z]/;
-const PAK_MOBILE_REGEX = /^(?:\+92|0092|0)3\d{9}$/;
-const PAK_LANDLINE_REGEX = /^0[1-9]\d{7,9}$/;
-const INTL_PHONE_REGEX = /^\+[1-9]\d{9,14}$/;
-
-function stripPhoneSeparators(value: string): string {
-  return value.replace(/[\s().-]/g, "");
-}
-
-export function isValidMobilePhone(value: string): boolean {
-  const cleaned = stripPhoneSeparators(value.trim());
-  return PAK_MOBILE_REGEX.test(cleaned) || INTL_PHONE_REGEX.test(cleaned);
-}
-
-export function isValidLandlineOrMobile(value: string): boolean {
-  const cleaned = stripPhoneSeparators(value.trim());
-  return (
-    PAK_MOBILE_REGEX.test(cleaned) ||
-    PAK_LANDLINE_REGEX.test(cleaned) ||
-    INTL_PHONE_REGEX.test(cleaned)
-  );
-}
+export { isValidLandlineOrMobile, isValidMobilePhone } from "@/lib/person";
 
 function personNameSchema(label: string) {
   return z
@@ -49,10 +36,7 @@ function personNameSchema(label: string) {
     .min(1, `${label} is required`)
     .min(2, `${label} must be at least 2 characters`)
     .max(120, `${label} must be at most 120 characters`)
-    .refine(
-      (val) => PERSON_NAME_REGEX.test(val) && TWO_LETTERS_REGEX.test(val),
-      `${label} can only contain letters, spaces, dots, hyphens, or apostrophes`,
-    );
+    .refine((val) => isValidPersonName(val), `${label}: ${PERSON_NAME_MESSAGE}`);
 }
 
 const optionalMobileSchema = z
@@ -63,10 +47,7 @@ const optionalMobileSchema = z
   .transform((val) => (val === "" ? null : val))
   .nullable()
   .optional()
-  .refine(
-    (val) => val == null || isValidMobilePhone(val),
-    "Enter a valid mobile number (e.g. 0300-1234567 or +92 300 1234567)",
-  );
+  .refine((val) => val == null || isValidMobilePhone(val), MOBILE_PHONE_MESSAGE);
 
 const optionalLandlineSchema = z
   .string()
@@ -76,10 +57,7 @@ const optionalLandlineSchema = z
   .transform((val) => (val === "" ? null : val))
   .nullable()
   .optional()
-  .refine(
-    (val) => val == null || isValidLandlineOrMobile(val),
-    "Enter a valid phone number (e.g. 051-1234567 or 0300-1234567)",
-  );
+  .refine((val) => val == null || isValidLandlineOrMobile(val), LANDLINE_PHONE_MESSAGE);
 
 export const customerFormSchema = z.object({
   title: clientTitleSchema,
@@ -99,10 +77,7 @@ export const customerFormSchema = z.object({
     .trim()
     .min(1, "Primary phone is required")
     .max(20, "Phone number is too long")
-    .refine(
-      isValidMobilePhone,
-      "Enter a valid mobile number (e.g. 0300-1234567 or +92 300 1234567)",
-    ),
+    .refine(isValidMobilePhone, MOBILE_PHONE_MESSAGE),
   mobile2: optionalMobileSchema,
   phoneOffice: optionalLandlineSchema,
   phoneRes: optionalLandlineSchema,
@@ -110,7 +85,7 @@ export const customerFormSchema = z.object({
     .string()
     .trim()
     .max(120, "Email must be at most 120 characters")
-    .email("Enter a valid email address (e.g. name@example.com)")
+    .email(EMAIL_MESSAGE)
     .or(z.literal(""))
     .transform((val) => (val === "" ? null : val))
     .nullable()

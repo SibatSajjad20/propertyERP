@@ -10,6 +10,7 @@ import { PageHeader } from "@/components/page-header";
 import { StatStrip, StatCell } from "@/components/ui/stat-strip";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Pill } from "@/components/ui/badge";
+import { JointBadge } from "./joint-badge";
 import { formatPkr, formatPkrCompact } from "@/lib/money";
 import { cn } from "@/lib/cn";
 
@@ -36,6 +37,7 @@ interface BookingsScreenProps {
       clientPhone: string;
       clientCnic: string;
       createdAt: Date;
+      isJoint?: boolean;
     }>;
     kpi: {
       activeBookings: number;
@@ -243,7 +245,10 @@ export function BookingsScreen({ initialData }: BookingsScreenProps) {
                       </p>
                     </td>
                     <td className="px-4 py-2.5">
-                      <span className="font-medium text-ink">{row.clientName}</span>
+                      <span className="flex items-center gap-1.5">
+                        <span className="font-medium text-ink">{row.clientName}</span>
+                        {row.isJoint ? <JointBadge /> : null}
+                      </span>
                       <p className="text-[11px] text-ink-muted tabular-nums">
                         {row.clientCnic || row.clientPhone}
                       </p>

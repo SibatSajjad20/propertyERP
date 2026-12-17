@@ -55,6 +55,7 @@ export async function GET(
         date: sale.soldAt,
         printDate: new Date(),
         clientId: sale.clientId,
+        kinId: sale.nextOfKin?.id ?? null,
         includeAppendix,
         unit: {
           unitCode: sale.unitCode,
@@ -131,6 +132,7 @@ export async function GET(
       date: booking.createdAt,
       printDate: new Date(),
       clientId: booking.clientId,
+      kinId: data.data.nextOfKin?.id ?? null,
       includeAppendix,
       unit: {
         unitCode: booking.unitCode,
@@ -182,6 +184,8 @@ export async function GET(
       enclosure: enclosureFromDownPayment(downPayment),
       installments: data.data.installments.map((inst) => ({
         seq: inst.seq,
+        label: inst.label || undefined,
+        type: inst.type,
         dueDate: inst.dueDate,
         amount: inst.amount,
         status: String(inst.status),

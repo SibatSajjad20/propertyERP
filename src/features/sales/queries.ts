@@ -20,7 +20,18 @@ import {
   reservations,
   sales,
 } from "@/db/schema/sales";
-import { listCurrentDocumentsForClient } from "@/features/documents/queries";
+import { unitTransfers } from "@/db/schema/transfers";
+import {
+  fallbackPartyFromPrimary,
+  formatJointNames,
+  isJointDeal,
+  listBookingParties,
+  listBookingPartiesByIds,
+  listSaleParties,
+  listSalePartiesByIds,
+  resolveParties,
+} from "./parties";
+import { listCurrentDocumentsForClients } from "@/features/documents/queries";
 import { units, unitStatusHistory } from "@/db/schema/units";
 import { computeTotalPrice, formatDecimal, parseDecimal } from "@/lib/money";
 import { expireReservationIds, maybeExpireOverdueReservations } from "./cron";
@@ -215,15 +226,32 @@ export async function listBookings(filters?: { status?: string; q?: string }) {
         ),
     ]);
 
+    const partiesByBooking = await listBookingPartiesByIds(rows.map((r) => r.id));
+
     return {
       rows: rows.map((r) => {
         const net = parseDecimal(r.netPrice);
         const paid = parseDecimal(r.paidTotal);
         const paidPercent =
           net > 0n ? Math.min(100, Math.round(Number((paid * 10_000n) / net) / 100)) : 0;
+        const parties = resolveParties(
+          partiesByBooking.get(r.id) ?? [],
+          fallbackPartyFromPrimary({
+            id: r.clientId,
+            fullName: r.clientName,
+            cnic: r.clientCnic,
+            phone: r.clientPhone,
+          }),
+        );
+        const joint = isJointDeal(parties);
         return {
           ...r,
           paidPercent,
+          isJoint: joint,
+          clientName: joint
+            ? formatJointNames(parties.map((p) => p.client.fullName))
+            : r.clientName,
+          partyNames: parties.map((p) => p.client.fullName),
         };
       }),
       kpi: {
@@ -317,7 +345,7 @@ export const getBookingDetail = cache(async function getBookingDetail(id: string
 
     if (!booking) return null;
 
-    const [[kin], installmentRows, paymentRows, refundRows, documents, [commissionRow]] =
+    const [[kin], installmentRows, paymentRows, refundRows, [commissionRow]] =
       await Promise.all([
         db
           .select()
@@ -372,7 +400,6 @@ export const getBookingDetail = cache(async function getBookingDetail(id: string
           .leftJoin(user, eq(refunds.approvedBy, user.id))
           .where(eq(refunds.bookingId, booking.id))
           .orderBy(desc(refunds.createdAt)),
-        listCurrentDocumentsForClient(booking.clientId),
         db
           .select({
             id: commissions.id,
@@ -456,12 +483,55 @@ export const getBookingDetail = cache(async function getBookingDetail(id: string
       netP > 0n ? Math.min(100, Math.round(Number((paidP * 10_000n) / netP) / 100)) : 0;
     const remainingPaisa = netP - paidP;
 
+    const storedParties = await listBookingParties(booking.id);
+    const parties = resolveParties(
+      storedParties,
+      fallbackPartyFromPrimary({
+        id: booking.clientId,
+        title: booking.clientTitle,
+        fullName: booking.clientName,
+        relationPrefix: booking.clientRelationPrefix,
+        relationName: booking.clientRelationName,
+        cnic: booking.clientCnic,
+        phone: booking.clientPhone,
+        phoneOffice: booking.clientPhoneOffice,
+        phoneRes: booking.clientPhoneRes,
+        mobile2: booking.clientMobile2,
+        email: booking.clientEmail,
+        homeAddress: booking.homeAddress,
+        postalAddress: booking.postalAddress,
+      }),
+    );
+    if (parties.length === 1 && !parties[0]!.nextOfKin && kin) {
+      parties[0]!.nextOfKin = {
+        id: kin.id,
+        name: kin.name,
+        relationPrefix: kin.relationPrefix,
+        relationName: kin.relationName,
+        relation: kin.relation,
+        cnic: kin.cnic,
+        phone: kin.phone,
+        address: kin.address,
+      };
+    }
+
+    const documents = await listCurrentDocumentsForClients([
+      booking.clientId,
+      ...parties.map((party) => party.client.id),
+    ]);
+
     return {
       booking: {
         ...booking,
         paidPercent,
         remainingBalancePkr: formatDecimal(remainingPaisa > 0n ? remainingPaisa : 0n),
+        isJoint: isJointDeal(parties),
+        partyNames: parties.map((p) => p.client.fullName),
+        jointClientName: isJointDeal(parties)
+          ? formatJointNames(parties.map((p) => p.client.fullName))
+          : booking.clientName,
       },
+      parties,
       nextOfKin: kin ?? null,
       documents,
       signedUrls: [] as {
@@ -863,7 +933,29 @@ export async function listSoldUnits(filters?: {
     const sortedSold = [...directRows, ...completedRows].sort(
       (a, b) => b.soldAt.getTime() - a.soldAt.getTime(),
     );
-    const allSold = sortedSold.slice(offset, offset + limit);
+    const slicedSold = sortedSold.slice(offset, offset + limit);
+    const saleIds = slicedSold
+      .filter((s) => s.saleType === "DIRECT_SALE" || s.bookingId)
+      .map((s) => s.id);
+    const bookingIds = slicedSold
+      .map((s) => s.bookingId)
+      .filter((id): id is string => Boolean(id));
+    const [salePartyMap, bookingPartyMap] = await Promise.all([
+      listSalePartiesByIds(saleIds),
+      listBookingPartiesByIds(bookingIds),
+    ]);
+    const allSold = slicedSold.map((s) => {
+      const parties =
+        (s.bookingId ? bookingPartyMap.get(s.bookingId) : undefined) ??
+        salePartyMap.get(s.id) ??
+        [];
+      if (parties.length <= 1) return { ...s, isJoint: false as const };
+      return {
+        ...s,
+        isJoint: true as const,
+        clientName: formatJointNames(parties.map((p) => p.client.fullName)),
+      };
+    });
 
     let totalVolumePaisa = 0n;
     let activeSoldCount = 0;
@@ -953,7 +1045,7 @@ export const getSoldDetail = cache(async function getSoldDetail(id: string) {
       .limit(1);
 
     if (sale) {
-      const [[buyback], [kin], documents] = await Promise.all([
+      const [[buyback], [kin]] = await Promise.all([
         db
           .select({
             id: buybacks.id,
@@ -974,13 +1066,54 @@ export const getSoldDetail = cache(async function getSoldDetail(id: string) {
           .where(eq(buybacks.saleId, sale.id))
           .limit(1),
         db.select().from(nextOfKin).where(eq(nextOfKin.clientId, sale.clientId)).limit(1),
-        listCurrentDocumentsForClient(sale.clientId),
+      ]);
+      const storedParties = await listSaleParties(sale.id);
+      const parties = resolveParties(
+        storedParties,
+        fallbackPartyFromPrimary({
+          id: sale.clientId,
+          title: sale.clientTitle,
+          fullName: sale.clientName,
+          relationPrefix: sale.clientRelationPrefix,
+          relationName: sale.clientRelationName,
+          cnic: sale.clientCnic,
+          phone: sale.clientPhone,
+          phoneOffice: sale.clientPhoneOffice,
+          phoneRes: sale.clientPhoneRes,
+          mobile2: sale.clientMobile2,
+          email: sale.clientEmail,
+          homeAddress: sale.homeAddress,
+          postalAddress: sale.postalAddress,
+        }),
+      );
+      if (parties.length === 1 && !parties[0]!.nextOfKin && kin) {
+        parties[0]!.nextOfKin = {
+          id: kin.id,
+          name: kin.name,
+          relationPrefix: kin.relationPrefix,
+          relationName: kin.relationName,
+          relation: kin.relation,
+          cnic: kin.cnic,
+          phone: kin.phone,
+          address: kin.address,
+        };
+      }
+
+      const documents = await listCurrentDocumentsForClients([
+        sale.clientId,
+        ...parties.map((party) => party.client.id),
       ]);
 
       return {
         type: "DIRECT_SALE" as const,
         data: {
           ...sale,
+          isJoint: isJointDeal(parties),
+          partyNames: parties.map((p) => p.client.fullName),
+          jointClientName: isJointDeal(parties)
+            ? formatJointNames(parties.map((p) => p.client.fullName))
+            : sale.clientName,
+          parties,
           nextOfKin: kin ?? null,
           documents,
           signedUrls: [] as {
@@ -1037,7 +1170,8 @@ export interface UnitTimelineEvent {
     | "SALE"
     | "BUYBACK"
     | "REFUND"
-    | "STATUS_CHANGE";
+    | "STATUS_CHANGE"
+    | "TRANSFER";
   title: string;
   date: Date;
   amountPkr?: string;
@@ -1052,7 +1186,7 @@ export async function getUnitOwnershipTimeline(
   return withTransientDbRetry(async () => {
     const events: UnitTimelineEvent[] = [];
 
-    const [resRows, bRows, sRows, bbRows] = await Promise.all([
+    const [resRows, bRows, sRows, bbRows, transferRows] = await Promise.all([
       // Reservations
       db
         .select({
@@ -1114,6 +1248,21 @@ export async function getUnitOwnershipTimeline(
         .innerJoin(clients, eq(buybacks.clientId, clients.id))
         .leftJoin(user, eq(buybacks.approvedBy, user.id))
         .where(eq(buybacks.unitId, unitId)),
+
+      db
+        .select({
+          id: unitTransfers.id,
+          transferNo: unitTransfers.transferNo,
+          status: unitTransfers.status,
+          toFullName: unitTransfers.toFullName,
+          completedAt: unitTransfers.completedAt,
+          submittedAt: unitTransfers.submittedAt,
+          feeAmountPkr: unitTransfers.feeAmountPkr,
+          actorName: user.name,
+        })
+        .from(unitTransfers)
+        .leftJoin(user, eq(unitTransfers.completedBy, user.id))
+        .where(eq(unitTransfers.unitId, unitId)),
     ]);
 
     for (const r of resRows) {
@@ -1254,6 +1403,19 @@ export async function getUnitOwnershipTimeline(
         actorName: bb.actorName ?? undefined,
         badgeTone: "available",
         details: { reason: bb.reason },
+      });
+    }
+
+    for (const transfer of transferRows) {
+      events.push({
+        id: `trf-${transfer.id}`,
+        type: "TRANSFER",
+        title: `Transfer ${transfer.transferNo} to ${transfer.toFullName} (${transfer.status})`,
+        date: transfer.completedAt ?? transfer.submittedAt,
+        amountPkr: transfer.feeAmountPkr,
+        actorName: transfer.actorName ?? undefined,
+        badgeTone: transfer.status === "COMPLETED" ? "primary" : "muted",
+        details: { status: transfer.status },
       });
     }
 

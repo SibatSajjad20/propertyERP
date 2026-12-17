@@ -1,5 +1,6 @@
 import { DashboardScreen } from "@/features/dashboard/components/dashboard-screen";
 import {
+  dashboardActivityAsOf,
   getDashboardBundle,
   getDashboardFilterOptions,
   getRecentActivity,
@@ -118,6 +119,7 @@ export default async function DashboardPage({
       overdueInstallments={bundle.overdueInstallments}
       dueNext7DaysInstallments={bundle.dueNext7DaysInstallments}
       activities={activities}
+      activityAsOf={dashboardActivityAsOf()}
       filterOptions={filterOptions}
       selectedPropertyId={filter?.propertyId}
       selectedBlockId={filter?.blockId}

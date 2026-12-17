@@ -100,7 +100,12 @@ describe("Phase 4 consistency and visual polish contracts", () => {
   it("renders CompanySettingsScreen Save changes in bottom bar with sentence-case table headers", () => {
     const { container } = render(
       <CompanySettingsScreen
-        settings={{ bankName: "Meezan", accountTitle: "Sardar's Mall", iban: "PK00MEZN" }}
+        settings={{
+          bankName: "Meezan",
+          accountTitle: "Sardar's Mall",
+          iban: "PK00MEZN",
+          transferFeePkr: "150000.00",
+        }}
         signatories={[
           { name: "Ali", designation: "Director", sortOrder: 0, isActive: true },
         ]}

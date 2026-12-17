@@ -25,6 +25,10 @@ import {
 } from "../constants";
 import { PhotoCropDialog } from "./photo-crop-dialog";
 import { CameraCaptureDialog } from "./camera-capture-dialog";
+import {
+  FingerprintCaptureDialog,
+  type CapturedBiometricPayload,
+} from "@/features/biometrics/components/fingerprint-capture-dialog";
 
 export type ExistingDocument = {
   id: string;
@@ -34,6 +38,7 @@ export type ExistingDocument = {
   fullUrl?: string | null;
   pendingFile?: File;
   pendingThumb?: File;
+  pendingBiometric?: CapturedBiometricPayload;
 };
 
 type OwnerType = "CLIENT" | "KIN";
@@ -45,6 +50,8 @@ export function DocumentUpload({
   error,
   onUploaded,
   onCleared,
+  readOnly = false,
+  bareLabel = false,
 }: {
   ownerType: OwnerType;
   docType: DocumentType;
@@ -55,6 +62,8 @@ export function DocumentUpload({
   onUploaded: (doc: ExistingDocument) => void;
   onCleared: () => void;
   ensureOwner?: () => Promise<{ clientId: string; kinId: string | null }>;
+  readOnly?: boolean;
+  bareLabel?: boolean;
 }) {
   const inputRef = React.useRef<HTMLInputElement>(null);
   const cameraRef = React.useRef<HTMLInputElement>(null);
@@ -62,6 +71,7 @@ export function DocumentUpload({
   const [localError, setLocalError] = React.useState<string | null>(null);
   const [cropSrc, setCropSrc] = React.useState<string | null>(null);
   const [liveCamOpen, setLiveCamOpen] = React.useState(false);
+  const [fingerprintOpen, setFingerprintOpen] = React.useState(false);
   const [dragOver, setDragOver] = React.useState(false);
   const hasFile = Boolean(existing?.id || existing?.pendingFile);
   const shownPreview = existing?.previewUrl ?? existing?.fullUrl ?? null;
@@ -71,7 +81,7 @@ export function DocumentUpload({
   const isOptional = isOptionalDocType(docType);
 
   const label =
-    ownerType === "KIN"
+    !bareLabel && ownerType === "KIN"
       ? `Nominee ${DOC_TYPE_LABELS[docType]}`
       : DOC_TYPE_LABELS[docType];
   const accept = isImageOnlyDocType(docType)
@@ -106,7 +116,7 @@ export function DocumentUpload({
     return new File([thumb], "thumb.jpg", { type: "image/jpeg" });
   }
 
-  async function queueFile(file: File) {
+  async function queueFile(file: File, pendingBiometric?: CapturedBiometricPayload) {
     setLocalError(null);
     setProgress(12);
     try {
@@ -121,6 +131,7 @@ export function DocumentUpload({
         pendingFile: prepared,
         pendingThumb: thumb,
         previewUrl,
+        pendingBiometric,
       });
     } catch (err) {
       setLocalError(err instanceof Error ? err.message : "Could not prepare file");
@@ -212,6 +223,42 @@ export function DocumentUpload({
   const displayError = localError || error;
   const isPdf = existing?.mimeType === "application/pdf";
 
+  if (readOnly) {
+    return (
+      <div className="space-y-1.5" data-doc-type={docType} data-owner-type={ownerType}>
+        <p className="text-[12px] font-medium text-ink">
+          {label}{" "}
+          {isOptional ? (
+            <span className="font-normal text-ink-muted">(Optional)</span>
+          ) : (
+            <span className="text-bad">*</span>
+          )}
+        </p>
+        <div className="rounded-[12px] border border-line bg-surface p-3">
+          {hasFile ? (
+            <div className="flex items-center gap-3">
+              <span className="size-16 overflow-hidden rounded-[8px] border border-line bg-subtle">
+                {shownPreview && !isPdf ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={shownPreview}
+                    alt={label}
+                    className="size-full object-cover"
+                  />
+                ) : (
+                  <FileText weight="light" className="mx-auto mt-4 size-6 text-primary" />
+                )}
+              </span>
+              <p className="text-[12px] font-medium text-ink">On file</p>
+            </div>
+          ) : (
+            <p className="py-3 text-center text-[12px] text-ink-muted">Not on file</p>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-1.5" data-doc-type={docType} data-owner-type={ownerType}>
       <p className="text-[12px] font-medium text-ink">
@@ -285,15 +332,26 @@ export function DocumentUpload({
                     Retake
                   </Button>
                 ) : isThumbImpression ? (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => void handlePasteClipboardButton()}
-                  >
-                    <Clipboard weight="light" className="size-3.5" />
-                    Paste new
-                  </Button>
+                  <>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="primary"
+                      onClick={() => setFingerprintOpen(true)}
+                    >
+                      <Fingerprint weight="light" className="size-3.5" />
+                      Rescan
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => void handlePasteClipboardButton()}
+                    >
+                      <Clipboard weight="light" className="size-3.5" />
+                      Paste
+                    </Button>
+                  </>
                 ) : (
                   <Button
                     type="button"
@@ -351,24 +409,31 @@ export function DocumentUpload({
           <div className="flex flex-col items-center gap-2 py-2 text-center">
             <Fingerprint weight="light" className="size-6 text-primary" />
             <p className="text-[12px] text-ink-muted">
-              Scan on thumb device &amp; press{" "}
-              <kbd className="rounded border border-line px-1 text-[10px]">Ctrl+V</kbd> or
-              paste
+              Scan on SecuGen HU20-A to capture &amp; enroll biometric template
             </p>
             <div className="flex flex-wrap justify-center gap-1.5">
               <Button
                 type="button"
                 size="sm"
                 variant="primary"
-                onClick={() => void handlePasteClipboardButton()}
+                onClick={() => setFingerprintOpen(true)}
               >
-                <Clipboard weight="light" className="size-4" />
-                Paste Fingerprint
+                <Fingerprint weight="light" className="size-4" />
+                Scan Fingerprint
               </Button>
               <Button
                 type="button"
                 size="sm"
                 variant="secondary"
+                onClick={() => void handlePasteClipboardButton()}
+              >
+                <Clipboard weight="light" className="size-4" />
+                Paste
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
                 onClick={() => inputRef.current?.click()}
               >
                 Upload
@@ -461,6 +526,15 @@ export function DocumentUpload({
             return;
           }
           void queueFile(file);
+        }}
+      />
+      <FingerprintCaptureDialog
+        open={fingerprintOpen}
+        onOpenChange={setFingerprintOpen}
+        title={label}
+        defaultFinger="RIGHT_THUMB"
+        onCaptured={(output) => {
+          void queueFile(output.file, output.biometric);
         }}
       />
     </div>

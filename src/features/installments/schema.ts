@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { paymentCategories, paymentMethods } from "@/db/schema/enums";
+import { paymentInstrumentIssues } from "@/lib/payment-instrument";
 
 const moneyPattern = z
   .string()
@@ -14,22 +15,32 @@ const optionalMoneyPattern = z
   .optional()
   .nullable();
 
-export const recordInstallmentPaymentSchema = z.object({
-  bookingId: z.string().uuid("Valid booking ID is required"),
-  amountPkr: moneyPattern,
-  surchargeAmountPkr: optionalMoneyPattern,
-  category: z.enum(paymentCategories).optional(),
-  method: z.enum(paymentMethods, {
-    message: "Valid payment method is required",
-  }),
-  chequeNo: z.string().optional().nullable(),
-  bank: z.string().optional().nullable(),
-  paidAt: z.string().optional().nullable(),
-  notes: z.string().optional().nullable(),
-  idempotencyKey: z.string().trim().min(8).max(128).optional().nullable(),
-  proofPath: z.string().trim().max(300).optional().nullable(),
-  proofMimeType: z.string().trim().max(100).optional().nullable(),
-});
+export const recordInstallmentPaymentSchema = z
+  .object({
+    bookingId: z.string().uuid("Valid booking ID is required"),
+    amountPkr: moneyPattern,
+    surchargeAmountPkr: optionalMoneyPattern,
+    category: z.enum(paymentCategories).optional(),
+    method: z.enum(paymentMethods, {
+      message: "Valid payment method is required",
+    }),
+    chequeNo: z.string().optional().nullable(),
+    bank: z.string().optional().nullable(),
+    paidAt: z.string().optional().nullable(),
+    notes: z.string().optional().nullable(),
+    idempotencyKey: z.string().trim().min(8).max(128).optional().nullable(),
+    proofPath: z.string().trim().max(300).optional().nullable(),
+    proofMimeType: z.string().trim().max(100).optional().nullable(),
+  })
+  .superRefine((data, ctx) => {
+    for (const issue of paymentInstrumentIssues(data.method, data.chequeNo, data.bank)) {
+      ctx.addIssue({
+        code: "custom",
+        path: [issue.field],
+        message: issue.message,
+      });
+    }
+  });
 
 export const waiveInstallmentSurchargeSchema = z.object({
   installmentId: z.string().uuid("Valid installment ID is required"),
@@ -48,21 +59,31 @@ export type RecordInstallmentPaymentInput = z.infer<
   typeof recordInstallmentPaymentSchema
 >;
 
-export const editPaymentSchema = z.object({
-  paymentId: z.string().uuid("Valid payment ID is required"),
-  amountPkr: moneyPattern,
-  method: z.enum(paymentMethods, {
-    message: "Valid payment method is required",
-  }),
-  chequeNo: z.string().optional().nullable(),
-  bank: z.string().optional().nullable(),
-  paidAt: z.string().optional().nullable(),
-  notes: z.string().optional().nullable(),
-  proofPath: z.string().trim().max(300).optional().nullable(),
-  proofMimeType: z.string().trim().max(100).optional().nullable(),
-  clearProof: z.boolean().optional(),
-  reason: z.string().min(5, "Reason must be at least 5 characters"),
-});
+export const editPaymentSchema = z
+  .object({
+    paymentId: z.string().uuid("Valid payment ID is required"),
+    amountPkr: moneyPattern,
+    method: z.enum(paymentMethods, {
+      message: "Valid payment method is required",
+    }),
+    chequeNo: z.string().optional().nullable(),
+    bank: z.string().optional().nullable(),
+    paidAt: z.string().optional().nullable(),
+    notes: z.string().optional().nullable(),
+    proofPath: z.string().trim().max(300).optional().nullable(),
+    proofMimeType: z.string().trim().max(100).optional().nullable(),
+    clearProof: z.boolean().optional(),
+    reason: z.string().min(5, "Reason must be at least 5 characters"),
+  })
+  .superRefine((data, ctx) => {
+    for (const issue of paymentInstrumentIssues(data.method, data.chequeNo, data.bank)) {
+      ctx.addIssue({
+        code: "custom",
+        path: [issue.field],
+        message: issue.message,
+      });
+    }
+  });
 
 export type EditPaymentInput = z.infer<typeof editPaymentSchema>;
 

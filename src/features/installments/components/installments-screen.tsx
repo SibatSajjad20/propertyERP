@@ -334,8 +334,8 @@ export function InstallmentsScreen({
           <div className="flex items-center justify-between border-b border-line bg-[#FAFBFC] px-3 py-2 text-[11px] font-medium text-ink-muted">
             <span>
               {isSearchingClients
-                ? "Searching customers…"
-                : `Matching Customers (${searchResults.length})`}
+                ? "Searching clients…"
+                : `Matching Clients (${searchResults.length})`}
             </span>
             <span className="text-[11px] text-ink-faint">Click to open schedule</span>
           </div>

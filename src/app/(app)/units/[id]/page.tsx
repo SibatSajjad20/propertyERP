@@ -8,7 +8,9 @@ import { StatStrip, StatCell } from "@/components/ui/stat-strip";
 import { Panel } from "@/components/ui/panel";
 import { DefinitionList } from "@/components/ui/definition-list";
 import { UnitStatusBadge } from "@/components/ui/unit-status-badge";
+import { JointBadge } from "@/features/sales/components/joint-badge";
 import { UnitOwnershipTimeline } from "@/features/sales/components/unit-ownership-timeline";
+import { listJointUnitIds } from "@/features/sales/parties";
 import { getUnitOwnershipTimeline } from "@/features/sales/queries";
 import { UnitActionDropdown } from "@/features/units/components/unit-action-dropdown";
 import { StatusHistory } from "@/features/units/components/status-history";
@@ -61,12 +63,14 @@ export default async function UnitDetailPage({
     notFound();
   }
 
-  const [history, timeline, mergeInfo, activeBooking] = await Promise.all([
+  const [history, timeline, mergeInfo, activeBooking, jointUnitIds] = await Promise.all([
     listUnitStatusHistory(id),
     getUnitOwnershipTimeline(id),
     getMergeDetailsForUnit(id),
     getUnitActiveBooking(id),
+    listJointUnitIds([id]),
   ]);
+  const isJointUnit = jointUnitIds.has(id) || Boolean(activeBooking?.isJoint);
 
   const canManage = can(session.user.role, "units.manage");
   const editHref = `/units/${row.unit.id}/edit` as Route;
@@ -129,7 +133,12 @@ export default async function UnitDetailPage({
         title={formatUnitDisplayCode(row.unit.unitCode, row.categoryName)}
         idTitle
         back={{ href: "/inventory", label: "Units" }}
-        badge={<UnitStatusBadge status={unit.status} />}
+        badge={
+          <span className="inline-flex items-center gap-1.5">
+            <UnitStatusBadge status={unit.status} />
+            {isJointUnit ? <JointBadge /> : null}
+          </span>
+        }
         meta={[
           row.categoryName,
           `${row.floorName} (Level ${row.floorLevel})`,
@@ -208,7 +217,7 @@ export default async function UnitDetailPage({
           <StatCell
             label="Active Booking"
             value={activeBooking.bookingNo}
-            subLine={`${activeBooking.clientName} · ${Math.min(
+            subLine={`${activeBooking.isJoint ? "Joint · " : ""}${activeBooking.clientName} · ${Math.min(
               100,
               Math.round(
                 (Number(activeBooking.paidTotal) /

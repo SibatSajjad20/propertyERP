@@ -121,8 +121,32 @@ export async function renderVoucherPdf(
   voucher: VoucherPdfData,
   copyMode: VoucherCopyMode = "dual",
 ): Promise<Buffer> {
-  const buffer = await renderToBuffer(VoucherPdfDocument({ data: voucher, copyMode }));
+  const enriched = await enrichVoucherJointBuyers(voucher);
+  const buffer = await renderToBuffer(VoucherPdfDocument({ data: enriched, copyMode }));
   return Buffer.from(buffer);
+}
+
+async function enrichVoucherJointBuyers(
+  voucher: VoucherPdfData,
+): Promise<VoucherPdfData> {
+  const ref = voucher.bookingRef?.trim();
+  if (!ref || ref.startsWith("HOLD-")) return voucher;
+  try {
+    const { listBookingPartiesByBookingNo } = await import("@/features/sales/parties");
+    const parties = await listBookingPartiesByBookingNo(ref);
+    if (parties.length <= 1) return voucher;
+    return {
+      ...voucher,
+      clientName: parties.map((p) => p.client.fullName).join(" & "),
+      clientCnic: parties.map((p) => p.client.cnic).join(" / "),
+      jointBuyers: parties.map((p) => ({
+        name: p.client.fullName,
+        cnic: p.client.cnic,
+      })),
+    };
+  } catch {
+    return voucher;
+  }
 }
 
 /**

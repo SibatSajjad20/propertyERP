@@ -30,8 +30,16 @@ import {
   PaymentProofUpload,
   type PaymentProofValue,
 } from "@/features/documents/components/payment-proof-upload";
-import { CNIC_REGEX, formatCnic, type ClientInput, type NextOfKinInput } from "../schema";
+import { type ClientInput, type NextOfKinInput } from "../schema";
+import {
+  clientFieldIssues,
+  fieldErrorsForPrefix,
+  instrumentStepIssues,
+  isKinStarted,
+  kinFieldIssues,
+} from "../buyer-validation";
 import { ClientForm } from "./client-form";
+import { StepIssueList } from "./step-issue-list";
 import { UnitSelector, type SelectableUnit } from "./unit-selector";
 
 interface ReservationWizardProps {
@@ -110,62 +118,66 @@ export function ReservationWizard({
   const [tokenProof, setTokenProof] = React.useState<PaymentProofValue | null>(null);
   const [notes, setNotes] = React.useState("");
   const [isSubmitting, setIsSubmitting] = React.useState(false);
+  const [revealClientErrors, setRevealClientErrors] = React.useState(false);
+  const [revealTokenErrors, setRevealTokenErrors] = React.useState(false);
 
   const canProceedStep1 = Boolean(selectedUnit);
-  const isClientCnicValid = CNIC_REGEX.test(formatCnic(client.cnic));
-  const isKinCnicValid =
-    !nextOfKin.cnic?.trim() || CNIC_REGEX.test(formatCnic(nextOfKin.cnic));
 
-  const canProceedStep2 = Boolean(
-    client.fullName.trim() &&
-    client.relationName.trim() &&
-    isClientCnicValid &&
-    client.phone.trim() &&
-    client.homeAddress.trim() &&
-    client.postalAddress.trim() &&
-    isKinCnicValid,
+  const clientStepIssues = React.useMemo(
+    () => [
+      ...clientFieldIssues(client, "Client", ""),
+      ...kinFieldIssues(nextOfKin, "Nominee", "", { required: false }),
+    ],
+    [client, nextOfKin],
   );
+
+  const tokenStepIssues = React.useMemo(() => {
+    const issues: ReturnType<typeof instrumentStepIssues> = [];
+    if (isCustomDate && !customExpiryDate.trim()) {
+      issues.push({
+        key: "customExpiryDate",
+        message: "Choose a custom expiry date, or pick a hold-period preset.",
+      });
+    }
+    if (includeToken) {
+      const amount = Number(tokenAmount.replace(/,/g, ""));
+      if (!tokenAmount.trim() || !Number.isFinite(amount) || amount <= 0) {
+        issues.push({
+          key: "tokenAmount",
+          message: "Enter a token amount greater than 0, or uncheck the deposit.",
+        });
+      }
+      issues.push(
+        ...instrumentStepIssues(
+          tokenPaymentMethod,
+          tokenChequeNo,
+          tokenBank,
+          "Token payment",
+        ),
+      );
+    }
+    return issues;
+  }, [
+    customExpiryDate,
+    includeToken,
+    isCustomDate,
+    tokenAmount,
+    tokenBank,
+    tokenChequeNo,
+    tokenPaymentMethod,
+  ]);
 
   async function handleConfirmReservation() {
     if (!selectedUnit) return;
-    if (!client.fullName.trim()) {
-      toast.error("Please enter the client's full name");
+    if (clientStepIssues.length > 0) {
+      setRevealClientErrors(true);
+      toast.error(clientStepIssues[0]!.message);
+      setCurrentStep(2);
       return;
     }
-    if (!client.relationName.trim()) {
-      toast.error("Please enter the client's S/O or W/O name");
-      return;
-    }
-    if (!isClientCnicValid) {
-      const digits = client.cnic.replace(/\D/g, "").length;
-      toast.error(
-        `CNIC must be 13 digits matching format 12345-1234567-1 (currently ${digits} digits)`,
-      );
-      return;
-    }
-    if (!client.phone.trim()) {
-      toast.error("Please enter the client's phone number");
-      return;
-    }
-    if (!client.homeAddress.trim() || !client.postalAddress.trim()) {
-      toast.error("Please fill in client addresses");
-      return;
-    }
-    if (nextOfKin.cnic?.trim() && !isKinCnicValid) {
-      const digits = nextOfKin.cnic.replace(/\D/g, "").length;
-      toast.error(
-        `Nominee CNIC must be 13 digits (format 12345-1234567-1, currently ${digits} digits)`,
-      );
-      return;
-    }
-
-    if (
-      includeToken &&
-      (!tokenAmount.trim() || Number(tokenAmount.replace(/,/g, "")) <= 0)
-    ) {
-      toast.error(
-        "Please enter a valid token amount greater than 0, or uncheck Token Payment.",
-      );
+    if (tokenStepIssues.length > 0) {
+      setRevealTokenErrors(true);
+      toast.error(tokenStepIssues[0]!.message);
       return;
     }
 
@@ -174,7 +186,7 @@ export function ReservationWizard({
       const res = await createReservation({
         unitId: selectedUnit.id,
         client,
-        nextOfKin: nextOfKin.name ? nextOfKin : undefined,
+        nextOfKin: isKinStarted(nextOfKin) ? nextOfKin : undefined,
         durationDays,
         customExpiryDate: isCustomDate ? customExpiryDate : undefined,
         tokenAmount: includeToken ? tokenAmount : "0",
@@ -208,10 +220,16 @@ export function ReservationWizard({
       }
       setCurrentStep(2);
     } else if (currentStep === 2) {
-      if (!canProceedStep2) {
-        toast.error("Please enter required client details");
+      if (clientStepIssues.length > 0) {
+        setRevealClientErrors(true);
+        toast.error(clientStepIssues[0]!.message);
+        document.getElementById("form-step-issues")?.scrollIntoView({
+          behavior: "smooth",
+          block: "center",
+        });
         return;
       }
+      setRevealClientErrors(false);
       setCurrentStep(3);
     }
   }
@@ -246,13 +264,7 @@ export function ReservationWizard({
         )}
 
         {currentStep === 2 && (
-          <Button
-            type="button"
-            variant="primary"
-            size="md"
-            onClick={handleNextStep}
-            disabled={!canProceedStep2}
-          >
+          <Button type="button" variant="primary" size="md" onClick={handleNextStep}>
             Next: Duration & Token
             <ArrowRight weight="light" className="size-4" />
           </Button>
@@ -376,20 +388,30 @@ export function ReservationWizard({
 
           {/* Step 2: Client Form */}
           {currentStep === 2 && (
-            <Panel>
-              <ClientForm
-                client={client}
-                nextOfKin={nextOfKin}
-                onChangeClient={setClient}
-                onChangeNextOfKin={setNextOfKin}
-                showNextOfKin={true}
-              />
-            </Panel>
+            <div className="space-y-6">
+              {revealClientErrors ? <StepIssueList issues={clientStepIssues} /> : null}
+              <Panel>
+                <ClientForm
+                  client={client}
+                  nextOfKin={nextOfKin}
+                  onChangeClient={setClient}
+                  onChangeNextOfKin={setNextOfKin}
+                  showNextOfKin={true}
+                  kinCnicRequired={isKinStarted(nextOfKin)}
+                  errors={
+                    revealClientErrors
+                      ? fieldErrorsForPrefix(clientStepIssues, "")
+                      : undefined
+                  }
+                />
+              </Panel>
+            </div>
           )}
 
           {/* Step 3: Duration & Notes */}
           {currentStep === 3 && selectedUnit && (
             <div className="space-y-6">
+              {revealTokenErrors ? <StepIssueList issues={tokenStepIssues} /> : null}
               <FormSection
                 title="Hold Period"
                 description="Select temporary hold duration before the unit expires back to available."
@@ -513,10 +535,20 @@ export function ReservationWizard({
                         </Label>
                         <MoneyInput
                           id="token-amount"
+                          aria-invalid={revealTokenErrors && !tokenAmount.trim()}
                           value={tokenAmount}
                           onValueChange={setTokenAmount}
                           placeholder="e.g. 1,00,00,000"
                         />
+                        {revealTokenErrors &&
+                        tokenStepIssues.some((item) => item.key === "tokenAmount") ? (
+                          <p className="mt-1 text-[11px] font-medium text-bad">
+                            {
+                              tokenStepIssues.find((item) => item.key === "tokenAmount")
+                                ?.message
+                            }
+                          </p>
+                        ) : null}
                       </div>
 
                       <div>
@@ -568,10 +600,24 @@ export function ReservationWizard({
                             </Label>
                             <Input
                               id="token-cheque"
+                              aria-invalid={
+                                revealTokenErrors &&
+                                tokenStepIssues.some((item) => item.field === "chequeNo")
+                              }
                               value={tokenChequeNo}
                               onChange={(e) => setTokenChequeNo(e.target.value)}
                               placeholder="e.g. CHQ-123456"
                             />
+                            {revealTokenErrors &&
+                            tokenStepIssues.some((item) => item.field === "chequeNo") ? (
+                              <p className="mt-1 text-[11px] font-medium text-bad">
+                                {
+                                  tokenStepIssues.find(
+                                    (item) => item.field === "chequeNo",
+                                  )?.message
+                                }
+                              </p>
+                            ) : null}
                           </div>
                           <div>
                             <Label
@@ -582,10 +628,23 @@ export function ReservationWizard({
                             </Label>
                             <Input
                               id="token-bank"
+                              aria-invalid={
+                                revealTokenErrors &&
+                                tokenStepIssues.some((item) => item.field === "bank")
+                              }
                               value={tokenBank}
                               onChange={(e) => setTokenBank(e.target.value)}
                               placeholder="e.g. UBL Satellite Town"
                             />
+                            {revealTokenErrors &&
+                            tokenStepIssues.some((item) => item.field === "bank") ? (
+                              <p className="mt-1 text-[11px] font-medium text-bad">
+                                {
+                                  tokenStepIssues.find((item) => item.field === "bank")
+                                    ?.message
+                                }
+                              </p>
+                            ) : null}
                           </div>
                         </>
                       )}

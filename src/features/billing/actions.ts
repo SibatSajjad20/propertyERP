@@ -8,6 +8,7 @@ import { bookings, installments, invoices, reservations } from "@/db/schema/sale
 import type { InvoiceCategory } from "@/db/schema/enums";
 import { calculateInstallmentSurcharge } from "@/features/installments/surcharge";
 import { allocateInvoiceNumber } from "@/features/sales/document-numbers";
+import { assertNoOpenTransfer } from "@/features/transfers/lock";
 import { requireSession } from "@/lib/auth";
 import { NotFoundError, ValidationError } from "@/lib/errors";
 import { formatDecimal, parseDecimal } from "@/lib/money";
@@ -170,6 +171,7 @@ export async function createInvoice(input: CreateInvoiceInput) {
     if (booking.status === "COMPLETED") {
       throw new ValidationError("This booking is already fully paid.");
     }
+    await assertNoOpenTransfer(tx, booking.unitId);
 
     let category: InvoiceCategory = "INSTALLMENT";
     let title = "";

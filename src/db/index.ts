@@ -50,7 +50,16 @@ function createClient() {
     keep_alive: 30,
     connect_timeout: 30,
     ssl: sslConfig,
-    connection: { statement_timeout: 45000 },
+    // statement_timeout keeps a runaway report from holding a pooled connection.
+    // lock_timeout fails a blocked session read in seconds so it can be retried,
+    // instead of sitting until the 45s statement cap.
+    // idle_in_transaction_session_timeout drops a leaked transaction that would
+    // otherwise block the session lookup.
+    connection: {
+      statement_timeout: 45000,
+      lock_timeout: 8000,
+      idle_in_transaction_session_timeout: 20000,
+    },
   } as unknown as postgres.Options<Record<string, never>>);
 }
 

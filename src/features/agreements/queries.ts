@@ -14,6 +14,11 @@ import {
   payments,
   sales,
 } from "@/db/schema/sales";
+import {
+  listBookingParties,
+  listSaleParties,
+  resolveParties,
+} from "@/features/sales/parties";
 import { units } from "@/db/schema/units";
 import {
   CLIENT_DOCUMENTS_BUCKET,
@@ -235,6 +240,66 @@ export async function getAgreementDetail(id: string) {
       }
     }
 
+    const storedParties = row.agreement.bookingId
+      ? await listBookingParties(row.agreement.bookingId)
+      : row.agreement.saleId
+        ? await listSaleParties(row.agreement.saleId)
+        : [];
+    const parties = resolveParties(storedParties, {
+      sortOrder: 0,
+      client: {
+        id: row.agreement.clientId,
+        title: row.clientTitle || (row.clientRelationPrefix === "W/O" ? "Mrs" : "Mr"),
+        fullName: row.clientName,
+        relationPrefix: row.clientRelationPrefix,
+        relationName: row.clientRelationName,
+        cnic: row.clientCnic,
+        phone: row.clientPhone,
+        phoneOffice: null,
+        phoneRes: null,
+        mobile2: null,
+        email: row.clientEmail,
+        homeAddress: row.clientAddress,
+        postalAddress: row.clientAddress,
+      },
+      nextOfKin: kin
+        ? {
+            id: kin.id,
+            name: kin.name,
+            relationPrefix: kin.relationPrefix,
+            relationName: kin.relationName,
+            relation: kin.relation,
+            cnic: kin.cnic,
+            phone: kin.phone,
+            address: kin.address,
+          }
+        : null,
+    });
+    const buyers = parties.map((p) => ({
+      title: p.client.title || (p.client.relationPrefix === "W/O" ? "Mrs" : "Mr"),
+      fullName: p.client.fullName,
+      relationPrefix: p.client.relationPrefix,
+      relationName: p.client.relationName,
+      cnic: p.client.cnic,
+      nationality: row.agreement.buyerNationality,
+      address: p.client.homeAddress,
+      phone: p.client.phone,
+      email: p.client.email ?? "",
+    }));
+    const nominees = parties
+      .map((p) => p.nextOfKin)
+      .filter((k): k is NonNullable<typeof k> => Boolean(k))
+      .map((k) => ({
+        name: k.name,
+        relationPrefix: k.relationPrefix,
+        relationName: k.relationName,
+        relation: k.relation,
+        cnic: k.cnic ?? "",
+        nationality: row.agreement.nomineeNationality,
+        address: k.address ?? row.clientAddress,
+        phone: k.phone,
+      }));
+
     return {
       agreement: {
         ...row.agreement,
@@ -276,6 +341,8 @@ export async function getAgreementDetail(id: string) {
             nationality: row.agreement.nomineeNationality,
           }
         : null,
+      buyers,
+      nominees,
       financials: {
         bookingNo: row.bookingNo,
         saleApplicationFormNo: row.saleApplicationFormNo,

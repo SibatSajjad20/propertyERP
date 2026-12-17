@@ -55,6 +55,15 @@ export const actions = [
   "customers.read",
   "customers.manage",
   "settings.manage",
+  "transfers.read",
+  "transfers.create",
+  "transfers.approve",
+  "biometrics.read",
+  "biometrics.enroll",
+  "biometrics.revoke",
+  "biometrics.verify",
+  "biometrics.override",
+  "documents.approve",
 ] as const;
 
 export type Action = (typeof actions)[number];
@@ -123,6 +132,15 @@ const matrix: Record<Action, readonly UserRole[]> = {
   "customers.read": allRoles,
   "customers.manage": ["ADMIN"],
   "settings.manage": ["ADMIN"],
+  "transfers.read": allRoles,
+  "transfers.create": allRoles,
+  "transfers.approve": ["ADMIN"],
+  "biometrics.read": allRoles,
+  "biometrics.enroll": allRoles,
+  "biometrics.revoke": ["ADMIN"],
+  "biometrics.verify": allRoles,
+  "biometrics.override": ["ADMIN"],
+  "documents.approve": allRoles,
 };
 
 export function can(role: UserRole, action: Action): boolean {

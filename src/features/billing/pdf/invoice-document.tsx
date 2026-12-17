@@ -748,6 +748,9 @@ function formatPlanLabel(plan?: string | null): string {
 }
 
 function formatClientName(data: VoucherPdfData): string {
+  if (data.jointBuyers && data.jointBuyers.length > 1) {
+    return data.jointBuyers.map((b) => b.name).join(" & ");
+  }
   const title = data.clientTitle?.trim();
   const titlePart = title ? (title.endsWith(".") ? title : `${title}.`) : null;
   return [titlePart, data.clientName].filter(Boolean).join(" ");

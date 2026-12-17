@@ -917,6 +917,10 @@ export async function getDashboardBundle(filter?: {
   });
 }
 
+export function dashboardActivityAsOf() {
+  return Date.now();
+}
+
 export async function getRecentActivity(limit = 10): Promise<RecentActivityItem[]> {
   const rows = await db
     .select({

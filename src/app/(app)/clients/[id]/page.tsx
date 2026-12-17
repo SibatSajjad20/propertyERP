@@ -1,6 +1,10 @@
 import { notFound } from "next/navigation";
 import { getCustomerProfile } from "@/features/customers/queries";
 import { CustomerProfileScreen } from "@/features/customers/components/customer-profile-screen";
+import {
+  getTransferFeeSetting,
+  listTransferableUnitsForClient,
+} from "@/features/transfers/queries";
 import { requireSession } from "@/lib/auth";
 import { assertCan } from "@/lib/permissions";
 
@@ -26,11 +30,22 @@ export default async function CustomerProfilePage({
   assertCan(session.user.role, "customers.read");
 
   const { id } = await params;
-  const profile = await getCustomerProfile(id);
+  const [profile, transferableUnits, transferFeePkr] = await Promise.all([
+    getCustomerProfile(id),
+    listTransferableUnitsForClient(id),
+    getTransferFeeSetting(),
+  ]);
 
   if (!profile) {
     notFound();
   }
 
-  return <CustomerProfileScreen profile={profile} role={session.user.role} />;
+  return (
+    <CustomerProfileScreen
+      profile={profile}
+      role={session.user.role}
+      transferableUnits={transferableUnits}
+      transferFeePkr={transferFeePkr}
+    />
+  );
 }

@@ -36,8 +36,18 @@ import {
 import type { ExistingDocument } from "@/features/documents/components/document-upload";
 import { collectPending, flushPendingUploads } from "@/features/documents/upload-client";
 import { createDirectSale } from "../actions";
-import { CNIC_REGEX, formatCnic, type ClientInput, type NextOfKinInput } from "../schema";
+import { type ClientInput, type NextOfKinInput } from "../schema";
+import { type BuyerDraft } from "../buyer-draft";
+import {
+  clientFieldIssues,
+  duplicateBuyerIssues,
+  fieldErrorsForPrefix,
+  instrumentStepIssues,
+  kinFieldIssues,
+} from "../buyer-validation";
 import { ClientForm } from "./client-form";
+import { JointBuyersEditor } from "./joint-buyers-editor";
+import { StepIssueList } from "./step-issue-list";
 import { UnitSelector, type SelectableUnit } from "./unit-selector";
 
 interface DirectSaleScreenProps {
@@ -113,20 +123,18 @@ export function DirectSaleScreen({
   const [clientDocs, setClientDocs] = React.useState<DocSlotMap>({});
   const [kinDocs, setKinDocs] = React.useState<DocSlotMap>({});
   const [docErrors, setDocErrors] = React.useState<Partial<Record<string, string>>>({});
-
-  React.useEffect(() => {
-    if (selectedUnit && !salePrice) {
-      setSalePrice(selectedUnit.computedPricePkr || "0.00");
-    }
-  }, [selectedUnit, salePrice]);
+  const [extraBuyers, setExtraBuyers] = React.useState<BuyerDraft[]>([]);
+  const [revealBuyerErrors, setRevealBuyerErrors] = React.useState(false);
+  const [revealSettlementErrors, setRevealSettlementErrors] = React.useState(false);
 
   const askingPrice = selectedUnit?.computedPricePkr || "0.00";
+  const priceInput = salePrice || (selectedUnit ? askingPrice : "");
   const askingNum = Number(askingPrice.replace(/,/g, "")) || 0;
-  const saleNum = Number(salePrice.replace(/,/g, "")) || 0;
+  const saleNum = Number(priceInput.replace(/,/g, "")) || 0;
   const concessionDelta = askingNum - saleNum;
 
   const isCustomPrice = Boolean(
-    salePrice && Math.round(saleNum * 100) !== Math.round(askingNum * 100),
+    priceInput && Math.round(saleNum * 100) !== Math.round(askingNum * 100),
   );
   const pricingArea = selectedUnit
     ? effectivePricingArea(selectedUnit.grossAreaSqft, selectedUnit.netAreaSqft)
@@ -135,69 +143,87 @@ export function DirectSaleScreen({
     () =>
       summarizePricing({
         listPricePkr: askingPrice,
-        netPricePkr: salePrice || askingPrice,
+        netPricePkr: priceInput || askingPrice,
         areaSqft: pricingArea,
         listRatePerSqftPkr: selectedUnit?.ratePerSqftPkr,
       }),
-    [askingPrice, salePrice, pricingArea, selectedUnit?.ratePerSqftPkr],
+    [askingPrice, priceInput, pricingArea, selectedUnit?.ratePerSqftPkr],
   );
   const isAdmin = role === "ADMIN";
 
-  async function handleConfirmSale() {
-    if (!selectedUnit) return;
-    const isClientCnicValid = CNIC_REGEX.test(formatCnic(client.cnic));
-    const isKinCnicValid =
-      !nextOfKin.cnic?.trim() || CNIC_REGEX.test(formatCnic(nextOfKin.cnic));
+  const buyersForDuplicate = React.useMemo(
+    () => [
+      { label: "Buyer 1", keyPrefix: "", client },
+      ...extraBuyers.map((buyer, index) => ({
+        label: `Co-buyer ${index + 2}`,
+        keyPrefix: `joint_${index}_`,
+        client: buyer.client,
+      })),
+    ],
+    [client, extraBuyers],
+  );
 
-    if (client.fullName.trim().length < 2) {
-      toast.error("Please enter the client's full name (at least 2 characters)");
-      return;
-    }
-    if (client.relationName.trim().length < 2) {
-      toast.error("Please enter the client's S/O or W/O name");
-      return;
-    }
-    if (!isClientCnicValid) {
-      const digits = client.cnic.replace(/\D/g, "").length;
-      toast.error(
-        `CNIC must be 13 digits matching format 12345-1234567-1 (currently ${digits} digits)`,
-      );
-      return;
-    }
-    if (client.phone.trim().length < 10) {
-      toast.error("Please enter a valid client phone number (at least 10 digits)");
-      return;
-    }
-    if (client.homeAddress.trim().length < 5 || client.postalAddress.trim().length < 5) {
-      toast.error("Home and postal addresses must each be at least 5 characters");
-      return;
-    }
-    if (
-      nextOfKin.name.trim().length < 2 ||
-      nextOfKin.relationName.trim().length < 2 ||
-      nextOfKin.relation.trim().length < 2
-    ) {
-      toast.error("Please fill in next of kin name, S/O or W/O name, and relation");
-      return;
-    }
-    if (nextOfKin.phone.trim().length < 10) {
-      toast.error("Please enter a valid nominee phone number (at least 10 digits)");
-      return;
-    }
-    if (!nextOfKin.cnic?.trim() || !isKinCnicValid) {
-      const digits = (nextOfKin.cnic || "").replace(/\D/g, "").length;
-      toast.error(
-        `Nominee CNIC must be 13 digits (format 12345-1234567-1, currently ${digits} digits)`,
-      );
-      return;
-    }
+  const buyerStepIssues = React.useMemo(
+    () => [
+      ...clientFieldIssues(client, "Buyer 1", ""),
+      ...kinFieldIssues(nextOfKin, "Buyer 1 nominee", ""),
+      ...extraBuyers.flatMap((buyer, index) => [
+        ...clientFieldIssues(buyer.client, `Co-buyer ${index + 2}`, `joint_${index}_`),
+        ...kinFieldIssues(
+          buyer.nextOfKin,
+          `Co-buyer ${index + 2} nominee`,
+          `joint_${index}_`,
+        ),
+      ]),
+      ...duplicateBuyerIssues(buyersForDuplicate),
+    ],
+    [buyersForDuplicate, client, extraBuyers, nextOfKin],
+  );
 
+  const settlementIssues = React.useMemo(() => {
+    const issues: ReturnType<typeof instrumentStepIssues> = [];
+    const sale = Number(String(priceInput).replace(/,/g, ""));
+    if (!priceInput.trim() || !Number.isFinite(sale) || sale <= 0) {
+      issues.push({
+        key: "salePrice",
+        message: "Enter a final sale price greater than 0.",
+      });
+    }
     if (isCustomPrice && !isAdmin) {
-      toast.error("Custom sale price requires Administrator authorization.");
-      return;
+      issues.push({
+        key: "salePrice",
+        message: "Custom sale price requires Administrator authorization.",
+      });
     }
     if (isCustomPrice && !priceAdjustmentReason.trim()) {
-      toast.error("Please enter a reason for modifying the sale price.");
+      issues.push({
+        key: "priceAdjustmentReason",
+        message: "Enter a reason for changing the asking price.",
+      });
+    }
+    issues.push(...instrumentStepIssues(paymentMethod, chequeNo, bank, "Sale payment"));
+    return issues;
+  }, [
+    bank,
+    chequeNo,
+    isAdmin,
+    isCustomPrice,
+    paymentMethod,
+    priceAdjustmentReason,
+    priceInput,
+  ]);
+
+  async function handleConfirmSale() {
+    if (!selectedUnit) return;
+    if (buyerStepIssues.length > 0) {
+      setRevealBuyerErrors(true);
+      toast.error(buyerStepIssues[0]!.message);
+      setCurrentStep(2);
+      return;
+    }
+    if (settlementIssues.length > 0) {
+      setRevealSettlementErrors(true);
+      toast.error(settlementIssues[0]!.message);
       return;
     }
 
@@ -226,11 +252,39 @@ export function DirectSaleScreen({
         }
       }
 
+      for (const buyer of extraBuyers) {
+        const pendingExtra = collectPending({
+          client: buyer.clientDocs,
+          kin: buyer.kinDocs,
+        });
+        if (pendingExtra.length > 0) {
+          try {
+            await flushPendingUploads({
+              pending: pendingExtra,
+              client: buyer.client,
+              nextOfKin: buyer.nextOfKin,
+              clientId: buyer.clientId,
+              kinId: buyer.kinId,
+            });
+          } catch {
+            docUploadWarning =
+              docUploadWarning ?? "Some co-buyer documents were not uploaded";
+          }
+        }
+      }
+
       const response = await createDirectSale({
         unitId: selectedUnit.id,
         client,
         nextOfKin,
-        salePricePkr: salePrice,
+        jointBuyers:
+          extraBuyers.length > 0
+            ? extraBuyers.map((b) => ({
+                client: b.client,
+                nextOfKin: b.nextOfKin,
+              }))
+            : undefined,
+        salePricePkr: priceInput,
         priceAdjustmentReason: isCustomPrice ? priceAdjustmentReason : undefined,
         paymentMethod,
         chequeNo: chequeNo || undefined,
@@ -287,48 +341,16 @@ export function DirectSaleScreen({
         return;
       }
       if (step === 2) {
-        if (
-          client.fullName.trim().length < 2 ||
-          client.relationName.trim().length < 2 ||
-          !client.cnic.trim() ||
-          client.phone.trim().length < 10
-        ) {
-          toast.error("Please fill in required buyer details (phone min 10 digits)");
+        if (buyerStepIssues.length > 0) {
+          setRevealBuyerErrors(true);
+          toast.error(buyerStepIssues[0]!.message);
+          document.getElementById("form-step-issues")?.scrollIntoView({
+            behavior: "smooth",
+            block: "center",
+          });
           return;
         }
-        if (!CNIC_REGEX.test(formatCnic(client.cnic))) {
-          const digits = client.cnic.replace(/\D/g, "").length;
-          toast.error(
-            `Client CNIC must be 13 digits matching format 12345-1234567-1 (currently ${digits} digits)`,
-          );
-          return;
-        }
-        if (
-          client.homeAddress.trim().length < 5 ||
-          client.postalAddress.trim().length < 5
-        ) {
-          toast.error("Home and postal addresses must each be at least 5 characters");
-          return;
-        }
-        if (
-          nextOfKin.name.trim().length < 2 ||
-          nextOfKin.relationName.trim().length < 2 ||
-          nextOfKin.relation.trim().length < 2 ||
-          nextOfKin.phone.trim().length < 10 ||
-          !nextOfKin.cnic?.trim()
-        ) {
-          toast.error(
-            "Please fill in required next of kin details (phone min 10 digits)",
-          );
-          return;
-        }
-        if (!CNIC_REGEX.test(formatCnic(nextOfKin.cnic))) {
-          const digits = nextOfKin.cnic.replace(/\D/g, "").length;
-          toast.error(
-            `Nominee CNIC must be 13 digits matching format 12345-1234567-1 (currently ${digits} digits)`,
-          );
-          return;
-        }
+        setRevealBuyerErrors(false);
         setDocErrors({});
       }
       setCurrentStep(step + 1);
@@ -408,6 +430,7 @@ export function DirectSaleScreen({
               hint="Enter primary purchaser and legal nominee contact details"
             >
               <div className="space-y-6">
+                {revealBuyerErrors ? <StepIssueList issues={buyerStepIssues} /> : null}
                 <ClientForm
                   client={client}
                   nextOfKin={nextOfKin}
@@ -415,6 +438,11 @@ export function DirectSaleScreen({
                   onChangeNextOfKin={setNextOfKin}
                   showNextOfKin={true}
                   kinCnicRequired
+                  errors={
+                    revealBuyerErrors
+                      ? fieldErrorsForPrefix(buyerStepIssues, "")
+                      : undefined
+                  }
                   onMatched={(match) => {
                     setClientId(match.clientId);
                     setKinId(match.kinId);
@@ -482,6 +510,15 @@ export function DirectSaleScreen({
             </Panel>
           )}
 
+          {currentStep === 2 && (
+            <JointBuyersEditor
+              extraBuyers={extraBuyers}
+              onChange={setExtraBuyers}
+              mode="all"
+              issues={revealBuyerErrors ? buyerStepIssues : undefined}
+            />
+          )}
+
           {/* Step 3: Pricing & Settlement */}
           {currentStep === 3 && selectedUnit && (
             <Panel
@@ -489,6 +526,9 @@ export function DirectSaleScreen({
               hint="Configure agreed transaction price and payment instrument"
             >
               <div className="space-y-5">
+                {revealSettlementErrors ? (
+                  <StepIssueList issues={settlementIssues} />
+                ) : null}
                 <FormSection
                   title="Valuation & Pricing"
                   description="Official asking price and negotiated final settlement amount"
@@ -509,10 +549,23 @@ export function DirectSaleScreen({
                       </Label>
                       <MoneyInput
                         id="sale-p"
-                        value={salePrice}
+                        aria-invalid={
+                          revealSettlementErrors &&
+                          settlementIssues.some((item) => item.key === "salePrice")
+                        }
+                        value={priceInput}
                         onChange={(e) => setSalePrice(e.target.value)}
                         className="font-bold tabular-nums"
                       />
+                      {revealSettlementErrors &&
+                      settlementIssues.some((item) => item.key === "salePrice") ? (
+                        <p className="mt-1 text-[11px] font-medium text-bad">
+                          {
+                            settlementIssues.find((item) => item.key === "salePrice")
+                              ?.message
+                          }
+                        </p>
+                      ) : null}
                     </div>
                   </div>
 
@@ -561,11 +614,26 @@ export function DirectSaleScreen({
                         {formatPkr(askingPrice)}).
                       </p>
                       <Input
+                        aria-invalid={
+                          revealSettlementErrors && !priceAdjustmentReason.trim()
+                        }
                         value={priceAdjustmentReason}
                         onChange={(e) => setPriceAdjustmentReason(e.target.value)}
                         placeholder="Reason for price negotiation or concession (Required)"
                         className="bg-white"
                       />
+                      {revealSettlementErrors &&
+                      settlementIssues.some(
+                        (item) => item.key === "priceAdjustmentReason",
+                      ) ? (
+                        <p className="mt-1 text-[11px] font-medium text-bad">
+                          {
+                            settlementIssues.find(
+                              (item) => item.key === "priceAdjustmentReason",
+                            )?.message
+                          }
+                        </p>
+                      ) : null}
                     </div>
                   )}
                 </FormSection>
@@ -602,18 +670,44 @@ export function DirectSaleScreen({
                             Cheque / Instrument No
                           </Label>
                           <Input
+                            aria-invalid={
+                              revealSettlementErrors &&
+                              settlementIssues.some((item) => item.field === "chequeNo")
+                            }
                             value={chequeNo}
                             onChange={(e) => setChequeNo(e.target.value)}
                             placeholder="e.g. 7861234"
                           />
+                          {revealSettlementErrors &&
+                          settlementIssues.some((item) => item.field === "chequeNo") ? (
+                            <p className="mt-1 text-[11px] font-medium text-bad">
+                              {
+                                settlementIssues.find((item) => item.field === "chequeNo")
+                                  ?.message
+                              }
+                            </p>
+                          ) : null}
                         </div>
                         <div>
                           <Label className="mb-1 block text-[12px]">Bank Name</Label>
                           <Input
+                            aria-invalid={
+                              revealSettlementErrors &&
+                              settlementIssues.some((item) => item.field === "bank")
+                            }
                             value={bank}
                             onChange={(e) => setBank(e.target.value)}
                             placeholder="e.g. Allied Bank"
                           />
+                          {revealSettlementErrors &&
+                          settlementIssues.some((item) => item.field === "bank") ? (
+                            <p className="mt-1 text-[11px] font-medium text-bad">
+                              {
+                                settlementIssues.find((item) => item.field === "bank")
+                                  ?.message
+                              }
+                            </p>
+                          ) : null}
                         </div>
                       </>
                     )}
@@ -701,9 +795,9 @@ export function DirectSaleScreen({
                   <DefinitionRow
                     label="Agreed Sale Price"
                     value={
-                      salePrice ? (
+                      priceInput ? (
                         <span className="font-semibold text-ink">
-                          {formatPkr(salePrice)}
+                          {formatPkr(priceInput)}
                         </span>
                       ) : (
                         "—"
@@ -746,15 +840,7 @@ export function DirectSaleScreen({
                         size="md"
                         onClick={() => void handleNextStep()}
                         loading={isAdvancing}
-                        disabled={
-                          isAdvancing ||
-                          (currentStep === 1 && !selectedUnit) ||
-                          (currentStep === 2 &&
-                            (!client.fullName.trim() ||
-                              !client.cnic.trim() ||
-                              !nextOfKin.name.trim() ||
-                              !nextOfKin.cnic?.trim()))
-                        }
+                        disabled={isAdvancing || (currentStep === 1 && !selectedUnit)}
                         className="w-full justify-center"
                       >
                         Next Step

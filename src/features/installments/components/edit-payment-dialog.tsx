@@ -22,6 +22,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { editPayment } from "../actions";
+import { paymentInstrumentIssues } from "@/lib/payment-instrument";
+import type { PaymentMethod } from "@/db/schema/enums";
 import {
   PaymentProofUpload,
   type PaymentProofValue,
@@ -93,6 +95,11 @@ function EditPaymentDialogForm({
 
     if (reason.trim().length < 5) {
       setError("An audit reason of at least 5 characters is required.");
+      return;
+    }
+    const instrument = paymentInstrumentIssues(method as PaymentMethod, chequeNo, bank);
+    if (instrument.length > 0) {
+      setError(instrument[0]!.message);
       return;
     }
 

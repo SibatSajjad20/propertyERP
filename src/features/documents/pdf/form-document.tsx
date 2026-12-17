@@ -1,10 +1,17 @@
 /* eslint-disable jsx-a11y/alt-text, react/no-unescaped-entities */
 import { Document, Image, Page, Text, View } from "@react-pdf/renderer";
-import { formatPkr, summarizePricing } from "@/lib/money";
+import { formatDecimal, parseDecimal, summarizePricing } from "@/lib/money";
 import { effectivePricingArea, formatUnitDisplayCode } from "@/lib/area";
 import { COMPANY_BANK_ACCOUNTS } from "@/lib/company-banks";
 import { BOOKING_FORM_CONTENT, COMPANY_LEGAL_NAME } from "../booking-form-content";
-import { pdfStyles, BRAND, INK, MUTED, BG_LIGHT, BG_WHITE } from "./styles";
+import {
+  formatPdfArea,
+  formatPdfRs,
+  planTitle,
+  summarizeSchedule,
+  tidyDocumentCode,
+} from "./form-format";
+import { pdfStyles } from "./styles";
 import { SARDARS_MALL_MARK_DATA_URL } from "./logo-base64";
 import type { EmbeddedImage } from "./images";
 
@@ -63,6 +70,12 @@ export type FormPdfProps = {
   unit: PdfUnit;
   client: PdfParty;
   nextOfKin: PdfParty | null;
+  jointApplicants?: Array<{
+    clientId?: string;
+    client: PdfParty;
+    nextOfKin: PdfParty | null;
+    photo?: EmbeddedImage | null;
+  }>;
   photo: EmbeddedImage | null;
   kinPhoto?: EmbeddedImage | null;
   payment: {
@@ -107,29 +120,21 @@ function fillBlank(value: string | undefined, width = 20) {
 }
 
 export function enclosureLines(
-  content: typeof BOOKING_FORM_CONTENT.enclosure,
+  _content: typeof BOOKING_FORM_CONTENT.enclosure,
   enclosure?: PdfEnclosure,
 ) {
   const rawAmount = enclosure?.amount?.trim();
   const amount = rawAmount
-    ? rawAmount.startsWith("Rs")
-      ? rawAmount.replace(/^Rs\.?\s*/, "")
-      : rawAmount
-    : fillBlank(undefined, 20);
-  const mode = enclosure?.mode?.trim() || "Cash/Cheque/Pay Order";
-  const reference = fillBlank(enclosure?.reference, 18);
-  const dated = fillBlank(enclosure?.date, 18);
-  const bank = fillBlank(enclosure?.bank, 18);
+    ? rawAmount.replace(/^Rs\.?\s*/, "")
+    : fillBlank(undefined, 27);
+  const mode = enclosure?.mode?.trim() || "Cash / Cheque / Pay order / Bank transfer";
+  const reference = fillBlank(enclosure?.reference, 23);
+  const dated = fillBlank(enclosure?.date, 27);
+  const bank = fillBlank(enclosure?.bank, 23);
   return [
-    content[0]
-      .replace("Rs.___________________________", `Rs. ${amount}`)
-      .replace(
-        "Cash/Cheque/Pay Order No._______________________",
-        `${mode} No. ${reference}`,
-      ),
-    content[1]
-      .replace("Dated: ___________________________", `Dated: ${dated}`)
-      .replace("drawn on ______________________", `drawn on ${bank}`),
+    `Enclosed with this application is Rs. ${amount} towards booking of the above unit.`,
+    `Mode of payment: ${mode}. Instrument / receipt no.: ${reference}.`,
+    `Date: ${dated}. Bank: ${bank}.`,
   ];
 }
 
@@ -152,111 +157,219 @@ export function legalPdfPlainText(props: {
     props.registrationNo,
   ].join("\n");
 }
-
 function PageFooter({
   applicationFormNo,
   unitCode,
-  printDate,
 }: {
   applicationFormNo: string;
   unitCode: string;
-  printDate?: Date | string;
 }) {
   return (
-    <View style={pdfStyles.footer} fixed>
+    <View style={pdfStyles.docFooter} fixed>
+      <Text>
+        Sardar's Mall · {applicationFormNo} · Unit {unitCode}
+      </Text>
       <Text
         render={({ pageNumber, totalPages }) => `Page ${pageNumber} of ${totalPages}`}
       />
-      <Text>{`${applicationFormNo} • Unit ${unitCode}`}</Text>
-      <Text>{`Print Date: ${dateLabel(printDate || new Date())}`}</Text>
-      <Text>{COMPANY_LEGAL_NAME}</Text>
     </View>
   );
 }
 
-function PhotoBox({
-  image,
-  styleBox,
-  styleImage,
-  placeholder,
-}: {
-  image?: EmbeddedImage | null;
-  styleBox: typeof pdfStyles.photoBox;
-  styleImage: typeof pdfStyles.photo;
-  placeholder?: string;
-}) {
-  return (
-    <View style={styleBox}>
-      {image ? (
-        <Image src={image.dataUrl} style={styleImage} />
-      ) : (
-        <Text style={pdfStyles.photoPlaceholder}>{placeholder ?? "AFFIX PHOTO"}</Text>
-      )}
-    </View>
-  );
+function displayOrBlank(value?: string | null) {
+  const trimmed = value?.trim();
+  return trimmed ? trimmed : " ";
 }
 
-function GridField({
+function keepCode(value: string) {
+  // Inter has no non-breaking hyphen. An en dash stays in the font and does not
+  // split "SM-GF-…" onto two lines the way a hyphen-minus does.
+  return value.replace(/-/g, "\u2013");
+}
+
+function percentOf(part: bigint, whole: bigint): number | null {
+  if (whole <= 0n || part <= 0n) return null;
+  const basisPoints = (part * 10000n + whole / 2n) / whole;
+  return Number(basisPoints) / 100;
+}
+
+function LinedField({
   label,
   value,
-  style,
-  isPrice,
-  isMono,
+  strong,
 }: {
   label: string;
   value: string;
-  style?: React.ComponentProps<typeof View>["style"];
-  isPrice?: boolean;
-  isMono?: boolean;
+  strong?: boolean;
 }) {
   return (
-    <View style={[{ flex: 1, minWidth: "30%" }, style]}>
-      <Text style={pdfStyles.fieldLabel}>{label}</Text>
-      <Text
-        style={
-          isPrice
-            ? pdfStyles.fieldValuePrice
-            : isMono
-              ? pdfStyles.fieldValueBold
-              : pdfStyles.fieldValue
-        }
-      >
-        {value || "—"}
+    <View style={pdfStyles.linedField}>
+      <Text style={pdfStyles.linedLabel}>{label}</Text>
+      <Text style={strong ? pdfStyles.linedValueStrong : pdfStyles.linedValue}>
+        {displayOrBlank(value)}
       </Text>
     </View>
   );
 }
 
-function AppendixItem({ title, image }: { title: string; image?: EmbeddedImage | null }) {
+function LinedRow({ children }: { children: React.ReactNode }) {
+  return <View style={pdfStyles.linedRow}>{children}</View>;
+}
+
+function SectionTitle({ children }: { children: string }) {
   return (
-    <View style={pdfStyles.appendixCard}>
-      <View style={pdfStyles.appendixCardHeader}>
-        <Text style={pdfStyles.appendixCardTitle}>{title}</Text>
-        <Text style={pdfStyles.appendixCardBadge}>
-          {image ? "VERIFIED" : "NOT ON FILE"}
-        </Text>
-      </View>
-      <View style={pdfStyles.appendixImageWrap}>
+    <View style={pdfStyles.docSectionRule} wrap={false}>
+      <Text style={pdfStyles.docSection}>{children}</Text>
+    </View>
+  );
+}
+
+function PassportSlot({
+  image,
+  caption,
+}: {
+  image?: EmbeddedImage | null;
+  caption: string;
+}) {
+  return (
+    <View style={pdfStyles.photoSlot}>
+      <View style={pdfStyles.photoDash}>
         {image ? (
-          <Image src={image.dataUrl} style={pdfStyles.appendixImage} />
+          <Image src={image.dataUrl} style={pdfStyles.photoDashImage} />
         ) : (
-          <Text style={pdfStyles.appendixPlaceholder}>No document uploaded on file</Text>
+          <Text style={pdfStyles.photoDashText}>{"Passport\nphotograph"}</Text>
         )}
       </View>
+      <Text style={pdfStyles.photoCaption}>{caption}</Text>
+    </View>
+  );
+}
+
+function PartyLines({ party }: { party: PdfParty }) {
+  const relation = party.relationPrefix || "S/O";
+  return (
+    <View style={{ flex: 1, minWidth: 0 }}>
+      <LinedRow>
+        <LinedField label="Full Name" value={party.name} />
+        <LinedField
+          label={`Father / Husband (${relation})`}
+          value={party.relationName ?? ""}
+        />
+      </LinedRow>
+      <LinedRow>
+        <LinedField label="CNIC Number" value={party.cnic} />
+        <LinedField label="Mobile Contact" value={party.phone} />
+      </LinedRow>
+      <LinedRow>
+        <LinedField label="Email Address" value={party.email ?? ""} />
+        <LinedField
+          label="Office / Secondary Phone"
+          value={party.phoneOffice || party.mobile2 || ""}
+        />
+      </LinedRow>
+      <LinedRow>
+        <LinedField
+          label="Residential Address"
+          value={party.residentialAddress || party.address}
+        />
+        <LinedField
+          label="Postal / Mailing Address"
+          value={party.postalAddress || party.address}
+        />
+      </LinedRow>
+    </View>
+  );
+}
+
+function SignBox({ title, caption }: { title: string; caption: string }) {
+  return (
+    <View style={pdfStyles.pairBox}>
+      <View style={pdfStyles.pairRule} />
+      <Text style={pdfStyles.pairTitle}>{title}</Text>
+      <Text style={pdfStyles.pairCaption}>{caption}</Text>
+    </View>
+  );
+}
+
+function OfficeBox({ title, caption }: { title: string; caption: string }) {
+  return (
+    <View style={pdfStyles.pairBox}>
+      <View style={pdfStyles.pairRule} />
+      <Text style={pdfStyles.pairTitle}>{title}</Text>
+      <Text style={pdfStyles.pairCaption}>{caption}</Text>
+    </View>
+  );
+}
+
+function BulletNote({ children }: { children: string }) {
+  return (
+    <View style={pdfStyles.bulletRow} wrap={false}>
+      <View style={pdfStyles.bulletMark} />
+      <Text style={pdfStyles.bulletText}>{children}</Text>
+    </View>
+  );
+}
+
+const EMPTY_PARTY: PdfParty = {
+  name: "",
+  relationPrefix: "S/O",
+  relationName: "",
+  cnic: "",
+  phone: "",
+  address: "",
+};
+
+function AppendixCard({
+  title,
+  name,
+  cnic,
+  image,
+  emptyLabel,
+}: {
+  title: string;
+  name?: string;
+  cnic?: string;
+  image?: EmbeddedImage | null;
+  emptyLabel: string;
+}) {
+  return (
+    <View style={pdfStyles.idCard} wrap={false}>
+      <Text style={pdfStyles.idCardTitle}>{title}</Text>
+      <View style={pdfStyles.idFrame}>
+        {image ? (
+          <Image src={image.dataUrl} style={pdfStyles.idImage} />
+        ) : (
+          <Text style={pdfStyles.photoDashText}>
+            {`${emptyLabel}\n${cnic?.trim() || ""}`}
+          </Text>
+        )}
+      </View>
+      <Text style={pdfStyles.idStatus}>
+        {`Holder: ${name?.trim() || "—"}  ·  Status: ${image ? "On file" : "Not on file"}`}
+      </Text>
     </View>
   );
 }
 
 export function FormalFormPdf(props: FormPdfProps) {
   const isBooking = props.kind === "booking";
-  const title = isBooking ? "BOOKING APPLICATION FORM" : "SALE APPLICATION FORM";
-  const filledEnclosure = enclosureLines(BOOKING_FORM_CONTENT.enclosure, props.enclosure);
-  const relationLabel = props.client.relationPrefix || "S/O";
+  const title = isBooking ? "Booking Application Form" : "Sale Application Form";
+  const extraApplicants = props.jointApplicants ?? [];
+  const nominee = props.nextOfKin;
   const hasInstallments = Boolean(props.installments && props.installments.length > 0);
+  const formNo = keepCode(tidyDocumentCode(props.applicationFormNo));
+  const registrationNo = keepCode(tidyDocumentCode(props.registrationNo));
+  const unitCode = keepCode(props.unit.unitCode);
+  const jointSlots =
+    extraApplicants.length > 0
+      ? extraApplicants
+      : [{ client: EMPTY_PARTY, nextOfKin: null, photo: null }];
 
-  const netPriceNum = parseFloat(props.payment.netPrice) || 0;
-  const downPaymentNum = parseFloat(props.payment.downPayment || "0") || 0;
-  const balanceNum = Math.max(0, netPriceNum - downPaymentNum);
+  const netPrice = parseDecimal(props.payment.netPrice || "0");
+  const downPayment = parseDecimal(props.payment.downPayment || "0");
+  const balance = netPrice > downPayment ? netPrice - downPayment : 0n;
+  const balancePkr = formatDecimal(balance);
+  const downPct = props.payment.downPayment ? percentOf(downPayment, netPrice) : null;
   const pricingArea = effectivePricingArea(
     props.unit.grossAreaSqft,
     props.unit.netAreaSqft || "0",
@@ -267,10 +380,71 @@ export function FormalFormPdf(props: FormPdfProps) {
     areaSqft: pricingArea,
     listRatePerSqftPkr: props.unit.ratePerSqftPkr,
   });
+  const rateValue =
+    pricingSummary.discountedRatePerSqftPkr ?? pricingSummary.baseRatePerSqftPkr;
+  const scheduleSummary = summarizeSchedule({
+    plan: props.payment.plan,
+    installments: props.installments ?? [],
+    balancePkr,
+  });
+  const balloonCount = (props.installments ?? []).filter((row) => {
+    const type = row.type?.toUpperCase();
+    return type === "BALLOON" || /balloon/i.test(row.label ?? "");
+  }).length;
+  const planName = planTitle(props.payment.plan);
+  const installmentLabel = planName === "—" ? "Installments" : `${planName} Installments`;
+  const applicantFront = props.appendix.clientFront ?? null;
+  const applicantBack = props.appendix.clientBack ?? null;
+  const sameImage = (a?: EmbeddedImage | null, b?: EmbeddedImage | null) =>
+    Boolean(a && b && a.dataUrl === b.dataUrl);
+  const nomineeFront =
+    nominee &&
+    !sameImage(props.appendix.kinFront, applicantFront) &&
+    !sameImage(props.appendix.kinFront, applicantBack)
+      ? (props.appendix.kinFront ?? null)
+      : null;
+  const nomineeBack =
+    nominee &&
+    !sameImage(props.appendix.kinBack, applicantFront) &&
+    !sameImage(props.appendix.kinBack, applicantBack) &&
+    !sameImage(props.appendix.kinBack, nomineeFront)
+      ? (props.appendix.kinBack ?? null)
+      : null;
 
-  const totalScheduledInstallments = (props.installments ?? []).reduce(
-    (sum, inst) => sum + (parseFloat(inst.amount) || 0),
-    0,
+  let section = 1;
+  const unitSection = section++;
+  const applicantSection = section++;
+  const nomineeSection = nominee ? section++ : null;
+  const jointSection = section++;
+  const enclosureSection = section++;
+  const officeSection = section++;
+
+  const closing = (
+    <View style={pdfStyles.execGrid} wrap={false}>
+      <View style={pdfStyles.execCell}>
+        <View style={pdfStyles.pairRule} />
+        <Text style={pdfStyles.pairTitle}>Signature of Applicant 1</Text>
+        <Text style={pdfStyles.pairCaption}>{props.client.name}</Text>
+      </View>
+      <View style={pdfStyles.execCell}>
+        <View style={pdfStyles.pairRule} />
+        <Text style={pdfStyles.pairTitle}>Signature of Applicant 2</Text>
+        <Text style={pdfStyles.pairCaption}>
+          {extraApplicants[0]?.client.name?.trim() || "(If applicable)"}
+        </Text>
+      </View>
+      <View style={[pdfStyles.execCell, { alignItems: "center" }]}>
+        <View style={[pdfStyles.photoDash, { width: 54, height: 42 }]}>
+          <Text style={pdfStyles.photoDashText}>{"Thumb\nimpression"}</Text>
+        </View>
+        <Text style={pdfStyles.pairCaption}>Applicant 1</Text>
+      </View>
+      <View style={pdfStyles.execCell}>
+        <View style={pdfStyles.pairRule} />
+        <Text style={pdfStyles.pairTitle}>Authorized Signatory</Text>
+        <Text style={pdfStyles.pairCaption}>{COMPANY_LEGAL_NAME}</Text>
+      </View>
+    </View>
   );
 
   return (
@@ -279,816 +453,508 @@ export function FormalFormPdf(props: FormPdfProps) {
       author={COMPANY_LEGAL_NAME}
       subject={`Unit ${props.unit.unitCode} Allotment Application`}
     >
-      {/* PAGE 1: MASTER APPLICATION & ALLOTMENT FORM */}
       <Page size="A4" style={pdfStyles.page}>
-        {/* Header */}
-        <View style={pdfStyles.headerRow}>
-          <View
-            style={{
-              flex: 1,
-              flexDirection: "row",
-              alignItems: "flex-start",
-              marginRight: 10,
-            }}
-          >
-            <Image src={SARDARS_MALL_MARK_DATA_URL} style={pdfStyles.brandLogo} />
-            <View style={{ flex: 1 }}>
-              <Text style={pdfStyles.company}>SARDAR'S MALL</Text>
-              <Text style={pdfStyles.subtitle}>
-                A Premier Project by {COMPANY_LEGAL_NAME}
+        <View style={pdfStyles.mastheadBrand}>
+          <Image src={SARDARS_MALL_MARK_DATA_URL} style={pdfStyles.brandLogo} />
+          <View style={{ flex: 1 }}>
+            <Text style={pdfStyles.mastheadName}>Sardar's Mall</Text>
+            <Text style={pdfStyles.mastheadBy}>by {COMPANY_LEGAL_NAME}</Text>
+          </View>
+          <View>
+            <Text style={pdfStyles.docTitle}>{title}</Text>
+            <Text style={pdfStyles.docSubtitle}>Commercial Unit Allotment</Text>
+          </View>
+        </View>
+        <View style={pdfStyles.docRule} />
+        <View style={pdfStyles.headerMetaBox}>
+          <View style={pdfStyles.headerMetaItem}>
+            <Text style={pdfStyles.headerMetaLabel}>Serial No.</Text>
+            <Text style={pdfStyles.headerMetaValue}>{String(props.serialNo)}</Text>
+          </View>
+          <View style={[pdfStyles.headerMetaItem, pdfStyles.headerMetaItemWide]}>
+            <Text style={pdfStyles.headerMetaLabel}>Application Form No.</Text>
+            <Text style={pdfStyles.headerMetaValue}>{keepCode(formNo)}</Text>
+          </View>
+          <View style={[pdfStyles.headerMetaItem, pdfStyles.headerMetaItemWide]}>
+            <Text style={pdfStyles.headerMetaLabel}>Registration No.</Text>
+            <Text style={pdfStyles.headerMetaValue}>{keepCode(registrationNo)}</Text>
+          </View>
+          <View style={[pdfStyles.headerMetaItem, pdfStyles.headerMetaItemLast]}>
+            <Text style={pdfStyles.headerMetaLabel}>
+              {props.kind === "sale" ? "Sale Date" : "Booking Date"}
+            </Text>
+            <Text style={pdfStyles.headerMetaValue}>{dateLabel(props.date)}</Text>
+          </View>
+        </View>
+        <View style={[pdfStyles.docRule, { marginTop: 2 }]} />
+
+        <SectionTitle>{`${unitSection}. Unit Specifications & Pricing`}</SectionTitle>
+        <Text style={pdfStyles.docSubhead}>Unit Details & Consideration Summary</Text>
+        <LinedRow>
+          <LinedField
+            label="Unit Unique No."
+            value={keepCode(
+              formatUnitDisplayCode(props.unit.unitCode, props.unit.categoryName),
+            )}
+          />
+          <LinedField label="Floor Level" value={props.unit.floorName} />
+          <LinedField label="Property Category" value={props.unit.categoryName} />
+        </LinedRow>
+        <LinedRow>
+          <LinedField
+            label="Gross Area"
+            value={formatPdfArea(props.unit.grossAreaSqft || props.unit.netAreaSqft)}
+          />
+          <LinedField
+            label="Rate per sq. ft."
+            value={rateValue ? formatPdfRs(rateValue) : "—"}
+          />
+          <LinedField
+            label="Total Unit Price"
+            value={formatPdfRs(props.payment.netPrice)}
+            strong
+          />
+        </LinedRow>
+        <LinedRow>
+          <LinedField
+            label={
+              downPct != null
+                ? `Down Payment Amount (${downPct}%)`
+                : "Down Payment Amount"
+            }
+            value={
+              props.payment.downPayment ? formatPdfRs(props.payment.downPayment) : "—"
+            }
+            strong
+          />
+          <LinedField
+            label={
+              balloonCount > 0
+                ? `Annual Balloon Payments (${balloonCount} ×)`
+                : "Annual Balloon Payments"
+            }
+            value={
+              props.payment.balloonTotalAmount &&
+              Number(props.payment.balloonTotalAmount) > 0
+                ? formatPdfRs(props.payment.balloonTotalAmount)
+                : "None"
+            }
+          />
+          <LinedField
+            label="On Possession Amount"
+            value={
+              props.payment.possessionAmount && Number(props.payment.possessionAmount) > 0
+                ? formatPdfRs(props.payment.possessionAmount)
+                : "None"
+            }
+          />
+        </LinedRow>
+        <LinedRow>
+          <LinedField label="Payment Plan Structure" value={planName} />
+          <LinedField
+            label={installmentLabel}
+            value={
+              props.payment.installmentCount
+                ? String(props.payment.installmentCount)
+                : "—"
+            }
+          />
+          <LinedField
+            label="Balance Due After Down Payment"
+            value={formatPdfRs(balancePkr)}
+          />
+        </LinedRow>
+        {props.payment.postPossessionAmount &&
+        Number(props.payment.postPossessionAmount) > 0 ? (
+          <LinedRow>
+            <LinedField
+              label="Post-Possession Amount"
+              value={
+                props.payment.postPossessionDueDate
+                  ? `${formatPdfRs(props.payment.postPossessionAmount)} (${dateLabel(props.payment.postPossessionDueDate)})`
+                  : formatPdfRs(props.payment.postPossessionAmount)
+              }
+            />
+            <LinedField label=" " value=" " />
+            <LinedField label=" " value=" " />
+          </LinedRow>
+        ) : null}
+        {props.payment.surchargeAmount && Number(props.payment.surchargeAmount) > 0 ? (
+          <LinedRow>
+            <LinedField
+              label="Overdue Surcharge"
+              value={formatPdfRs(props.payment.surchargeAmount)}
+            />
+            <LinedField label=" " value=" " />
+            <LinedField label=" " value=" " />
+          </LinedRow>
+        ) : null}
+
+        <View wrap={false}>
+          <SectionTitle>{`${applicantSection}. Applicant Particulars`}</SectionTitle>
+          <View style={pdfStyles.personRow}>
+            <PartyLines party={props.client} />
+            <PassportSlot image={props.photo} caption="Applicant 1" />
+          </View>
+        </View>
+
+        {nominee && nomineeSection != null ? (
+          <>
+            <SectionTitle>{`${nomineeSection}. Next of Kin / Nominee Particulars`}</SectionTitle>
+            <LinedRow>
+              <LinedField label="Nominee Name" value={nominee.name} />
+              <LinedField
+                label={`Father / Husband (${nominee.relationPrefix || "S/O"})`}
+                value={nominee.relationName ?? ""}
+              />
+              <LinedField label="Relationship" value={nominee.relation ?? ""} />
+            </LinedRow>
+            <LinedRow>
+              <LinedField label="Nominee CNIC" value={nominee.cnic} />
+              <LinedField label="Contact Number" value={nominee.phone} />
+              <LinedField label="Nominee Address" value={nominee.address || "—"} />
+            </LinedRow>
+          </>
+        ) : null}
+
+        {jointSlots.map((party, index) => (
+          <View key={`joint-${index}`} wrap={false}>
+            <SectionTitle>
+              {index === 0
+                ? `${jointSection}. Joint Applicant 2 Particulars (If Applicable)`
+                : `Joint Applicant ${index + 2} Particulars`}
+            </SectionTitle>
+            <View style={pdfStyles.personRow}>
+              <PartyLines party={party.client} />
+              <PassportSlot image={party.photo} caption={`Applicant ${index + 2}`} />
+            </View>
+            {party.nextOfKin ? (
+              <View style={{ marginTop: 2 }}>
+                <Text
+                  style={pdfStyles.docSubhead}
+                >{`Nominee of applicant ${index + 2}`}</Text>
+                <LinedRow>
+                  <LinedField label="Nominee Name" value={party.nextOfKin.name} />
+                  <LinedField
+                    label={`Father / Husband (${party.nextOfKin.relationPrefix || "S/O"})`}
+                    value={party.nextOfKin.relationName ?? ""}
+                  />
+                  <LinedField
+                    label="Relationship"
+                    value={party.nextOfKin.relation ?? ""}
+                  />
+                </LinedRow>
+              </View>
+            ) : null}
+          </View>
+        ))}
+
+        <View wrap={false}>
+          <SectionTitle>{`${enclosureSection}. Payment Enclosure & Booking Undertaking`}</SectionTitle>
+          <View style={pdfStyles.declareBar}>
+            {BOOKING_FORM_CONTENT.declaration.map((item, index) => (
+              <Text key={item} style={pdfStyles.declareLine}>
+                {`${index + 1}. ${item}`}
               </Text>
-              <Text style={pdfStyles.title}>{title}</Text>
-              <View style={pdfStyles.headerMetaBox}>
-                <View style={pdfStyles.headerMetaItem}>
-                  <Text style={pdfStyles.headerMetaLabel}>Serial No</Text>
-                  <Text style={pdfStyles.headerMetaValue}>{String(props.serialNo)}</Text>
-                </View>
-                <View style={pdfStyles.headerMetaItem}>
-                  <Text style={pdfStyles.headerMetaLabel}>Application Form No</Text>
-                  <Text style={pdfStyles.headerMetaValue}>{props.applicationFormNo}</Text>
-                </View>
-                <View style={pdfStyles.headerMetaItem}>
-                  <Text style={pdfStyles.headerMetaLabel}>Registration No</Text>
-                  <Text style={pdfStyles.headerMetaValue}>{props.registrationNo}</Text>
-                </View>
-                <View style={pdfStyles.headerMetaItem}>
-                  <Text style={pdfStyles.headerMetaLabel}>
-                    {props.kind === "sale" ? "Sale Date" : "Booking Date"}
+            ))}
+            <View style={pdfStyles.encloseRow}>
+              <Text style={[pdfStyles.encloseText, { marginRight: 14 }]}>
+                {"Amount Enclosed: "}
+                <Text style={pdfStyles.encloseStrong}>
+                  {props.enclosure?.amount?.trim() || "—"}
+                </Text>
+              </Text>
+              <Text style={[pdfStyles.encloseText, { marginRight: 14 }]}>
+                {"Payment Mode: "}
+                <Text style={pdfStyles.encloseStrong}>
+                  {props.enclosure?.mode?.trim() || "—"}
+                </Text>
+              </Text>
+              <View style={{ flex: 1, flexDirection: "row", alignItems: "flex-end" }}>
+                <Text style={pdfStyles.encloseText}>Instrument / Receipt No.</Text>
+                {props.enclosure?.reference?.trim() ? (
+                  <Text style={pdfStyles.encloseStrong}>
+                    {` ${props.enclosure.reference.trim()}`}
                   </Text>
-                  <Text style={pdfStyles.headerMetaValue}>{dateLabel(props.date)}</Text>
-                </View>
+                ) : (
+                  <View style={pdfStyles.encloseLine} />
+                )}
+              </View>
+            </View>
+            <View style={pdfStyles.encloseRow}>
+              <Text style={[pdfStyles.encloseText, { marginRight: 18 }]}>
+                {"Date: "}
+                <Text style={pdfStyles.encloseStrong}>
+                  {props.enclosure?.date?.trim() || "—"}
+                </Text>
+              </Text>
+              <View style={{ flex: 1, flexDirection: "row", alignItems: "flex-end" }}>
+                <Text style={pdfStyles.encloseText}>Drawn on / Bank</Text>
+                {props.enclosure?.bank?.trim() ? (
+                  <Text style={pdfStyles.encloseStrong}>
+                    {` ${props.enclosure.bank.trim()}`}
+                  </Text>
+                ) : (
+                  <View style={pdfStyles.encloseLine} />
+                )}
               </View>
             </View>
           </View>
-          <PhotoBox
-            image={props.photo}
-            styleBox={pdfStyles.photoBox}
-            styleImage={pdfStyles.photo}
-            placeholder="AFFIX PASSPORT PHOTOGRAPH"
-          />
+          <View style={pdfStyles.pairGrid}>
+            <SignBox
+              title="Signature of Applicant 1"
+              caption={`${props.client.name} · CNIC: ${props.client.cnic}`}
+            />
+            <SignBox
+              title="Signature of Applicant 2 (If Applicable)"
+              caption={
+                extraApplicants[0]?.client.cnic?.trim()
+                  ? `${extraApplicants[0].client.name} · CNIC: ${extraApplicants[0].client.cnic}`
+                  : "CNIC:"
+              }
+            />
+          </View>
         </View>
 
-        {/* Section 1: Unit Specifications & Pricing */}
-        <View style={pdfStyles.card}>
-          <View style={pdfStyles.cardHeader}>
-            <Text style={pdfStyles.cardHeaderTitle}>
-              1. Unit Specifications & Pricing
-            </Text>
-            <Text style={pdfStyles.cardHeaderBadge}>Allotment Reference</Text>
+        <View wrap={false}>
+          <SectionTitle>
+            {`${officeSection}. For Office Use Only — Verification & Approvals`}
+          </SectionTitle>
+          <View style={pdfStyles.officeGrid}>
+            <OfficeBox title="Prepared By" caption="Accountant" />
+            <OfficeBox title="Reviewed By" caption="Director Operations" />
+            <OfficeBox title="Approved By" caption="Chief Executive" />
           </View>
-          <View style={pdfStyles.cardBody}>
-            <View style={pdfStyles.fieldRow}>
-              <GridField
-                label="Unit Unique No"
-                value={formatUnitDisplayCode(
-                  props.unit.unitCode,
-                  props.unit.categoryName,
-                )}
-                isMono
+        </View>
+
+        {isBooking && hasInstallments ? (
+          <View>
+            <SectionTitle>Payment Plan & Installment Schedule</SectionTitle>
+            <LinedRow>
+              <LinedField label="Application Form No." value={formNo} />
+              <LinedField label="Unit Unique No." value={unitCode} />
+              <LinedField label="Applicant Name" value={props.client.name} />
+            </LinedRow>
+            <LinedRow>
+              <LinedField
+                label="Total Unit Price"
+                value={formatPdfRs(props.payment.netPrice)}
+                strong
               />
-              <GridField label="Floor Level" value={props.unit.floorName} />
-              <GridField label="Property Category" value={props.unit.categoryName} />
-            </View>
-            <View style={pdfStyles.fieldRow}>
-              <GridField
-                label="Gross Area (Sq Ft)"
-                value={`${props.unit.grossAreaSqft || props.unit.netAreaSqft || "—"} sft`}
-              />
-              <GridField
-                label="Rate / Sq Ft"
+              <LinedField
+                label="Down Payment"
                 value={
-                  (pricingSummary.discountedRatePerSqftPkr ??
-                  pricingSummary.baseRatePerSqftPkr)
-                    ? formatPkr(
-                        (pricingSummary.discountedRatePerSqftPkr ??
-                          pricingSummary.baseRatePerSqftPkr)!,
-                      )
-                    : "—"
+                  props.payment.downPayment ? formatPdfRs(props.payment.downPayment) : "—"
                 }
+                strong
               />
-              <GridField
-                label="Total Unit Price (PKR)"
-                value={formatPkr(props.payment.netPrice)}
-                isPrice
-              />
-            </View>
-            <View style={[pdfStyles.fieldRow, { marginBottom: 0 }]}>
-              <GridField
-                label="Down Payment Amount"
-                value={
-                  props.payment.downPayment ? formatPkr(props.payment.downPayment) : "—"
-                }
-                isPrice
-                style={{ minWidth: "22%" }}
-              />
-              {props.payment.postPossessionAmount &&
-              Number(props.payment.postPossessionAmount) > 0 ? (
-                <GridField
-                  label="Post-Possession Amount"
-                  value={
-                    props.payment.postPossessionDueDate
-                      ? `${formatPkr(props.payment.postPossessionAmount)} (${dateLabel(props.payment.postPossessionDueDate)})`
-                      : formatPkr(props.payment.postPossessionAmount)
-                  }
-                  isPrice
-                  style={{ minWidth: "22%" }}
-                />
-              ) : (
-                <GridField
-                  label="Annual Balloon Payments"
-                  value={
-                    props.payment.balloonTotalAmount &&
-                    Number(props.payment.balloonTotalAmount) > 0
-                      ? formatPkr(props.payment.balloonTotalAmount)
-                      : "None"
-                  }
-                  isPrice
-                  style={{ minWidth: "22%" }}
-                />
-              )}
-              <GridField
-                label="On Possession Amount"
+              <LinedField
+                label="On Possession"
                 value={
                   props.payment.possessionAmount &&
                   Number(props.payment.possessionAmount) > 0
-                    ? formatPkr(props.payment.possessionAmount)
+                    ? formatPdfRs(props.payment.possessionAmount)
                     : "None"
                 }
-                isPrice
-                style={{ minWidth: "22%" }}
               />
-              <GridField
-                label="Payment Plan Structure"
-                value={
-                  props.payment.plan
-                    ? props.payment.plan.replace(/_/g, " ")
-                    : "Standard Plan"
-                }
-                style={{ minWidth: "22%" }}
-              />
-            </View>
-            {Boolean(
-              props.payment.surchargeAmount && Number(props.payment.surchargeAmount) > 0,
-            ) && (
-              <View style={[pdfStyles.fieldRow, { marginTop: 4, marginBottom: 0 }]}>
-                <GridField
-                  label="Overdue Surcharge"
-                  value={formatPkr(props.payment.surchargeAmount!)}
-                  isPrice
-                />
-              </View>
-            )}
-          </View>
-        </View>
-
-        {/* Section 2: Applicant Particulars */}
-        <View style={pdfStyles.card}>
-          <View style={pdfStyles.cardHeader}>
-            <Text style={pdfStyles.cardHeaderTitle}>2. Applicant Particulars</Text>
-            <Text style={pdfStyles.cardHeaderBadge}>Primary Allottee</Text>
-          </View>
-          <View style={pdfStyles.cardBody}>
-            <View style={pdfStyles.fieldRow}>
-              <GridField label="Full Name" value={props.client.name} />
-              <GridField
-                label={`Father / Husband (${relationLabel})`}
-                value={props.client.relationName ?? ""}
-              />
-              <GridField label="CNIC Number" value={props.client.cnic} isMono />
-            </View>
-            <View style={pdfStyles.fieldRow}>
-              <GridField label="Mobile Contact" value={props.client.phone} isMono />
-              <GridField
-                label="Office / Secondary Phone"
-                value={props.client.phoneOffice || props.client.mobile2 || "—"}
-              />
-              <GridField label="Email Address" value={props.client.email ?? ""} />
-            </View>
-            <View style={[pdfStyles.fieldRow, { marginBottom: 0 }]}>
-              <GridField
-                label="Residential Address"
-                value={props.client.residentialAddress || props.client.address}
-                style={{ flex: 1 }}
-              />
-              <GridField
-                label="Postal / Mailing Address"
-                value={props.client.postalAddress || props.client.address}
-                style={{ flex: 2 }}
-              />
-            </View>
-          </View>
-        </View>
-
-        {/* Section 3: Next of Kin / Nominee */}
-        {props.nextOfKin ? (
-          <View style={pdfStyles.card}>
-            <View style={pdfStyles.cardHeader}>
-              <Text style={pdfStyles.cardHeaderTitle}>
-                3. Next of Kin / Nominee Particulars
+              <LinedField label="Balance Due" value={formatPdfRs(balancePkr)} />
+            </LinedRow>
+            <View style={pdfStyles.planNote}>
+              <Text style={pdfStyles.planNoteText}>
+                {scheduleSummary.sentence}
+                {scheduleSummary.roundingNote ? ` ${scheduleSummary.roundingNote}` : ""}
               </Text>
-              <Text style={pdfStyles.cardHeaderBadge}>Succession Nominee</Text>
             </View>
-            <View
-              style={[pdfStyles.cardBody, { flexDirection: "row", alignItems: "center" }]}
-            >
-              <View style={{ flex: 1 }}>
-                <View style={pdfStyles.fieldRow}>
-                  <GridField label="Nominee Name" value={props.nextOfKin.name} />
-                  <GridField
-                    label={`Relation / Prefix (${props.nextOfKin.relationPrefix || "S/O"})`}
-                    value={props.nextOfKin.relationName ?? ""}
-                  />
-                  <GridField
-                    label="Relationship"
-                    value={props.nextOfKin.relation ?? ""}
-                  />
+
+            <View break style={{ marginTop: 8 }}>
+              <View style={pdfStyles.schedHead}>
+                <Text style={[pdfStyles.schedTh, { width: 36 }]}>#</Text>
+                <Text style={[pdfStyles.schedTh, { width: 92 }]}>Due Date</Text>
+                <Text style={[pdfStyles.schedTh, { width: 227 }]}>
+                  Milestone Description
+                </Text>
+                <Text style={[pdfStyles.schedTh, { width: 110, textAlign: "right" }]}>
+                  Amount (PKR)
+                </Text>
+                <Text style={[pdfStyles.schedTh, { width: 66, textAlign: "right" }]}>
+                  Status
+                </Text>
+              </View>
+              {props.installments!.map((inst, index) => {
+                const description =
+                  inst.label ||
+                  (inst.type === "BALLOON"
+                    ? `Balloon Payment #${inst.seq}`
+                    : inst.type === "POSSESSION"
+                      ? "Possession Payment"
+                      : inst.type === "POST_POSSESSION"
+                        ? "Post-Possession Payment"
+                        : `Installment #${inst.seq}`);
+                const status =
+                  inst.status === "PAID"
+                    ? "Paid"
+                    : inst.status === "OVERDUE"
+                      ? "Overdue"
+                      : inst.status === "PARTIAL"
+                        ? "Partial"
+                        : "Pending";
+                return (
+                  <View
+                    key={`${inst.seq}-${index}`}
+                    style={pdfStyles.schedRow}
+                    wrap={false}
+                  >
+                    <Text style={[pdfStyles.schedTd, { width: 36 }]}>{inst.seq}</Text>
+                    <Text style={[pdfStyles.schedTd, { width: 92 }]}>
+                      {dateLabel(inst.dueDate)}
+                    </Text>
+                    <Text style={[pdfStyles.schedTd, { width: 227 }]}>{description}</Text>
+                    <Text style={[pdfStyles.schedTd, { width: 110, textAlign: "right" }]}>
+                      {formatPdfRs(inst.amount)}
+                    </Text>
+                    <Text style={[pdfStyles.schedTd, { width: 66, textAlign: "right" }]}>
+                      {status}
+                    </Text>
+                  </View>
+                );
+              })}
+              <View style={pdfStyles.schedTotal} wrap={false}>
+                <Text style={[pdfStyles.schedStrong, { width: 355 }]}>
+                  {`Total Scheduled Commitment (${props.installments!.length} Milestones)`}
+                </Text>
+                <Text style={[pdfStyles.schedStrong, { width: 110, textAlign: "right" }]}>
+                  {formatPdfRs(scheduleSummary.totalPkr)}
+                </Text>
+                <Text style={[pdfStyles.schedTd, { width: 66 }]}> </Text>
+              </View>
+            </View>
+
+            <View wrap={false} style={{ marginTop: 8 }}>
+              <SectionTitle>Payment Instructions & Banking Channels</SectionTitle>
+              <View style={{ flexDirection: "row", marginBottom: 6 }}>
+                {COMPANY_BANK_ACCOUNTS.map((bank) => (
+                  <View key={bank.id} style={pdfStyles.bankCol}>
+                    <Text style={pdfStyles.bankName}>{bank.bankName}</Text>
+                    <Text style={pdfStyles.bankLine}>
+                      Account Title: {bank.accountTitle}
+                    </Text>
+                    <Text style={pdfStyles.bankLine}>
+                      {`Account #: ${bank.accountNo}  ·  Branch Code: ${bank.branchCode}`}
+                    </Text>
+                    <Text style={pdfStyles.bankLine}>Branch: {bank.branch}</Text>
+                    <Text style={pdfStyles.bankLine}>IBAN: {bank.iban}</Text>
+                    {bank.swiftCode ? (
+                      <Text style={pdfStyles.bankLine}>SWIFT Code: {bank.swiftCode}</Text>
+                    ) : null}
+                  </View>
+                ))}
+              </View>
+              <BulletNote>
+                All installment payments must be deposited via crossed cheque, demand
+                draft, pay order, or bank transfer into the accounts listed above.
+              </BulletNote>
+              <BulletNote>
+                {`Please write the Unit Unique No. (${unitCode}) and Application Form No. (${formNo}) on the reverse of all payment instruments.`}
+              </BulletNote>
+              <BulletNote>
+                Cash payments are acknowledged only against an official computerized
+                system receipt issued by the Sardar's Mall accounts office.
+              </BulletNote>
+              <View style={[pdfStyles.execGrid, { marginTop: 8 }]}>
+                <View style={pdfStyles.execCell}>
+                  <View style={pdfStyles.pairRule} />
+                  <Text
+                    style={pdfStyles.pairTitle}
+                  >{`Client Signature: ${props.client.name}`}</Text>
+                  <Text
+                    style={pdfStyles.pairCaption}
+                  >{`CNIC: ${props.client.cnic}`}</Text>
                 </View>
-                <View style={[pdfStyles.fieldRow, { marginBottom: 0 }]}>
-                  <GridField label="Nominee CNIC" value={props.nextOfKin.cnic} isMono />
-                  <GridField
-                    label="Contact Number"
-                    value={props.nextOfKin.phone}
-                    isMono
-                  />
-                  <GridField
-                    label="Nominee Address"
-                    value={props.nextOfKin.address ?? "Same as applicant"}
-                  />
+                <View style={pdfStyles.execCell}>
+                  <View style={pdfStyles.pairRule} />
+                  <Text style={pdfStyles.pairTitle}>Authorized Officer / Director</Text>
+                  <Text style={pdfStyles.pairCaption}>{COMPANY_LEGAL_NAME}</Text>
                 </View>
               </View>
-              <PhotoBox
-                image={props.kinPhoto}
-                styleBox={pdfStyles.kinPhotoBox}
-                styleImage={pdfStyles.kinPhoto}
-                placeholder="KIN PHOTO"
-              />
             </View>
           </View>
         ) : null}
 
-        {/* Section 4: Declaration & Payment Enclosure */}
-        <View style={pdfStyles.card}>
-          <View style={pdfStyles.cardHeader}>
-            <Text style={pdfStyles.cardHeaderTitle}>
-              4. Payment Enclosure & Booking Undertaking
-            </Text>
-            <Text style={pdfStyles.cardHeaderBadge}>Applicant Undertaking</Text>
-          </View>
-          <View style={pdfStyles.cardBody}>
-            {BOOKING_FORM_CONTENT.declaration.map((item, index) => (
-              <Text key={item} style={pdfStyles.declarationItem}>
-                {index + 1}. {item}
-              </Text>
-            ))}
-            <View style={pdfStyles.enclosureBox}>
-              {filledEnclosure.map((line) => (
-                <Text key={line} style={pdfStyles.enclosureLine}>
-                  {line}
-                </Text>
-              ))}
-            </View>
-            <View style={[pdfStyles.signRow, { marginTop: 8, alignItems: "flex-end" }]}>
-              <View style={{ flex: 1 }}>
-                <Text style={pdfStyles.fieldValueBold}>
-                  Applicant: {props.client.name}
-                </Text>
-                <Text style={pdfStyles.fieldLabel}>
-                  {relationLabel}: {props.client.relationName ?? "—"} • Date:{" "}
-                  {dateLabel(props.date)}
-                </Text>
-              </View>
-              <View style={{ width: 180, alignItems: "flex-end" }}>
-                <View
-                  style={{
-                    borderBottomWidth: 0.5,
-                    borderBottomColor: INK,
-                    width: 170,
-                    marginBottom: 2,
-                  }}
-                />
-                <Text style={pdfStyles.signLabel}>Signature of Applicant</Text>
-              </View>
-            </View>
-          </View>
-        </View>
-
-        {/* Section 5: For Office Use Only */}
-        <View style={[pdfStyles.card, { marginBottom: 0 }]}>
-          <View style={pdfStyles.cardHeader}>
-            <Text style={pdfStyles.cardHeaderTitle}>
-              5. For Office Use Only — Verification & Approvals
-            </Text>
-            <Text style={pdfStyles.cardHeaderBadge}>Corporate Authorization</Text>
-          </View>
-          <View style={[pdfStyles.cardBody, { paddingVertical: 4 }]}>
-            <View style={pdfStyles.officeRow}>
-              <View style={pdfStyles.officeCol}>
-                <Text style={pdfStyles.officeTitle}>Prepared By</Text>
-                <View style={pdfStyles.officeLine} />
-                <Text style={pdfStyles.officeLabel}>Designation: Accountant</Text>
-              </View>
-              <View style={pdfStyles.officeCol}>
-                <Text style={pdfStyles.officeTitle}>Reviewed By</Text>
-                <View style={pdfStyles.officeLine} />
-                <Text style={pdfStyles.officeLabel}>
-                  Designation: Director Operations
-                </Text>
-              </View>
-              <View style={pdfStyles.officeCol}>
-                <Text style={pdfStyles.officeTitle}>Approved By</Text>
-                <View style={pdfStyles.officeLine} />
-                <Text style={pdfStyles.officeLabel}>Designation: CEO</Text>
-              </View>
-            </View>
-          </View>
-        </View>
-
-        <PageFooter
-          applicationFormNo={props.applicationFormNo}
-          unitCode={props.unit.unitCode}
-          printDate={props.printDate}
-        />
+        <PageFooter applicationFormNo={formNo} unitCode={unitCode} />
       </Page>
 
-      {/* PAGE 2: PAYMENT PLAN & INSTALLMENT SCHEDULE (If booking with installments) */}
-      {isBooking && hasInstallments ? (
-        <Page size="A4" style={pdfStyles.page}>
-          <View style={pdfStyles.headerRow}>
-            <View style={{ flex: 1, flexDirection: "row", alignItems: "flex-start" }}>
-              <Image src={SARDARS_MALL_MARK_DATA_URL} style={pdfStyles.brandLogo} />
-              <View>
-                <Text style={pdfStyles.company}>SARDAR'S MALL</Text>
-                <Text style={pdfStyles.subtitle}>{COMPANY_LEGAL_NAME}</Text>
-                <Text style={pdfStyles.title}>PAYMENT PLAN & INSTALLMENT SCHEDULE</Text>
-              </View>
-            </View>
-            <View style={pdfStyles.metaBlock}>
-              <Text style={pdfStyles.metaLabel}>Application Form No</Text>
-              <Text style={pdfStyles.metaValue}>{props.applicationFormNo}</Text>
-              <Text style={pdfStyles.metaLabel}>Unit Unique No</Text>
-              <Text style={pdfStyles.metaValue}>{props.unit.unitCode}</Text>
-              <Text style={pdfStyles.metaLabel}>Client Name</Text>
-              <Text style={pdfStyles.metaValue}>{props.client.name}</Text>
-            </View>
-          </View>
-
-          {/* KPI Overview Tiles */}
-          <View style={pdfStyles.kpiGrid}>
-            <View style={pdfStyles.kpiCard}>
-              <Text style={pdfStyles.kpiLabel}>Total Unit Price</Text>
-              <Text style={pdfStyles.kpiValue}>{formatPkr(props.payment.netPrice)}</Text>
-            </View>
-            <View style={pdfStyles.kpiCard}>
-              <Text style={pdfStyles.kpiLabel}>Down Payment</Text>
-              <Text style={pdfStyles.kpiValue}>
-                {props.payment.downPayment ? formatPkr(props.payment.downPayment) : "—"}
-              </Text>
-            </View>
-            {props.payment.postPossessionAmount &&
-            Number(props.payment.postPossessionAmount) > 0 ? (
-              <View style={pdfStyles.kpiCard}>
-                <Text style={pdfStyles.kpiLabel}>Post-Possession</Text>
-                <Text style={pdfStyles.kpiValue}>
-                  {formatPkr(props.payment.postPossessionAmount)}
-                </Text>
-              </View>
-            ) : (
-              <View style={pdfStyles.kpiCard}>
-                <Text style={pdfStyles.kpiLabel}>Annual Balloons</Text>
-                <Text style={pdfStyles.kpiValue}>
-                  {props.payment.balloonTotalAmount &&
-                  Number(props.payment.balloonTotalAmount) > 0
-                    ? formatPkr(props.payment.balloonTotalAmount)
-                    : "None"}
-                </Text>
-              </View>
-            )}
-            <View style={pdfStyles.kpiCard}>
-              <Text style={pdfStyles.kpiLabel}>On Possession</Text>
-              <Text style={pdfStyles.kpiValue}>
-                {props.payment.possessionAmount &&
-                Number(props.payment.possessionAmount) > 0
-                  ? formatPkr(props.payment.possessionAmount)
-                  : "None"}
-              </Text>
-            </View>
-            <View style={pdfStyles.kpiCard}>
-              <Text style={pdfStyles.kpiLabel}>Balance Due</Text>
-              <Text style={pdfStyles.kpiValue}>{formatPkr(balanceNum.toFixed(2))}</Text>
-            </View>
-            <View style={pdfStyles.kpiCard}>
-              <Text style={pdfStyles.kpiLabel}>Plan Structure</Text>
-              <Text style={pdfStyles.kpiValue}>
-                {props.payment.installmentCount
-                  ? `${props.payment.installmentCount} ${props.payment.plan?.toLowerCase() ?? "installments"}`
-                  : (props.payment.plan ?? "Standard Plan")}
-              </Text>
-            </View>
-            {props.payment.surchargeAmount &&
-            Number(props.payment.surchargeAmount) > 0 ? (
-              <View style={pdfStyles.kpiCard}>
-                <Text style={pdfStyles.kpiLabel}>Overdue Surcharge</Text>
-                <Text style={[pdfStyles.kpiValue, { color: "#991B1B" }]}>
-                  {formatPkr(props.payment.surchargeAmount)}
-                </Text>
-              </View>
-            ) : null}
-          </View>
-
-          {/* Installments Table */}
-          <View style={pdfStyles.table}>
-            <View style={pdfStyles.tableHeader}>
-              <Text style={[pdfStyles.th, { width: "10%", textAlign: "center" }]}>#</Text>
-              <Text style={[pdfStyles.th, { width: "26%" }]}>Milestone / Due Date</Text>
-              <Text style={[pdfStyles.th, { width: "24%" }]}>Schedule Type</Text>
-              <Text style={[pdfStyles.th, { width: "24%", textAlign: "right" }]}>
-                Amount (PKR)
-              </Text>
-              <Text style={[pdfStyles.th, { width: "16%", textAlign: "center" }]}>
-                Status
-              </Text>
-            </View>
-            {props.installments!.map((inst, index) => {
-              const isEven = index % 2 === 1;
-              const isPaid = inst.status?.toUpperCase() === "PAID";
-              return (
-                <View
-                  key={inst.seq}
-                  style={[
-                    pdfStyles.tableRow,
-                    isEven
-                      ? { backgroundColor: BG_LIGHT }
-                      : { backgroundColor: BG_WHITE },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      pdfStyles.td,
-                      { width: "10%", textAlign: "center", fontWeight: 700 },
-                    ]}
-                  >
-                    {inst.seq}
-                  </Text>
-                  <Text style={[pdfStyles.td, { width: "26%" }]}>
-                    {dateLabel(inst.dueDate)}
-                  </Text>
-                  <Text style={[pdfStyles.td, { width: "24%", color: MUTED }]}>
-                    {inst.label ||
-                      (inst.type === "BALLOON"
-                        ? `Balloon Payment #${inst.seq}`
-                        : inst.type === "POSSESSION"
-                          ? "Possession Payment"
-                          : inst.type === "POST_POSSESSION"
-                            ? "Post-Possession Payment"
-                            : `Installment ${String(inst.seq).padStart(2, "0")}`)}
-                  </Text>
-                  <Text
-                    style={[
-                      pdfStyles.td,
-                      { width: "24%", textAlign: "right", fontWeight: 700, color: INK },
-                    ]}
-                  >
-                    {formatPkr(inst.amount)}
-                  </Text>
-                  <View style={{ width: "16%", alignItems: "center" }}>
-                    <Text style={isPaid ? pdfStyles.statusPaid : pdfStyles.statusPending}>
-                      {inst.status}
-                    </Text>
-                  </View>
-                </View>
-              );
-            })}
-            <View style={pdfStyles.tableFooterRow}>
-              <Text
-                style={[
-                  pdfStyles.td,
-                  {
-                    width: "60%",
-                    fontWeight: 700,
-                    color: BRAND,
-                    textTransform: "uppercase",
-                  },
-                ]}
-              >
-                Total Scheduled Installments Commitment
-              </Text>
-              <Text
-                style={[
-                  pdfStyles.td,
-                  { width: "24%", textAlign: "right", fontWeight: 700, color: BRAND },
-                ]}
-              >
-                {formatPkr((totalScheduledInstallments || balanceNum).toFixed(2))}
-              </Text>
-              <Text
-                style={[
-                  pdfStyles.td,
-                  { width: "16%", textAlign: "center", color: MUTED },
-                ]}
-              >
-                {props.installments!.length} Milestones
-              </Text>
-            </View>
-          </View>
-
-          {/* Official Payment Instructions */}
-          <View style={pdfStyles.instructionBox} wrap={false}>
-            <Text style={pdfStyles.instructionTitle}>
-              Payment Instructions & Banking Channels
-            </Text>
-            <View style={{ flexDirection: "row", gap: 8, marginBottom: 5 }}>
-              {COMPANY_BANK_ACCOUNTS.map((bank) => (
-                <View
-                  key={bank.id}
-                  style={{
-                    flex: 1,
-                    backgroundColor: BG_WHITE,
-                    borderWidth: 0.6,
-                    borderColor: "#CBD5E1",
-                    borderRadius: 4,
-                    padding: 5,
-                  }}
-                >
-                  <Text
-                    style={{
-                      fontSize: 7.2,
-                      fontWeight: 700,
-                      color: BRAND,
-                      marginBottom: 2,
-                    }}
-                  >
-                    {bank.bankName}
-                  </Text>
-                  <Text style={pdfStyles.instructionText}>
-                    Acc Title:{" "}
-                    <Text style={{ fontWeight: 700 }}>{bank.accountTitle}</Text>
-                  </Text>
-                  <Text style={pdfStyles.instructionText}>
-                    Acc #: <Text style={{ fontWeight: 700 }}>{bank.accountNo}</Text> |
-                    Code: {bank.branchCode}
-                  </Text>
-                  <Text style={pdfStyles.instructionText}>Branch: {bank.branch}</Text>
-                  <Text style={pdfStyles.instructionText}>
-                    IBAN: <Text style={{ fontWeight: 700 }}>{bank.iban}</Text>
-                  </Text>
-                  {bank.swiftCode ? (
-                    <Text style={pdfStyles.instructionText}>
-                      SWIFT Code: {bank.swiftCode}
-                    </Text>
-                  ) : null}
-                </View>
-              ))}
-            </View>
-            <Text style={pdfStyles.instructionText}>
-              • All installment payments must be deposited on or before the due date via
-              Crossed Cheque, Demand Draft, Pay Order, or Bank Transfer into either of the
-              designated accounts above.
-            </Text>
-            <Text style={pdfStyles.instructionText}>
-              • Please write the Unit Unique No ({props.unit.unitCode}) and Application
-              Form No ({props.applicationFormNo}) on the reverse of all payment
-              instruments.
-            </Text>
-            <Text style={pdfStyles.instructionText}>
-              • Cash payments are acknowledged only against an official computerized
-              system receipt issued by Sardar's Mall accounts office.
-            </Text>
-          </View>
-
-          {/* Schedule Acknowledgment & Signatures */}
-          <View style={[pdfStyles.card, { marginBottom: 0, padding: 8 }]} wrap={false}>
-            <Text style={[pdfStyles.declarationItem, { marginBottom: 6 }]}>
-              I hereby acknowledge and agree to adhere strictly to the installment
-              milestone schedule outlined above and ensure timely payments as stipulated.
-            </Text>
-            <View style={[pdfStyles.signRow, { marginTop: 36 }]}>
-              <View style={{ width: 190 }}>
-                <View
-                  style={{
-                    borderBottomWidth: 0.5,
-                    borderBottomColor: INK,
-                    width: 180,
-                    marginBottom: 3,
-                  }}
-                />
-                <Text style={pdfStyles.signLabel}>
-                  Client Signature: {props.client.name}
-                </Text>
-                <Text style={pdfStyles.signSub}>CNIC: {props.client.cnic}</Text>
-              </View>
-              <View style={{ width: 190, alignItems: "flex-end" }}>
-                <View
-                  style={{
-                    borderBottomWidth: 0.5,
-                    borderBottomColor: INK,
-                    width: 180,
-                    marginBottom: 3,
-                  }}
-                />
-                <Text style={pdfStyles.signLabel}>Authorized Officer / Director</Text>
-                <Text style={pdfStyles.signSub}>{COMPANY_LEGAL_NAME}</Text>
-              </View>
-            </View>
-          </View>
-
-          <PageFooter
-            applicationFormNo={props.applicationFormNo}
-            unitCode={props.unit.unitCode}
-            printDate={props.printDate}
-          />
-        </Page>
-      ) : null}
-
-      {/* PAGE 3: TERMS AND CONDITIONS & LEGAL UNDERTAKING */}
       <Page size="A4" style={pdfStyles.page}>
-        <View style={pdfStyles.headerRow}>
-          <View style={{ flex: 1, flexDirection: "row", alignItems: "flex-start" }}>
-            <Image src={SARDARS_MALL_MARK_DATA_URL} style={pdfStyles.brandLogo} />
-            <View>
-              <Text style={pdfStyles.company}>SARDAR'S MALL</Text>
-              <Text style={pdfStyles.subtitle}>{COMPANY_LEGAL_NAME}</Text>
-              <Text style={pdfStyles.title}>
-                TERMS AND CONDITIONS & GOVERNING COVENANTS
-              </Text>
-            </View>
+        <Text style={pdfStyles.docSection}>Terms and Conditions</Text>
+        <View style={pdfStyles.docRule} />
+        <LinedRow>
+          <LinedField label="Application Form No." value={formNo} />
+          <LinedField label="Unit Unique No." value={unitCode} />
+        </LinedRow>
+        {BOOKING_FORM_CONTENT.terms.map((term, index) => (
+          <View key={term} style={pdfStyles.termLine}>
+            <Text style={pdfStyles.termNo}>{String(index + 1).padStart(2, "0")}.</Text>
+            <Text style={pdfStyles.termBody}>{term}</Text>
           </View>
-          <View style={pdfStyles.metaBlock}>
-            <Text style={pdfStyles.metaLabel}>Application Form No</Text>
-            <Text style={pdfStyles.metaValue}>{props.applicationFormNo}</Text>
-            <Text style={pdfStyles.metaLabel}>Unit Unique No</Text>
-            <Text style={pdfStyles.metaValue}>{props.unit.unitCode}</Text>
+        ))}
+        <View wrap={false}>
+          <View style={[pdfStyles.planNote, { marginTop: 4 }]}>
+            <Text style={pdfStyles.planNoteText}>
+              <Text style={{ fontWeight: 600 }}>Note: </Text>
+              {BOOKING_FORM_CONTENT.note}
+            </Text>
           </View>
-        </View>
-
-        {/* 16 Legal Terms in a 2-Column Balanced Grid */}
-        <View style={pdfStyles.termsContainer}>
-          <View style={pdfStyles.termsCol}>
-            {BOOKING_FORM_CONTENT.terms.slice(0, 8).map((term, index) => (
-              <View key={term} style={pdfStyles.termRow}>
-                <Text style={pdfStyles.termIndex}>
-                  {String(index + 1).padStart(2, "0")}.
-                </Text>
-                <Text style={pdfStyles.termText}>{term}</Text>
-              </View>
-            ))}
-          </View>
-          <View style={pdfStyles.termsCol}>
-            {BOOKING_FORM_CONTENT.terms.slice(8, 16).map((term, index) => (
-              <View key={term} style={pdfStyles.termRow}>
-                <Text style={pdfStyles.termIndex}>
-                  {String(index + 9).padStart(2, "0")}.
-                </Text>
-                <Text style={pdfStyles.termText}>{term}</Text>
-              </View>
-            ))}
-          </View>
-        </View>
-
-        {/* Highlighted Ownership Note */}
-        <View style={pdfStyles.noteBox}>
-          <Text style={pdfStyles.noteText}>
-            SPECIAL NOTICE: {BOOKING_FORM_CONTENT.note}
-          </Text>
-        </View>
-
-        {/* Final Legal Undertaking */}
-        <View style={pdfStyles.declarationBox}>
-          <Text style={pdfStyles.declarationTitle}>
-            {BOOKING_FORM_CONTENT.declarationTitle}
-          </Text>
-          <Text style={pdfStyles.declarationItem}>
+          <Text style={[pdfStyles.declareLine, { marginTop: 6 }]}>
+            <Text style={{ fontWeight: 600 }}>Declaration: </Text>
             {BOOKING_FORM_CONTENT.finalDeclaration}
           </Text>
-          <View
-            style={{
-              flexDirection: "row",
-              justifyContent: "space-between",
-              marginTop: 4,
-            }}
-          >
-            <Text style={pdfStyles.fieldValue}>Date: {dateLabel(props.date)}</Text>
-            <Text style={pdfStyles.fieldValueBold}>
-              Applicant CNIC #: {props.client.cnic}
-            </Text>
-          </View>
+          {closing}
         </View>
-
-        {/* Formal Execution & Biometric Block */}
-        <View style={pdfStyles.signaturesCard}>
-          <View
-            style={{
-              flexDirection: "row",
-              justifyContent: "space-between",
-              alignItems: "center",
-            }}
-          >
-            {/* Box 1: Applicant Signature */}
-            <View style={{ width: 140 }}>
-              <View
-                style={{
-                  borderBottomWidth: 0.5,
-                  borderBottomColor: INK,
-                  width: 135,
-                  marginBottom: 4,
-                }}
-              />
-              <Text style={pdfStyles.signLabel}>Signature of Applicant</Text>
-              <Text style={pdfStyles.signSub}>{props.client.name}</Text>
-            </View>
-
-            {/* Box 2: Biometric Thumb Impression */}
-            <View style={{ alignItems: "center" }}>
-              <View style={pdfStyles.thumbBox}>
-                <Text style={pdfStyles.thumbText}>
-                  LEFT / RIGHT{"\n"}THUMB IMPRESSION
-                </Text>
-              </View>
-              <Text style={[pdfStyles.signSub, { marginTop: 2 }]}>
-                Applicant Thumb Impression
-              </Text>
-            </View>
-
-            {/* Box 3: Authorized Signatory */}
-            <View style={{ width: 140, alignItems: "flex-end" }}>
-              <View
-                style={{
-                  borderBottomWidth: 0.5,
-                  borderBottomColor: INK,
-                  width: 135,
-                  marginBottom: 4,
-                }}
-              />
-              <Text style={pdfStyles.signLabel}>Authorized Signatory / CEO</Text>
-              <Text style={pdfStyles.signSub}>{COMPANY_LEGAL_NAME}</Text>
-            </View>
-          </View>
-        </View>
-
-        <PageFooter
-          applicationFormNo={props.applicationFormNo}
-          unitCode={props.unit.unitCode}
-          printDate={props.printDate}
-        />
+        <PageFooter applicationFormNo={formNo} unitCode={unitCode} />
       </Page>
 
-      {/* PAGE 4: DOCUMENT APPENDIX (When includeAppendix is true) */}
       {props.appendix.include ? (
         <Page size="A4" style={pdfStyles.page}>
-          <View style={pdfStyles.headerRow}>
-            <View style={{ flex: 1, flexDirection: "row", alignItems: "flex-start" }}>
-              <Image src={SARDARS_MALL_MARK_DATA_URL} style={pdfStyles.brandLogo} />
-              <View>
-                <Text style={pdfStyles.company}>SARDAR'S MALL</Text>
-                <Text style={pdfStyles.subtitle}>{COMPANY_LEGAL_NAME}</Text>
-                <Text style={pdfStyles.title}>
-                  DOCUMENT APPENDIX — VERIFIED IDENTIFICATION
-                </Text>
-              </View>
-            </View>
-            <View style={pdfStyles.metaBlock}>
-              <Text style={pdfStyles.metaLabel}>Application Form No</Text>
-              <Text style={pdfStyles.metaValue}>{props.applicationFormNo}</Text>
-              <Text style={pdfStyles.metaLabel}>Client Name</Text>
-              <Text style={pdfStyles.metaValue}>{props.client.name}</Text>
-            </View>
-          </View>
-
-          {/* 2x2 Clean ID Card Grid */}
-          <View style={pdfStyles.appendixGrid}>
-            <AppendixItem
+          <Text style={pdfStyles.docSection}>Appendix — Identification Copies</Text>
+          <View style={pdfStyles.docRule} />
+          <LinedRow>
+            <LinedField label="Application Form No." value={formNo} />
+            <LinedField label="Unit Unique No." value={unitCode} />
+            <LinedField label="Applicant Name" value={props.client.name} />
+          </LinedRow>
+          <View style={pdfStyles.idGrid}>
+            <AppendixCard
               title="Applicant CNIC — Front"
-              image={props.appendix.clientFront}
+              name={props.client.name}
+              cnic={props.client.cnic}
+              image={applicantFront}
+              emptyLabel="Attach Applicant CNIC (Front)"
             />
-            <AppendixItem
+            <AppendixCard
               title="Applicant CNIC — Back"
-              image={props.appendix.clientBack}
+              name={props.client.name}
+              cnic={props.client.cnic}
+              image={applicantBack}
+              emptyLabel="Attach Applicant CNIC (Back)"
             />
-            <AppendixItem title="Nominee CNIC — Front" image={props.appendix.kinFront} />
-            <AppendixItem title="Nominee CNIC — Back" image={props.appendix.kinBack} />
+            <AppendixCard
+              title="Nominee CNIC — Front"
+              name={nominee?.name}
+              cnic={nominee?.cnic}
+              image={nomineeFront}
+              emptyLabel="No copy on file"
+            />
+            <AppendixCard
+              title="Nominee CNIC — Back"
+              name={nominee?.name}
+              cnic={nominee?.cnic}
+              image={nomineeBack}
+              emptyLabel="No copy on file"
+            />
           </View>
-
-          {/* ERP Archive & Verification Notice */}
-          <View style={pdfStyles.instructionBox}>
-            <Text style={pdfStyles.instructionTitle}>
-              Official Verification & Compliance Archival
-            </Text>
-            <Text style={pdfStyles.instructionText}>
-              • The identification credentials displayed above were uploaded and
-              electronically verified for Application No. {props.applicationFormNo}{" "}
-              pertaining to Unit {props.unit.unitCode}.
-            </Text>
-            <Text style={pdfStyles.instructionText}>
-              • These documents form an irrevocable annexure to the Sardar&apos;s Mall
-              Booking Agreement and are securely archived in ASSH Developers ERP
-              compliance registry.
-            </Text>
-          </View>
-
-          <PageFooter
-            applicationFormNo={props.applicationFormNo}
-            unitCode={props.unit.unitCode}
-            printDate={props.printDate}
-          />
+          <Text style={pdfStyles.planNoteText}>
+            {`Each identification card slot above is assigned strictly to the named individual for application ${formNo} (Unit ${unitCode}). Any missing copy is intentionally left blank rather than substituted with another person's card.`}
+          </Text>
+          <PageFooter applicationFormNo={formNo} unitCode={unitCode} />
         </Page>
       ) : null}
     </Document>

@@ -121,8 +121,8 @@ export async function updateCustomer(
       });
     });
 
-    revalidatePath("/customers");
-    revalidatePath(`/customers/${clientId}`);
+    revalidatePath("/clients");
+    revalidatePath(`/clients/${clientId}`);
     return { ok: true, clientId };
   } catch (err) {
     const message = errorMessage(err);

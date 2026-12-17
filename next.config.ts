@@ -70,6 +70,12 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  async redirects() {
+    return [
+      { source: "/customers", destination: "/clients", permanent: false },
+      { source: "/customers/:path*", destination: "/clients/:path*", permanent: false },
+    ];
+  },
   async headers() {
     return [
       {

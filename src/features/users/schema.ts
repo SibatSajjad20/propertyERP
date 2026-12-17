@@ -7,15 +7,15 @@ export const passwordSchema = z
   .max(128, "Password is too long");
 
 export const inviteUserSchema = z.object({
-  email: z.email(),
-  name: z.string().trim().min(1).max(80),
+  email: z.email("Enter a valid email address"),
+  name: z.string().trim().min(1, "Name is required").max(80, "Name is too long"),
   role: z.enum(userRoles),
   password: passwordSchema,
 });
 
 export const createUserSchema = z.object({
-  name: z.string().trim().min(1).max(80),
-  email: z.email(),
+  name: z.string().trim().min(1, "Name is required").max(80, "Name is too long"),
+  email: z.email("Enter a valid email address"),
   role: z.enum(userRoles),
   temporaryPassword: passwordSchema,
 });

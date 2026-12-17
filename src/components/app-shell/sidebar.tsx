@@ -6,6 +6,7 @@ import Image from "next/image";
 import { usePathname } from "next/navigation";
 import {
   AddressBook,
+  ArrowsLeftRight,
   CaretUpDown,
   CaretRight,
   CaretDown,
@@ -62,12 +63,13 @@ const navIcons: Record<
   "/settings/users": Users,
   "/settings/company": Bank,
   "/audit": ClipboardText,
-  "/customers": AddressBook,
+  "/clients": AddressBook,
   "/bookings": Receipt,
   "/reservations": ClockCountdown,
   "/installments": CalendarDots,
   "/billing": Invoice,
   "/agreements": FileText,
+  "/transfers": ArrowsLeftRight,
   "/sold": Tag,
   "/reports": ChartPie,
   "/reports/client-ledger": ClipboardText,

@@ -70,10 +70,21 @@ function StructurePanelForm({
     setPending(true);
     setError(null);
     try {
+      if (panel.kind !== "floor" && name.trim().length < 1) {
+        setError("Name is required.");
+        setPending(false);
+        return;
+      }
       if (panel.kind === "floor") {
-        await onSubmit({ name, level: Number(level) });
+        const parsedLevel = Number(level);
+        if (!Number.isInteger(parsedLevel) || parsedLevel < -5 || parsedLevel > 200) {
+          setError("Level must be a whole number between -5 and 200.");
+          setPending(false);
+          return;
+        }
+        await onSubmit({ name, level: parsedLevel });
       } else {
-        await onSubmit({ name });
+        await onSubmit({ name: name.trim() });
       }
     } catch (caught) {
       setError(errorMessage(caught));

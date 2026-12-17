@@ -37,8 +37,8 @@ const DynamicCollectionsChart = dynamic(
   },
 );
 
-function formatRelativeTime(date: Date): string {
-  const diff = Date.now() - new Date(date).getTime();
+function formatRelativeTime(date: Date | string, nowMs: number): string {
+  const diff = nowMs - new Date(date).getTime();
   const minutes = Math.floor(diff / 60000);
   if (minutes < 1) return "just now";
   if (minutes < 60) return `${minutes}m ago`;
@@ -89,6 +89,7 @@ export interface DashboardScreenProps {
   overdueInstallments: DashboardInstallmentItem[];
   dueNext7DaysInstallments: DashboardInstallmentItem[];
   activities: RecentActivityItem[];
+  activityAsOf: number;
   filterOptions: DashboardFilterOptions;
   selectedPropertyId?: string;
   selectedBlockId?: string;
@@ -112,6 +113,7 @@ export function DashboardScreen({
   overdueInstallments: initialOverdueInstallments,
   dueNext7DaysInstallments: initialDueNext7DaysInstallments,
   activities: initialActivities,
+  activityAsOf,
   filterOptions: initialFilterOptions,
   selectedPropertyId,
   selectedBlockId,
@@ -234,10 +236,10 @@ export function DashboardScreen({
             <span className="font-sans font-medium text-primary">{act.targetName}</span>
           </span>
         ),
-        time: formatRelativeTime(act.createdAt),
+        time: formatRelativeTime(act.createdAt, activityAsOf),
       };
     });
-  }, [activities]);
+  }, [activities, activityAsOf]);
 
   const bookedPlusSold = stats.booked + stats.sold;
   const totalUnits = stats.total || 1;

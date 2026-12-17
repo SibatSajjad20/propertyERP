@@ -18,5 +18,10 @@ export const saveCompanySettingsSchema = z.object({
   bankName: z.string().trim().max(120),
   accountTitle: z.string().trim().max(160),
   iban: z.string().trim().max(34),
+  transferFeePkr: z
+    .string()
+    .trim()
+    .transform((v) => v.replace(/,/g, ""))
+    .refine((v) => /^\d+(\.\d{1,2})?$/.test(v), "Invalid transfer fee amount"),
   signatories: z.array(signatorySchema).min(1, "At least one signatory is required"),
 });

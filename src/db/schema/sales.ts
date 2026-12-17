@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   boolean,
+  check,
   index,
   integer,
   jsonb,
@@ -296,6 +297,30 @@ export const bookings = pgTable(
   ],
 );
 
+export const bookingParties = pgTable(
+  "booking_parties",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    bookingId: uuid("booking_id")
+      .notNull()
+      .references(() => bookings.id, { onDelete: "cascade" }),
+    clientId: uuid("client_id")
+      .notNull()
+      .references(() => clients.id, { onDelete: "restrict" }),
+    sortOrder: integer("sort_order").notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("booking_parties_booking_client_idx").on(table.bookingId, table.clientId),
+    uniqueIndex("booking_parties_booking_sort_idx").on(table.bookingId, table.sortOrder),
+    index("booking_parties_client_id_idx").on(table.clientId),
+    check(
+      "booking_parties_sort_order_chk",
+      sql`${table.sortOrder} >= 0 AND ${table.sortOrder} <= 4`,
+    ),
+  ],
+);
+
 export const installments = pgTable(
   "installments",
   {
@@ -442,6 +467,30 @@ export const sales = pgTable(
   ],
 );
 
+export const saleParties = pgTable(
+  "sale_parties",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    saleId: uuid("sale_id")
+      .notNull()
+      .references(() => sales.id, { onDelete: "cascade" }),
+    clientId: uuid("client_id")
+      .notNull()
+      .references(() => clients.id, { onDelete: "restrict" }),
+    sortOrder: integer("sort_order").notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("sale_parties_sale_client_idx").on(table.saleId, table.clientId),
+    uniqueIndex("sale_parties_sale_sort_idx").on(table.saleId, table.sortOrder),
+    index("sale_parties_client_id_idx").on(table.clientId),
+    check(
+      "sale_parties_sort_order_chk",
+      sql`${table.sortOrder} >= 0 AND ${table.sortOrder} <= 4`,
+    ),
+  ],
+);
+
 export const buybacks = pgTable(
   "buybacks",
   {
@@ -484,6 +533,9 @@ export const companySettings = pgTable("company_settings", {
   bankName: text("bank_name").default("").notNull(),
   accountTitle: text("account_title").default("").notNull(),
   iban: text("iban").default("").notNull(),
+  transferFeePkr: numeric("transfer_fee_pkr", { precision: 14, scale: 2 })
+    .default("150000.00")
+    .notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 

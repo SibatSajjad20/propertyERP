@@ -88,9 +88,24 @@ export const paymentCategories = [
   "POST_POSSESSION",
   "BALLOON",
   "SURCHARGE",
+  "TRANSFER_FEE",
 ] as const;
 export type PaymentCategory = (typeof paymentCategories)[number];
 export const paymentCategoryEnum = pgEnum("payment_category", paymentCategories);
+
+export const transferRequestStatuses = [
+  "PENDING_APPROVAL",
+  "APPROVED",
+  "SIGNED_UPLOADED",
+  "COMPLETED",
+  "REJECTED",
+  "CANCELLED",
+] as const;
+export type TransferRequestStatus = (typeof transferRequestStatuses)[number];
+export const transferRequestStatusEnum = pgEnum(
+  "transfer_request_status",
+  transferRequestStatuses,
+);
 
 export const mergeRequestStatuses = ["PENDING", "APPROVED", "REJECTED"] as const;
 export type MergeRequestStatus = (typeof mergeRequestStatuses)[number];
@@ -171,6 +186,56 @@ export const auditActions = [
   "COMMISSION_CREATE",
   "COMMISSION_PAYOUT",
   "COMMISSION_VOID",
+  "TRANSFER_CREATE",
+  "TRANSFER_APPROVE",
+  "TRANSFER_REJECT",
+  "TRANSFER_CANCEL",
+  "TRANSFER_UPLOAD",
+  "TRANSFER_COMPLETE",
+  "BIOMETRIC_ENROLL",
+  "BIOMETRIC_REVOKE",
+  "BIOMETRIC_VERIFY",
+  "BIOMETRIC_VERIFY_FAIL",
+  "BIOMETRIC_OVERRIDE",
+  "DOCUMENT_APPROVE",
 ] as const;
 export type AuditAction = (typeof auditActions)[number];
 export const auditActionEnum = pgEnum("audit_action", auditActions);
+
+export const biometricFingers = [
+  "RIGHT_THUMB",
+  "LEFT_THUMB",
+  "RIGHT_INDEX",
+  "LEFT_INDEX",
+] as const;
+export type BiometricFinger = (typeof biometricFingers)[number];
+export const biometricFingerEnum = pgEnum("biometric_finger", biometricFingers);
+
+export const biometricVerificationPurposes = [
+  "DOCUMENT_APPROVAL",
+  "BOOKING_RETURN",
+  "BUYBACK",
+  "TRANSFER_APPROVAL",
+  "TRANSFER_COMPLETION",
+  "RESERVATION_CANCEL",
+  "IDENTITY_CHECK",
+] as const;
+export type BiometricVerificationPurpose = (typeof biometricVerificationPurposes)[number];
+export const biometricVerificationPurposeEnum = pgEnum(
+  "biometric_verification_purpose",
+  biometricVerificationPurposes,
+);
+
+export const biometricVerificationStatuses = [
+  "CHALLENGE",
+  "VERIFIED",
+  "CONSUMED",
+  "OVERRIDDEN",
+  "FAILED",
+  "EXPIRED",
+] as const;
+export type BiometricVerificationStatus = (typeof biometricVerificationStatuses)[number];
+export const biometricVerificationStatusEnum = pgEnum(
+  "biometric_verification_status",
+  biometricVerificationStatuses,
+);

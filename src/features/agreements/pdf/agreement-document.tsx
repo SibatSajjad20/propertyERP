@@ -54,6 +54,27 @@ export interface AgreementPdfProps {
     phone: string;
     email: string;
   };
+  buyers?: Array<{
+    title?: string;
+    fullName: string;
+    relationPrefix: string;
+    relationName: string;
+    cnic: string;
+    nationality?: string;
+    address: string;
+    phone?: string;
+    email?: string;
+  }>;
+  nominees?: Array<{
+    name: string;
+    relationPrefix?: string;
+    relationName?: string;
+    relation?: string;
+    cnic: string;
+    nationality?: string;
+    address: string;
+    phone?: string;
+  }>;
   nominee: {
     name: string;
     relationPrefix?: string;
@@ -223,13 +244,22 @@ const styles = StyleSheet.create({
     fontSize: 8.8,
   },
   sigBlockWrap: {
-    marginTop: 24,
+    marginTop: 18,
+  },
+  sigSectionLabel: {
+    fontFamily: "Helvetica-Bold",
+    fontSize: 8,
+    letterSpacing: 0.4,
+    color: "#0F172A",
+    marginTop: 12,
+    marginBottom: 2,
   },
   sigGrid: {
     flexDirection: "row",
     justifyContent: "space-between",
-    marginTop: 10,
-    marginBottom: 8,
+    flexWrap: "wrap",
+    marginTop: 2,
+    marginBottom: 4,
   },
   sigCol: {
     width: "46%",
@@ -371,17 +401,47 @@ const styles = StyleSheet.create({
 function formatDateParts(date: Date | string) {
   const d = date instanceof Date ? date : new Date(date);
   if (isNaN(d.getTime())) {
-    return { day: "__", month: "____", year: "2026", short: String(date) };
+    return {
+      day: "__",
+      dayOrdinal: "__",
+      month: "____",
+      year: "2026",
+      short: String(date),
+    };
   }
+  const dayNum = d.getDate();
+  const v = dayNum % 100;
+  const suffix =
+    v >= 11 && v <= 13
+      ? "th"
+      : dayNum % 10 === 1
+        ? "st"
+        : dayNum % 10 === 2
+          ? "nd"
+          : dayNum % 10 === 3
+            ? "rd"
+            : "th";
   return {
-    day: String(d.getDate()).padStart(2, "0"),
-    month: d.toLocaleString("en-GB", { month: "short" }),
+    day: String(dayNum).padStart(2, "0"),
+    dayOrdinal: `${dayNum}${suffix}`,
+    month: d.toLocaleString("en-GB", { month: "long" }),
     year: String(d.getFullYear()),
     short: d.toLocaleDateString("en-GB", {
       day: "2-digit",
       month: "short",
       year: "numeric",
     }),
+  };
+}
+
+function buyerLine(buyer: NonNullable<AgreementPdfProps["buyers"]>[number]) {
+  const title = buyer.title ? `${buyer.title.replace(/\.?$/, "")}. ` : "";
+  return {
+    displayName: `${title}${buyer.fullName}`,
+    relation: relationLong(buyer.relationPrefix),
+    relationName: buyer.relationName,
+    cnic: buyer.cnic,
+    address: buyer.address,
   };
 }
 
@@ -396,59 +456,62 @@ function relationLong(prefix: string): string {
   }
 }
 
+function SignatureParty({ name, role }: { name: string; role: string }) {
+  return (
+    <View style={styles.sigCol} wrap={false}>
+      <View style={styles.sigLineBox}>
+        <View style={styles.sigRule} />
+        <Text style={styles.sigLineText}>
+          <Text style={styles.bold}>Name: </Text>
+          {name}
+        </Text>
+      </View>
+      <Text style={styles.sigRoleText}>{role}</Text>
+    </View>
+  );
+}
+
 function SignatureBlock({
   sellerName,
   buyerName,
+  buyerNames,
   witness1Name,
   witness2Name,
 }: {
   sellerName: string;
   buyerName: string;
+  buyerNames?: string[];
   witness1Name?: string | null;
   witness2Name?: string | null;
 }) {
+  const names = buyerNames && buyerNames.length > 0 ? buyerNames : [buyerName];
+  const joint = names.length > 1;
   return (
     <View style={styles.sigBlockWrap} wrap={false}>
+      <Text style={styles.sigSectionLabel}>SELLER</Text>
       <View style={styles.sigGrid}>
-        <View style={styles.sigCol}>
-          <View style={styles.sigLineBox}>
-            <View style={styles.sigRule} />
-            <Text style={styles.sigLineText}>
-              <Text style={styles.bold}>Name: </Text>
-              {sellerName}
-            </Text>
-          </View>
-          <Text style={styles.sigRoleText}>The Seller / Vendor</Text>
-        </View>
-        <View style={styles.sigCol}>
-          <View style={styles.sigLineBox}>
-            <View style={styles.sigRule} />
-            <Text style={styles.sigLineText}>
-              <Text style={styles.bold}>Name: </Text>
-              {buyerName}
-            </Text>
-          </View>
-          <Text style={styles.sigRoleText}>The Buyer / Vendee</Text>
-        </View>
+        <SignatureParty name={sellerName} role="The Seller / Vendor" />
+      </View>
+      <Text style={styles.sigSectionLabel}>{joint ? "BUYERS" : "BUYER"}</Text>
+      <View style={styles.sigGrid}>
+        {names.map((name, idx) => (
+          <SignatureParty
+            key={`${name}-${idx}`}
+            name={name}
+            role={joint ? `Buyer / Vendee ${idx + 1}` : "The Buyer / Vendee"}
+          />
+        ))}
       </View>
       <Text style={styles.sigWitnessHeading}>WITNESSES</Text>
-      <View style={[styles.sigGrid, { marginTop: 10 }]}>
-        <View style={styles.sigCol}>
-          <View style={styles.sigLineBox}>
-            <View style={styles.sigRule} />
-            <Text style={styles.sigLineText}>
-              1. Name: {witness1Name?.trim() || "___________________________"}
-            </Text>
-          </View>
-        </View>
-        <View style={styles.sigCol}>
-          <View style={styles.sigLineBox}>
-            <View style={styles.sigRule} />
-            <Text style={styles.sigLineText}>
-              2. Name: {witness2Name?.trim() || "___________________________"}
-            </Text>
-          </View>
-        </View>
+      <View style={styles.sigGrid}>
+        <SignatureParty
+          name={witness1Name?.trim() || "___________________________"}
+          role="Witness 1"
+        />
+        <SignatureParty
+          name={witness2Name?.trim() || "___________________________"}
+          role="Witness 2"
+        />
       </View>
     </View>
   );
@@ -598,6 +661,9 @@ function computeAgreementScheduleBalance(
 export function SalePurchaseAgreementPdf(props: AgreementPdfProps) {
   const dt = formatDateParts(props.agreementDate);
   const unitDisplay = formatUnitDisplayCode(props.unit.unitCode, props.unit.categoryName);
+  const allBuyers =
+    props.buyers && props.buyers.length > 0 ? props.buyers : [props.buyer];
+  const isJoint = allBuyers.length > 1;
   const buyerTitle = props.buyer.title
     ? `${props.buyer.title.replace(/\.?$/, "")}. `
     : "";
@@ -607,6 +673,13 @@ export function SalePurchaseAgreementPdf(props: AgreementPdfProps) {
     props.buyer.title === "Ms" ||
     props.buyer.relationPrefix === "W/O" ||
     props.buyer.relationPrefix === "D/O";
+  const signatureNames = allBuyers.map((b) => buyerLine(b).displayName);
+  const allNominees =
+    props.nominees && props.nominees.length > 0
+      ? props.nominees
+      : props.nominee
+        ? [props.nominee]
+        : [];
 
   const {
     downPaymentBalanceDuePaisa,
@@ -634,7 +707,7 @@ export function SalePurchaseAgreementPdf(props: AgreementPdfProps) {
 
         <Text style={styles.paragraph}>
           This Agreement is made at Rawalpindi on this{" "}
-          <Text style={styles.bold}>{dt.day}</Text> day of{" "}
+          <Text style={styles.bold}>{dt.dayOrdinal}</Text> day of{" "}
           <Text style={styles.bold}>
             {dt.month} {dt.year}
           </Text>
@@ -649,17 +722,40 @@ export function SalePurchaseAgreementPdf(props: AgreementPdfProps) {
         </Text>
 
         <Text style={[styles.bold, { marginTop: 4, marginBottom: 2.5 }]}>AND</Text>
-        <Text style={styles.paragraph}>
-          <Text style={styles.bold}>{buyerDisplayName}</Text>{" "}
-          {relationLong(props.buyer.relationPrefix)}{" "}
-          <Text style={styles.bold}>{props.buyer.relationName}</Text> having CNIC No.{" "}
-          <Text style={styles.bold}>{props.buyer.cnic}</Text> Resident of{" "}
-          <Text style={styles.bold}>{props.buyer.address}</Text> (hereinafter referred to
-          as the "Buyer / Vendee" which expression shall, where the context so admits,
-          means and include {isFemale ? "her" : "his"} nominees, successors,
-          successors-in-title) and further detailed as mentioned in the Schedule-A. The
-          party of the Second Part
-        </Text>
+        {isJoint ? (
+          <View>
+            {allBuyers.map((buyer, index) => {
+              const line = buyerLine(buyer);
+              return (
+                <Text key={`${buyer.cnic}-${index}`} style={styles.paragraph}>
+                  {index + 1}. <Text style={styles.bold}>{line.displayName}</Text>{" "}
+                  {line.relation} <Text style={styles.bold}>{line.relationName}</Text>,
+                  having CNIC No. <Text style={styles.bold}>{line.cnic}</Text>, Resident
+                  of <Text style={styles.bold}>{line.address}</Text>
+                  {index < allBuyers.length - 1 ? ", AND" : ""}
+                </Text>
+              );
+            })}
+            <Text style={styles.paragraph}>
+              (hereinafter jointly and severally referred to as the "Buyers/Vendees",
+              which expression shall, where the context so admits, mean and include their
+              respective nominees, successors, successors-in-title, and further detailed
+              as mentioned in Schedule-A), the Parties of the Second Part.
+            </Text>
+          </View>
+        ) : (
+          <Text style={styles.paragraph}>
+            <Text style={styles.bold}>{buyerDisplayName}</Text>{" "}
+            {relationLong(props.buyer.relationPrefix)}{" "}
+            <Text style={styles.bold}>{props.buyer.relationName}</Text> having CNIC No.{" "}
+            <Text style={styles.bold}>{props.buyer.cnic}</Text> Resident of{" "}
+            <Text style={styles.bold}>{props.buyer.address}</Text> (hereinafter referred
+            to as the "Buyer / Vendee" which expression shall, where the context so
+            admits, means and include {isFemale ? "her" : "his"} nominees, successors,
+            successors-in-title) and further detailed as mentioned in the Schedule-A. The
+            party of the Second Part
+          </Text>
+        )}
 
         <Text style={[styles.bold, { marginTop: 4, marginBottom: 2.5 }]}>WHEREAS</Text>
         <Text style={styles.paragraph}>
@@ -671,27 +767,55 @@ export function SalePurchaseAgreementPdf(props: AgreementPdfProps) {
           the SARDAR'S MALL.
         </Text>
         <Text style={styles.paragraph}>
-          (ii) The Buyer/Vendee has seen the plan for the PROJECT and desires to acquire
-          and purchase from the Seller/Vendor the{" "}
+          {isJoint ? (
+            <>
+              (ii) The Buyers/Vendees have seen the plan for the PROJECT and desire to
+              jointly acquire and purchase from the Seller/Vendor the{" "}
+            </>
+          ) : (
+            <>
+              (ii) The Buyer/Vendee has seen the plan for the PROJECT and desires to
+              acquire and purchase from the Seller/Vendor the{" "}
+            </>
+          )}
           <Text style={styles.bold}>{unitDisplay}</Text> Located at{" "}
           <Text style={styles.bold}>{props.unit.floorName}</Text> (Gross Area:{" "}
           <Text style={styles.bold}>{props.unit.grossAreaSqft} sq-ft</Text>) (hereinafter
           referred to as the "Unit") as detailed in the Schedule-B.
         </Text>
         <Text style={styles.paragraph}>
-          (iii) The Seller/Vendor has agreed to sell and the Buyer/Vendee has agreed to
-          buy the Unit, at the under-construction PROJECT against the agreed consideration
-          in installments as detailed in the Schedule-B.
+          {isJoint ? (
+            <>
+              (iii) The Seller/Vendor has agreed to sell and the Buyers/Vendees have
+              jointly agreed to buy the Unit at the under-construction PROJECT against the
+              agreed consideration in installments as detailed in the Schedule-B.
+            </>
+          ) : (
+            <>
+              (iii) The Seller/Vendor has agreed to sell and the Buyer/Vendee has agreed
+              to buy the Unit, at the under-construction PROJECT against the agreed
+              consideration in installments as detailed in the Schedule-B.
+            </>
+          )}
         </Text>
         <Text style={styles.paragraph}>
           NOW, THEREFORE, the Parties, intending to be legally bound, agree to the
           following terms and conditions of this Agreement along with two Schedules
           appended hereto, which shall form an integral part of this Agreement:
         </Text>
+        {isJoint ? (
+          <Text style={styles.paragraph}>
+            The Buyers/Vendees purchase the Unit together. Each of them is jointly and
+            severally liable for the Purchase Price, the installments in Schedule-B, and
+            every obligation of the Buyer/Vendee in this Agreement. A notice sent to any
+            one Buyer/Vendee is notice to all of them.
+          </Text>
+        ) : null}
 
         <SignatureBlock
           sellerName={props.sellerName}
           buyerName={props.buyer.fullName}
+          buyerNames={signatureNames}
           witness1Name={props.witness1Name}
           witness2Name={props.witness2Name}
         />
@@ -744,12 +868,13 @@ export function SalePurchaseAgreementPdf(props: AgreementPdfProps) {
 
         <View wrap={false}>
           <Text style={[styles.paragraph, { marginTop: 5 }]}>
-            IN WITNESSES THEREOF the Parties above mentioned have signed this agreement in
-            token of acceptance of terms thereto in presence of the witnesses.
+            IN WITNESS WHEREOF the Parties above named have signed this Agreement in
+            acceptance of its terms, in the presence of the witnesses.
           </Text>
           <SignatureBlock
             sellerName={props.sellerName}
             buyerName={props.buyer.fullName}
+            buyerNames={signatureNames}
             witness1Name={props.witness1Name}
             witness2Name={props.witness2Name}
           />
@@ -765,96 +890,123 @@ export function SalePurchaseAgreementPdf(props: AgreementPdfProps) {
         <Text style={styles.subtitle}>OWNER &amp; UNIT DETAILS</Text>
 
         <View style={styles.table}>
-          <View style={styles.schedGroupHeader}>
-            <Text>BUYER</Text>
-          </View>
-          <View style={styles.tableRow} wrap={false}>
-            <View style={styles.schedLabelCell}>
-              <Text>NAME</Text>
+          {allBuyers.map((buyer, index) => {
+            const line = buyerLine(buyer);
+            return (
+              <View key={`sched-buyer-${buyer.cnic}-${index}`}>
+                <View style={styles.schedGroupHeader}>
+                  <Text>{isJoint ? `BUYER ${index + 1}` : "BUYER"}</Text>
+                </View>
+                <View style={styles.tableRow} wrap={false}>
+                  <View style={styles.schedLabelCell}>
+                    <Text>NAME</Text>
+                  </View>
+                  <View style={styles.schedValCell}>
+                    <Text>{line.displayName}</Text>
+                  </View>
+                </View>
+                <View style={styles.tableRow} wrap={false}>
+                  <View style={styles.schedLabelCell}>
+                    <Text>S/O, D/O, W/O</Text>
+                  </View>
+                  <View style={styles.schedValCell}>
+                    <Text>
+                      {buyer.relationPrefix} {buyer.relationName}
+                    </Text>
+                  </View>
+                </View>
+                <View style={styles.tableRow} wrap={false}>
+                  <View style={styles.schedLabelCell}>
+                    <Text>NATIONALITY</Text>
+                  </View>
+                  <View style={styles.schedValCell}>
+                    <Text>{buyer.nationality || props.buyer.nationality}</Text>
+                  </View>
+                </View>
+                <View style={styles.tableRow} wrap={false}>
+                  <View style={styles.schedLabelCell}>
+                    <Text>CNIC NO.</Text>
+                  </View>
+                  <View style={styles.schedValCell}>
+                    <Text>{buyer.cnic}</Text>
+                  </View>
+                </View>
+                <View style={styles.tableRow} wrap={false}>
+                  <View style={styles.schedLabelCell}>
+                    <Text>MOBILE</Text>
+                  </View>
+                  <View style={styles.schedValCell}>
+                    <Text>{buyer.phone || "—"}</Text>
+                  </View>
+                </View>
+                <View style={styles.tableRow} wrap={false}>
+                  <View style={styles.schedLabelCell}>
+                    <Text>PRESENT ADDRESS</Text>
+                  </View>
+                  <View style={styles.schedValCell}>
+                    <Text>{buyer.address}</Text>
+                  </View>
+                </View>
+              </View>
+            );
+          })}
+
+          {allNominees.map((nominee, index) => (
+            <View key={`sched-nominee-${nominee.cnic}-${index}`}>
+              <View style={styles.schedGroupHeader}>
+                <Text>
+                  {allNominees.length > 1 ? `NOMINEE OF BUYER ${index + 1}` : "NOMINEE"}
+                </Text>
+              </View>
+              <View style={styles.tableRow} wrap={false}>
+                <View style={styles.schedLabelCell}>
+                  <Text>NAME</Text>
+                </View>
+                <View style={styles.schedValCell}>
+                  <Text>{nominee.name || "—"}</Text>
+                </View>
+              </View>
+              <View style={styles.tableRow} wrap={false}>
+                <View style={styles.schedLabelCell}>
+                  <Text>RELATION</Text>
+                </View>
+                <View style={styles.schedValCell}>
+                  <Text>
+                    {nominee.relationPrefix && nominee.relationName
+                      ? `${nominee.relationPrefix} ${nominee.relationName}`
+                      : nominee.relation || "—"}
+                  </Text>
+                </View>
+              </View>
+              <View style={styles.tableRow} wrap={false}>
+                <View style={styles.schedLabelCell}>
+                  <Text>NATIONALITY</Text>
+                </View>
+                <View style={styles.schedValCell}>
+                  <Text>{nominee.nationality || "Pakistani"}</Text>
+                </View>
+              </View>
+              <View style={styles.tableRow} wrap={false}>
+                <View style={styles.schedLabelCell}>
+                  <Text>CNIC NO.</Text>
+                </View>
+                <View style={styles.schedValCell}>
+                  <Text>{nominee.cnic || "—"}</Text>
+                </View>
+              </View>
+              <View style={styles.tableRow} wrap={false}>
+                <View style={styles.schedLabelCell}>
+                  <Text>PRESENT ADDRESS</Text>
+                </View>
+                <View style={styles.schedValCell}>
+                  <Text>{nominee.address || props.buyer.address}</Text>
+                </View>
+              </View>
             </View>
-            <View style={styles.schedValCell}>
-              <Text>{buyerDisplayName}</Text>
-            </View>
-          </View>
-          <View style={styles.tableRow} wrap={false}>
-            <View style={styles.schedLabelCell}>
-              <Text>NATIONALITY</Text>
-            </View>
-            <View style={styles.schedValCell}>
-              <Text>{props.buyer.nationality}</Text>
-            </View>
-          </View>
-          <View style={styles.tableRow} wrap={false}>
-            <View style={styles.schedLabelCell}>
-              <Text>CNIC NO.</Text>
-            </View>
-            <View style={styles.schedValCell}>
-              <Text>{props.buyer.cnic}</Text>
-            </View>
-          </View>
-          <View style={styles.tableRow} wrap={false}>
-            <View style={styles.schedLabelCell}>
-              <Text>PRESENT ADDRESS</Text>
-            </View>
-            <View style={styles.schedValCell}>
-              <Text>{props.buyer.address}</Text>
-            </View>
-          </View>
+          ))}
 
           <View style={styles.schedGroupHeader}>
-            <Text>NOMINEE</Text>
-          </View>
-          <View style={styles.tableRow} wrap={false}>
-            <View style={styles.schedLabelCell}>
-              <Text>NAME</Text>
-            </View>
-            <View style={styles.schedValCell}>
-              <Text>{props.nominee?.name || "—"}</Text>
-            </View>
-          </View>
-          <View style={styles.tableRow} wrap={false}>
-            <View style={styles.schedLabelCell}>
-              <Text>NATIONALITY</Text>
-            </View>
-            <View style={styles.schedValCell}>
-              <Text>{props.nominee?.nationality || "Pakistani"}</Text>
-            </View>
-          </View>
-          <View style={styles.tableRow} wrap={false}>
-            <View style={styles.schedLabelCell}>
-              <Text>CNIC NO.</Text>
-            </View>
-            <View style={styles.schedValCell}>
-              <Text>{props.nominee?.cnic || "—"}</Text>
-            </View>
-          </View>
-          <View style={styles.tableRow} wrap={false}>
-            <View style={styles.schedLabelCell}>
-              <Text>PRESENT ADDRESS</Text>
-            </View>
-            <View style={styles.schedValCell}>
-              <Text>{props.nominee?.address || props.buyer.address}</Text>
-            </View>
-          </View>
-
-          <View style={styles.schedGroupHeader}>
-            <Text>CONTACT &amp; UNIT PARTICULARS</Text>
-          </View>
-          <View style={styles.tableRow} wrap={false}>
-            <View style={styles.schedLabelCell}>
-              <Text>MOBILE</Text>
-            </View>
-            <View style={styles.schedValCell}>
-              <Text>{props.buyer.phone}</Text>
-            </View>
-          </View>
-          <View style={styles.tableRow} wrap={false}>
-            <View style={styles.schedLabelCell}>
-              <Text>E-MAIL</Text>
-            </View>
-            <View style={styles.schedValCell}>
-              <Text>{props.buyer.email || "—"}</Text>
-            </View>
+            <Text>UNIT PARTICULARS</Text>
           </View>
           <View style={styles.tableRow} wrap={false}>
             <View style={styles.schedLabelCell}>
@@ -940,20 +1092,35 @@ export function SalePurchaseAgreementPdf(props: AgreementPdfProps) {
         </View>
 
         <Text style={[styles.paragraph, { marginTop: 7 }]}>
-          That I{" "}
-          <Text style={styles.bold}>
-            {buyerDisplayName}, {props.buyer.relationPrefix} {props.buyer.relationName}
-          </Text>{" "}
-          have read and understood the terms contained herein, and my understanding as to
-          the meaning and implication of the terms is clear and unambiguous, and that this
-          Agreement, along with all accompanying documents mentioned herein and forming
-          part hereof as the case may be, shall be read together as a composite document
-          and I do hereby agree to be bound by the same.
+          {isJoint ? (
+            <>
+              That we, <Text style={styles.bold}>{signatureNames.join(", ")}</Text>, have
+              each read and understood the terms contained herein, and our understanding
+              as to the meaning and implication of the terms is clear and unambiguous, and
+              that this Agreement, along with all accompanying documents mentioned herein
+              and forming part hereof, shall be read together as a composite document, and
+              we do hereby agree to be bound by the same, jointly and severally.
+            </>
+          ) : (
+            <>
+              That I{" "}
+              <Text style={styles.bold}>
+                {buyerDisplayName}, {props.buyer.relationPrefix}{" "}
+                {props.buyer.relationName}
+              </Text>{" "}
+              have read and understood the terms contained herein, and my understanding as
+              to the meaning and implication of the terms is clear and unambiguous, and
+              that this Agreement, along with all accompanying documents mentioned herein
+              and forming part hereof as the case may be, shall be read together as a
+              composite document and I do hereby agree to be bound by the same.
+            </>
+          )}
         </Text>
 
         <SignatureBlock
           sellerName={props.sellerName}
           buyerName={buyerDisplayName}
+          buyerNames={signatureNames}
           witness1Name={props.witness1Name}
           witness2Name={props.witness2Name}
         />
@@ -966,7 +1133,8 @@ export function SalePurchaseAgreementPdf(props: AgreementPdfProps) {
         <AgreementLetterhead />
         <Text style={styles.title}>SCHEDULE-B</Text>
         <Text style={styles.subtitle}>
-          PAYMENT PLAN SCHEDULE • {unitDisplay} • {buyerDisplayName}
+          PAYMENT PLAN SCHEDULE • {unitDisplay} •{" "}
+          {isJoint ? signatureNames.join(" & ") : buyerDisplayName}
         </Text>
 
         <View style={styles.table}>
@@ -1208,6 +1376,7 @@ export function SalePurchaseAgreementPdf(props: AgreementPdfProps) {
         <SignatureBlock
           sellerName={props.sellerName}
           buyerName={buyerDisplayName}
+          buyerNames={signatureNames}
           witness1Name={props.witness1Name}
           witness2Name={props.witness2Name}
         />

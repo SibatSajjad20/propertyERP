@@ -9,6 +9,7 @@ import { effectivePricingArea } from "@/lib/area";
 import { ConflictError, NotFoundError, ValidationError } from "@/lib/errors";
 import { computeTotalPrice } from "@/lib/money";
 import { assertCan } from "@/lib/permissions";
+import { assertNoOpenTransfer } from "@/features/transfers/lock";
 import { type ChangeUnitStatusInput, STALE_UNIT_MESSAGE } from "./schema";
 import {
   assertTransition,
@@ -61,6 +62,7 @@ export async function changeUnitStatusInTx(
     if (!parsed.reason || parsed.reason.length < REVERSE_REASON_MIN) {
       throw new ValidationError(REVERSE_REASON_MESSAGE);
     }
+    await assertNoOpenTransfer(tx, current.id);
   }
 
   const returningBooking = current.status === "BOOKED" && parsed.toStatus === "AVAILABLE";
@@ -69,6 +71,7 @@ export async function changeUnitStatusInTx(
     if (!parsed.reason || parsed.reason.length < REVERSE_REASON_MIN) {
       throw new ValidationError(CANCELLATION_REASON_MESSAGE);
     }
+    await assertNoOpenTransfer(tx, current.id);
   }
 
   const cancellingReservation =

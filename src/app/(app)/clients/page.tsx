@@ -7,7 +7,7 @@ import { assertCan } from "@/lib/permissions";
 export const maxDuration = 30;
 
 export const metadata = {
-  title: "Customers",
+  title: "Clients",
 };
 
 export default async function CustomersPage({

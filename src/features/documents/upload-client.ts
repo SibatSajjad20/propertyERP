@@ -2,6 +2,8 @@
 
 import { finalizeUploads, prepareUploads } from "./actions";
 import type { ExistingDocument } from "./components/document-upload";
+import type { CapturedBiometricPayload } from "@/features/biometrics/components/fingerprint-capture-dialog";
+import { enrollClientBiometric } from "@/features/biometrics/actions";
 import type { ClientInput, NextOfKinInput } from "@/features/sales/schema";
 import type { DocumentType } from "@/db/schema/enums";
 
@@ -10,6 +12,7 @@ export type PendingUpload = {
   docType: DocumentType;
   file: File;
   thumbFile?: File;
+  biometric?: CapturedBiometricPayload;
 };
 
 export function collectPending(docs: {
@@ -27,6 +30,7 @@ export function collectPending(docs: {
         docType,
         file: slot.pendingFile,
         thumbFile: slot.pendingThumb,
+        biometric: slot.pendingBiometric,
       });
     }
   }
@@ -40,6 +44,7 @@ export function collectPending(docs: {
         docType,
         file: slot.pendingFile,
         thumbFile: slot.pendingThumb,
+        biometric: slot.pendingBiometric,
       });
     }
   }
@@ -132,6 +137,27 @@ export async function flushPendingUploads(opts: {
 
   if (!saved.ok) {
     throw new Error(saved.error || "Could not finalize document uploads.");
+  }
+
+  for (const item of opts.pending) {
+    if (!item.biometric) continue;
+    const docRow = saved.documents.find(
+      (d) => d.ownerType === item.ownerType && d.docType === item.docType,
+    );
+    await enrollClientBiometric({
+      ownerType: item.ownerType,
+      clientId: saved.clientId,
+      kinId: item.ownerType === "KIN" ? saved.kinId : null,
+      fingerPosition: item.biometric.fingerPosition,
+      templateFormat: "ISO_19794_2",
+      templateBase64: item.biometric.templateBase64,
+      qualityScore: item.biometric.qualityScore,
+      nfiq: item.biometric.nfiq,
+      imageWidth: item.biometric.imageWidth,
+      imageHeight: item.biometric.imageHeight,
+      deviceSerial: item.biometric.deviceSerial,
+      documentId: docRow?.id ?? null,
+    });
   }
 
   return saved;

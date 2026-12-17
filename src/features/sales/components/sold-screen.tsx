@@ -11,6 +11,7 @@ import { PageHeader } from "@/components/page-header";
 import { StatStrip, StatCell } from "@/components/ui/stat-strip";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Pill } from "@/components/ui/badge";
+import { JointBadge } from "./joint-badge";
 import { formatPkr, formatPkrCompact } from "@/lib/money";
 
 interface SoldScreenProps {
@@ -36,6 +37,7 @@ interface SoldScreenProps {
       serialNo: number;
       applicationFormNo: string;
       registrationNo: string;
+      isJoint?: boolean;
     }>;
     kpi: {
       totalSold: number;
@@ -197,8 +199,11 @@ export function SoldScreen({ initialData }: SoldScreenProps) {
                     className="h-[44px] cursor-pointer transition-colors hover:bg-[#F8FAFC]"
                   >
                     <td className="px-4 py-2.5">
-                      <span className="unit-code text-[13px] font-semibold text-primary">
-                        {row.unitCode}
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="unit-code text-[13px] font-semibold text-primary">
+                          {row.unitCode}
+                        </span>
+                        {row.isJoint ? <JointBadge /> : null}
                       </span>
                       <p className="text-[11px] text-ink-muted">
                         {row.floorName} · {row.blockName}

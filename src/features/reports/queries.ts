@@ -35,6 +35,7 @@ import {
   reservations,
   sales,
 } from "@/db/schema/sales";
+import { unitTransferAssignors, unitTransfers } from "@/db/schema/transfers";
 import { createSignedPaymentProofUrls } from "@/features/documents/payment-proof-urls";
 import { units } from "@/db/schema/units";
 import {
@@ -1281,7 +1282,8 @@ export interface ClientLedgerReportData {
     categoryName?: string;
     grossAreaSqft?: string | null;
     netAreaSqft?: string | null;
-    relationType: "RESERVED" | "BOOKED" | "SOLD" | "RETURNED" | "BOUGHT_BACK";
+    relationType:
+      "RESERVED" | "BOOKED" | "SOLD" | "RETURNED" | "BOUGHT_BACK" | "TRANSFERRED";
     bookingId?: string | null;
     saleId?: string | null;
     date: Date;
@@ -1939,10 +1941,12 @@ export async function getClientLedgerReport(
       POST_POSSESSION: "Post-Possession",
       SURCHARGE: "Surcharge",
       TOKEN: "Token Payment",
+      TRANSFER_FEE: "Transfer Fee",
     };
 
-    // Credits: Payments made by this client
+    // Credits: Payments made by this client (transfer fees are shown on the transferring client)
     for (const p of clientPayments) {
+      if (p.category === "TRANSFER_FEE") continue;
       const catLabel = p.category.replace(/_/g, " ");
       rawEntries.push({
         date: p.paidAt,
@@ -1954,6 +1958,101 @@ export async function getClientLedgerReport(
         debitPkr: "0.00",
         creditPkr: p.amount,
       });
+    }
+
+    const assignorTransferLinks = await db
+      .select({ transferId: unitTransferAssignors.transferId })
+      .from(unitTransferAssignors)
+      .where(eq(unitTransferAssignors.clientId, client.id));
+    const assignorTransferIds = [
+      ...new Set(assignorTransferLinks.map((row) => row.transferId)),
+    ];
+    const clientTransfers = await db
+      .select()
+      .from(unitTransfers)
+      .where(
+        assignorTransferIds.length > 0
+          ? or(
+              eq(unitTransfers.fromClientId, client.id),
+              eq(unitTransfers.toClientId, client.id),
+              inArray(unitTransfers.id, assignorTransferIds),
+            )
+          : or(
+              eq(unitTransfers.fromClientId, client.id),
+              eq(unitTransfers.toClientId, client.id),
+            ),
+      );
+
+    for (const transfer of clientTransfers) {
+      const isAssignor =
+        transfer.fromClientId === client.id || assignorTransferIds.includes(transfer.id);
+      if (
+        transfer.fromClientId === client.id &&
+        parseDecimal(transfer.feeAmountPkr) > 0n
+      ) {
+        const feeDate = transfer.feePaidAt ?? transfer.submittedAt;
+        rawEntries.push({
+          date: feeDate,
+          description: `Transfer fee charged (${transfer.unitCodeSnapshot})`,
+          unitId: transfer.unitId,
+          unitCode: transfer.unitCodeSnapshot,
+          entryType: "Transfer Fee",
+          receiptNo: transfer.feeReceiptNo,
+          debitPkr: transfer.feeAmountPkr,
+          creditPkr: "0.00",
+        });
+        rawEntries.push({
+          date: feeDate,
+          description: `Transfer fee received (${transfer.unitCodeSnapshot})`,
+          unitId: transfer.unitId,
+          unitCode: transfer.unitCodeSnapshot,
+          entryType: "Transfer Fee",
+          receiptNo: transfer.feeReceiptNo,
+          debitPkr: "0.00",
+          creditPkr: transfer.feeAmountPkr,
+        });
+      }
+      if (transfer.status !== "COMPLETED" || !transfer.completedAt) continue;
+      if (isAssignor && transfer.toClientId !== client.id) {
+        rawEntries.push({
+          date: transfer.completedAt,
+          description: `Transferred out ${transfer.unitCodeSnapshot} to ${transfer.toFullName}`,
+          unitId: transfer.unitId,
+          unitCode: transfer.unitCodeSnapshot,
+          entryType: "Transfer Out",
+          receiptNo: transfer.transferNo,
+          debitPkr: transfer.frozenPaidTotalPkr ?? "0.00",
+          creditPkr: transfer.frozenPaidTotalPkr ?? "0.00",
+        });
+        if (!seenUnits.has(transfer.unitId)) {
+          seenUnits.add(transfer.unitId);
+          associatedUnits.push({
+            unitId: transfer.unitId,
+            unitCode: transfer.unitCodeSnapshot,
+            floorName: transfer.floorNameSnapshot,
+            categoryName: transfer.categoryNameSnapshot,
+            grossAreaSqft: "—",
+            netAreaSqft: "—",
+            relationType: "TRANSFERRED",
+            bookingId: transfer.bookingId,
+            saleId: transfer.saleId,
+            date: transfer.completedAt,
+            amountPkr: transfer.frozenNetPricePkr ?? "0.00",
+          });
+        }
+      }
+      if (transfer.toClientId === client.id) {
+        rawEntries.push({
+          date: transfer.completedAt,
+          description: `Transferred in ${transfer.unitCodeSnapshot} from previous owner`,
+          unitId: transfer.unitId,
+          unitCode: transfer.unitCodeSnapshot,
+          entryType: "Transfer In",
+          receiptNo: transfer.transferNo,
+          debitPkr: "0.00",
+          creditPkr: "0.00",
+        });
+      }
     }
 
     // Refunds
@@ -2330,6 +2429,7 @@ export async function getDetailedCollectionsReport(
     for (const p of paymentRows) {
       const amt = parseDecimal(p.amount);
       const sur = parseDecimal(p.surchargeAmount || "0");
+      if (p.category === "TRANSFER_FEE") continue;
       surchargeCollected += p.category === "SURCHARGE" ? amt : sur;
 
       const principalPart = p.category === "SURCHARGE" ? 0n : amt > sur ? amt - sur : 0n;

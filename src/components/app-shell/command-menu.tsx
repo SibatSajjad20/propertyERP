@@ -38,7 +38,7 @@ const icons: Record<
   "/import": UploadSimple,
   "/settings/users": Users,
   "/audit": ClipboardText,
-  "/customers": AddressBook,
+  "/clients": AddressBook,
   "/bookings": Receipt,
   "/reservations": ClockCountdown,
   "/sold": Tag,

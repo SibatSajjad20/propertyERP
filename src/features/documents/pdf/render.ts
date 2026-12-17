@@ -3,7 +3,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { after } from "next/server";
 import { renderToBuffer } from "@react-pdf/renderer";
-import { listCurrentDocumentsForClient } from "../queries";
+import { listCurrentDocumentsForClients } from "../queries";
 import { FormalFormPdf, type FormPdfProps } from "./form-document";
 import { DownPaymentReceiptPdf, type DownPaymentReceiptProps } from "./receipt-document";
 import { registerPdfFonts } from "./fonts";
@@ -21,7 +21,7 @@ function generatedOnLabel() {
   });
 }
 
-type ClientDocRow = Awaited<ReturnType<typeof listCurrentDocumentsForClient>>[number];
+type ClientDocRow = Awaited<ReturnType<typeof listCurrentDocumentsForClients>>[number];
 
 function scheduleCacheWrite(path: string, pdf: Buffer) {
   try {
@@ -40,17 +40,57 @@ function documentsVersionSignature(docs: ClientDocRow[]): string {
   return createHash("sha256").update(payload).digest("hex").slice(0, 12);
 }
 
-async function embedDocs(docs: ClientDocRow[], includeAppendix: boolean) {
+function selectDoc(
+  docs: ClientDocRow[],
+  ownerType: "CLIENT" | "KIN",
+  docType: ClientDocRow["docType"],
+  kinId?: string | null,
+  clientId?: string | null,
+) {
+  const rows = docs.filter(
+    (d) =>
+      d.ownerType === ownerType &&
+      d.docType === docType &&
+      (!clientId || d.clientId === clientId),
+  );
+  if (ownerType === "KIN") {
+    if (kinId) {
+      const exact = rows.find((d) => d.kinId === kinId);
+      if (exact) return exact;
+      if (rows.length === 1 && !rows[0]!.kinId) return rows[0]!;
+      return null;
+    }
+    return rows.length === 1 ? rows[0]! : null;
+  }
+  return rows[0] ?? null;
+}
+
+function withoutDuplicate(
+  image: EmbeddedImage | null,
+  originals: Array<EmbeddedImage | null>,
+) {
+  if (!image) return null;
+  if (originals.some((other) => other && other.dataUrl === image.dataUrl)) return null;
+  return image;
+}
+
+async function embedDocs(
+  docs: ClientDocRow[],
+  includeAppendix: boolean,
+  kinId?: string | null,
+  clientId?: string | null,
+) {
   return timed("pdfEmbedDocs", async () => {
-    const find = (
+    const load = (
       ownerType: "CLIENT" | "KIN",
-      docType: "PHOTO" | "CNIC_FRONT" | "CNIC_BACK" | "KIN_PHOTO",
+      docType: ClientDocRow["docType"],
+      full = false,
     ) => {
-      const row = docs.find((d) => d.ownerType === ownerType && d.docType === docType);
+      const row = selectDoc(docs, ownerType, docType, kinId, clientId);
       if (!row) return Promise.resolve(null);
-      return embedStorageImage(row.storagePath);
+      return embedStorageImage(row.storagePath, { full });
     };
-    const portraits = [find("CLIENT", "PHOTO"), find("KIN", "KIN_PHOTO")] as const;
+    const portraits = [load("CLIENT", "PHOTO"), load("KIN", "KIN_PHOTO")] as const;
     if (!includeAppendix) {
       const [photo, kinPhoto] = await Promise.all(portraits);
       return {
@@ -62,14 +102,16 @@ async function embedDocs(docs: ClientDocRow[], includeAppendix: boolean) {
         kinBack: null,
       };
     }
-    const [photo, kinPhoto, clientFront, clientBack, kinFront, kinBack] =
+    const [photo, kinPhoto, clientFront, clientBack, kinFrontRaw, kinBackRaw] =
       await Promise.all([
         ...portraits,
-        find("CLIENT", "CNIC_FRONT"),
-        find("CLIENT", "CNIC_BACK"),
-        find("KIN", "CNIC_FRONT"),
-        find("KIN", "CNIC_BACK"),
+        load("CLIENT", "CNIC_FRONT", true),
+        load("CLIENT", "CNIC_BACK", true),
+        load("KIN", "CNIC_FRONT", true),
+        load("KIN", "CNIC_BACK", true),
       ]);
+    const kinFront = withoutDuplicate(kinFrontRaw, [clientFront, clientBack]);
+    const kinBack = withoutDuplicate(kinBackRaw, [clientFront, clientBack, kinFront]);
     return { photo, kinPhoto, clientFront, clientBack, kinFront, kinBack };
   });
 }
@@ -77,12 +119,17 @@ async function embedDocs(docs: ClientDocRow[], includeAppendix: boolean) {
 export async function renderFormPdf(
   props: Omit<FormPdfProps, "generatedOn" | "photo" | "kinPhoto" | "appendix"> & {
     clientId: string;
+    kinId?: string | null;
     includeAppendix: boolean;
     cacheKey?: { kind: "booking" | "sale"; id: string; version: string };
   },
 ): Promise<Buffer> {
   return timed("renderFormPdf", async () => {
-    const docs = await listCurrentDocumentsForClient(props.clientId);
+    const clientIds = [
+      props.clientId,
+      ...(props.jointApplicants ?? []).map((party) => party.clientId ?? ""),
+    ];
+    const docs = await listCurrentDocumentsForClients(clientIds);
     if (props.cacheKey) {
       const docSig = documentsVersionSignature(docs);
       const path = pdfCachePath(
@@ -101,15 +148,34 @@ export async function renderFormPdf(
   });
 }
 
+async function loadClientPhoto(docs: ClientDocRow[], clientId?: string | null) {
+  if (!clientId) return null;
+  const row = selectDoc(docs, "CLIENT", "PHOTO", null, clientId);
+  if (!row) return null;
+  return embedStorageImage(row.storagePath);
+}
+
 async function renderFresh(
   props: Omit<FormPdfProps, "generatedOn" | "photo" | "kinPhoto" | "appendix"> & {
     clientId: string;
+    kinId?: string | null;
     includeAppendix: boolean;
   },
   docs: ClientDocRow[],
 ): Promise<Buffer> {
   registerPdfFonts();
-  const images = await embedDocs(docs, props.includeAppendix);
+  const images = await embedDocs(
+    docs,
+    props.includeAppendix,
+    props.kinId,
+    props.clientId,
+  );
+  const jointApplicants = await Promise.all(
+    (props.jointApplicants ?? []).map(async (party) => ({
+      ...party,
+      photo: await loadClientPhoto(docs, party.clientId),
+    })),
+  );
   const appendix = {
     include: props.includeAppendix,
     clientFront: images.clientFront as EmbeddedImage | null,
@@ -124,6 +190,7 @@ async function renderFresh(
         generatedOn: generatedOnLabel(),
         photo: images.photo,
         kinPhoto: images.kinPhoto,
+        jointApplicants,
         appendix,
       }),
     ),

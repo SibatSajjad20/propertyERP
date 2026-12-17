@@ -112,7 +112,7 @@ export async function createAgreement(input: unknown) {
 
   revalidatePath("/agreements");
   revalidatePath(`/agreements/${created.id}`);
-  revalidatePath(`/customers/${created.clientId}`);
+  revalidatePath(`/clients/${created.clientId}`);
   return {
     id: created.id,
     agreementNo: created.agreementNo,
@@ -304,6 +304,6 @@ export async function completeSignedAgreementUpload(input: unknown) {
 
   revalidatePath("/agreements");
   revalidatePath(`/agreements/${updated.id}`);
-  revalidatePath(`/customers/${updated.clientId}`);
+  revalidatePath(`/clients/${updated.clientId}`);
   return { success: true, id: updated.id };
 }

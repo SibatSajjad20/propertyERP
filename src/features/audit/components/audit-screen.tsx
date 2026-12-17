@@ -10,7 +10,6 @@ import {
   CaretRight,
   Clock,
   MagnifyingGlass,
-  SlidersHorizontal,
 } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -246,8 +245,24 @@ function getActionTone(
   ) {
     return "blue";
   }
-  if (action === "DELETE" || action.includes("VOID") || action.includes("CANCEL")) {
+  if (
+    action === "DELETE" ||
+    action.includes("VOID") ||
+    action.includes("CANCEL") ||
+    action === "BIOMETRIC_VERIFY_FAIL" ||
+    action === "BIOMETRIC_REVOKE"
+  ) {
     return "bad";
+  }
+  if (
+    action === "BIOMETRIC_VERIFY" ||
+    action === "BIOMETRIC_ENROLL" ||
+    action === "DOCUMENT_APPROVE"
+  ) {
+    return "ok";
+  }
+  if (action === "BIOMETRIC_OVERRIDE") {
+    return "dark";
   }
   if (action === "SOLD" || row.after?.status === "SOLD") {
     return "dark";

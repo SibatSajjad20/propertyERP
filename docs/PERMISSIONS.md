@@ -30,3 +30,5 @@ Mark as sold is a confirmation panel (not a browser confirm): unit code, current
 `users.manage` is ADMIN-only: create with a temporary password, change role, disable/enable, reset password. An admin cannot demote or disable themselves, and at least one active ADMIN must remain. Disabled accounts cannot sign in; their sessions are revoked. `/settings/users` and `/api/users` enforce the same checks. Every user can update their own name and password on `/settings/profile`.
 
 Matrix source: `src/lib/permissions.ts`.
+
+Unit transfers: `transfers.read` and `transfers.create` for all roles. `transfers.approve` (approve, reject, cancel after print, confirm signed upload, change the fee) is ADMIN only.

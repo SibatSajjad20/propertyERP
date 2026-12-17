@@ -69,10 +69,15 @@ import type { CustomerProfileData } from "../queries";
 import { CustomerInstallmentsTab } from "./customer-installments-tab";
 import { EditCustomerDialog } from "./edit-customer-dialog";
 import { UploadSignedAgreementDialog } from "@/features/agreements/components/upload-signed-agreement-dialog";
+import { TransferUnitDialog } from "@/features/transfers/components/transfer-unit-dialog";
+import type { TransferableUnit } from "@/features/transfers/queries";
+import { DEFAULT_TRANSFER_FEE_PKR } from "@/features/transfers/constants";
 
 export interface CustomerProfileScreenProps {
   profile: CustomerProfileData;
   role: UserRole;
+  transferableUnits?: TransferableUnit[];
+  transferFeePkr?: string;
 }
 
 function getInitials(name: string): string {
@@ -108,7 +113,12 @@ function statusBadgeTone(
   }
 }
 
-export function CustomerProfileScreen({ profile, role }: CustomerProfileScreenProps) {
+export function CustomerProfileScreen({
+  profile,
+  role,
+  transferableUnits = [],
+  transferFeePkr = DEFAULT_TRANSFER_FEE_PKR,
+}: CustomerProfileScreenProps) {
   const router = useRouter();
   const { client, summary } = profile;
   const fullName = `${client.title ? `${client.title} ` : ""}${client.fullName}`;
@@ -116,6 +126,7 @@ export function CustomerProfileScreen({ profile, role }: CustomerProfileScreenPr
   const canRecordPayment = can(role, "payments.create");
   const canCreateInvoice = can(role, "invoices.create");
   const canManageAgreements = can(role, "agreements.manage");
+  const canCreateTransfer = can(role, "transfers.create");
 
   const [editOpen, setEditOpen] = React.useState(false);
   const [transferOpen, setTransferOpen] = React.useState(false);
@@ -178,11 +189,6 @@ export function CustomerProfileScreen({ profile, role }: CustomerProfileScreenPr
         ? profile.allInstallments.filter((i) => i.bookingId === invoiceBookingId)
         : [],
     [invoiceBookingId, profile.allInstallments],
-  );
-
-  const transferableUnits = React.useMemo(
-    () => profile.associatedUnits.filter((u) => u.relationship !== "HISTORICAL"),
-    [profile.associatedUnits],
   );
 
   const ledgerView = React.useMemo(() => {
@@ -293,16 +299,16 @@ export function CustomerProfileScreen({ profile, role }: CustomerProfileScreenPr
 
   return (
     <div className="space-y-6">
-      <BreadcrumbSet parent={["Sales", "Customers"]} current={fullName} />
+      <BreadcrumbSet parent={["Sales", "Clients"]} current={fullName} />
 
       {/* Top Back Bar + Actions */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
-          href={"/customers" as Route}
+          href={"/clients" as Route}
           className="inline-flex items-center gap-1.5 text-[13px] font-medium text-ink-muted transition-colors hover:text-ink"
         >
           <ArrowLeft weight="light" className="size-4" />
-          Back to Customers
+          Back to Clients
         </Link>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -328,10 +334,12 @@ export function CustomerProfileScreen({ profile, role }: CustomerProfileScreenPr
               Create Invoice
             </Button>
           )}
-          <Button variant="secondary" size="sm" onClick={() => setTransferOpen(true)}>
-            <ArrowsLeftRight weight="light" className="size-4" />
-            Transfer Unit
-          </Button>
+          {canCreateTransfer && (
+            <Button variant="secondary" size="sm" onClick={() => setTransferOpen(true)}>
+              <ArrowsLeftRight weight="light" className="size-4" />
+              Transfer Unit
+            </Button>
+          )}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="secondary" size="sm">
@@ -587,7 +595,11 @@ export function CustomerProfileScreen({ profile, role }: CustomerProfileScreenPr
             {profile.associatedUnits.map((unit) => (
               <div
                 key={unit.unitId}
-                className="flex flex-col justify-between gap-3 rounded-[10px] border border-line bg-surface p-4 transition-colors hover:border-border"
+                className={
+                  unit.isJoint
+                    ? "flex flex-col justify-between gap-3 rounded-[10px] border border-joint/25 bg-joint-soft/50 p-4 transition-colors hover:border-joint/40"
+                    : "flex flex-col justify-between gap-3 rounded-[10px] border border-line bg-surface p-4 transition-colors hover:border-border"
+                }
               >
                 <div className="space-y-2">
                   <div className="flex items-start justify-between gap-2">
@@ -616,7 +628,14 @@ export function CustomerProfileScreen({ profile, role }: CustomerProfileScreenPr
                         {unit.grossAreaSqft ?? unit.netAreaSqft} sq ft
                       </strong>
                     </span>
-                    <Pill>{unit.relationshipLabel}</Pill>
+                    <span className="flex flex-wrap items-center gap-1.5">
+                      <Pill>{unit.relationshipLabel}</Pill>
+                      {unit.isJoint ? (
+                        <Pill tone="joint">
+                          Joint{unit.jointWith ? ` with ${unit.jointWith}` : ""}
+                        </Pill>
+                      ) : null}
+                    </span>
                   </div>
                 </div>
 
@@ -1537,6 +1556,8 @@ export function CustomerProfileScreen({ profile, role }: CustomerProfileScreenPr
               urlKey={`customer-${client.id}`}
               role={role}
               replacePermission="bookings.create"
+              buyerName={fullName}
+              nomineeName={primaryKin?.name ?? null}
             />
           </TabsContent>
         </Tabs>
@@ -1664,45 +1685,15 @@ export function CustomerProfileScreen({ profile, role }: CustomerProfileScreenPr
         />
       )}
 
-      {/* Transfer Unit Dialog */}
-      <Dialog open={transferOpen} onOpenChange={setTransferOpen}>
-        <DialogContent className="max-w-md rounded-[16px]">
-          <DialogHeader>
-            <DialogTitle>Transfer Unit</DialogTitle>
-            <DialogDescription>
-              Unit transfer workflow is not yet configured. Active units currently held by{" "}
-              {fullName} are listed below for reference.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-2 pt-1">
-            {transferableUnits.length === 0 ? (
-              <p className="rounded-[10px] border border-border bg-subtle/40 px-3.5 py-3 text-[13px] text-ink-muted">
-                This client has no active units eligible for transfer.
-              </p>
-            ) : (
-              transferableUnits.map((u) => (
-                <div
-                  key={u.unitId}
-                  className="flex items-center justify-between rounded-[10px] border border-border bg-surface px-3.5 py-2.5"
-                >
-                  <div>
-                    <p className="font-medium text-ink">
-                      <span className="unit-code">{u.unitCode}</span> · {u.floorName}
-                    </p>
-                    <p className="text-[12px] text-ink-muted">{u.relationship}</p>
-                  </div>
-                  <div className="text-right tabular-nums">
-                    <p className="text-[13px] font-semibold text-ink">
-                      {formatPkr(u.balance)}
-                    </p>
-                    <p className="text-[11px] text-ink-muted">Balance</p>
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-        </DialogContent>
-      </Dialog>
+      <TransferUnitDialog
+        open={transferOpen}
+        onOpenChange={setTransferOpen}
+        fromClientId={client.id}
+        fromClientName={fullName}
+        units={transferableUnits}
+        defaultFeePkr={transferFeePkr}
+        role={role}
+      />
 
       {/* Inline Record Payment Dialog */}
       {paymentTarget && (

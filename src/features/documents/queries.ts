@@ -14,23 +14,31 @@ import type { SignedDocumentUrls } from "./types";
 
 export type { SignedDocumentUrls };
 
+const currentDocumentColumns = {
+  id: clientDocuments.id,
+  ownerType: clientDocuments.ownerType,
+  clientId: clientDocuments.clientId,
+  kinId: clientDocuments.kinId,
+  docType: clientDocuments.docType,
+  storagePath: clientDocuments.storagePath,
+  mimeType: clientDocuments.mimeType,
+  sizeBytes: clientDocuments.sizeBytes,
+  createdAt: clientDocuments.createdAt,
+  replacedAt: clientDocuments.replacedAt,
+};
+
 export async function listCurrentDocumentsForClient(clientId: string) {
+  return listCurrentDocumentsForClients([clientId]);
+}
+
+export async function listCurrentDocumentsForClients(clientIds: string[]) {
+  const ids = [...new Set(clientIds.filter(Boolean))];
+  if (ids.length === 0) return [];
   return db
-    .select({
-      id: clientDocuments.id,
-      ownerType: clientDocuments.ownerType,
-      clientId: clientDocuments.clientId,
-      kinId: clientDocuments.kinId,
-      docType: clientDocuments.docType,
-      storagePath: clientDocuments.storagePath,
-      mimeType: clientDocuments.mimeType,
-      sizeBytes: clientDocuments.sizeBytes,
-      createdAt: clientDocuments.createdAt,
-      replacedAt: clientDocuments.replacedAt,
-    })
+    .select(currentDocumentColumns)
     .from(clientDocuments)
     .where(
-      and(eq(clientDocuments.clientId, clientId), isNull(clientDocuments.replacedAt)),
+      and(inArray(clientDocuments.clientId, ids), isNull(clientDocuments.replacedAt)),
     );
 }
 

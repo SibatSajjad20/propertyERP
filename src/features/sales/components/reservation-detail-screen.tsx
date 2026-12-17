@@ -66,6 +66,10 @@ import {
   VoucherPreviewDialog,
   type VoucherPreviewTarget,
 } from "@/features/billing/components/voucher-preview-dialog";
+import {
+  BiometricVerifyGate,
+  type BiometricGateState,
+} from "@/features/biometrics/components/biometric-verify-gate";
 
 interface ReservationDetailScreenProps {
   data: any;
@@ -100,6 +104,12 @@ export function ReservationDetailScreen({ data, role }: ReservationDetailScreenP
   const [extendDays, setExtendDays] = React.useState(7);
   const [cancelReason, setCancelReason] = React.useState("");
   const [isSubmitting, setIsSubmitting] = React.useState(false);
+  const [cancelBioGate, setCancelBioGate] = React.useState<BiometricGateState>({
+    ready: false,
+    requiresVerification: false,
+    biometricVerificationId: null,
+    biometricOverrideReason: null,
+  });
 
   const countdown = formatCountdown(reservation.expiresAt, reservation.durationDays);
   const isDbActive = reservation.status === "ACTIVE";
@@ -260,6 +270,8 @@ export function ReservationDetailScreen({ data, role }: ReservationDetailScreenP
       await cancelReservation({
         reservationId: reservation.id,
         reason: cancelReason,
+        biometricVerificationId: cancelBioGate.biometricVerificationId,
+        biometricOverrideReason: cancelBioGate.biometricOverrideReason,
       });
       queryClient.invalidateQueries({ queryKey: ["inventory"] });
       queryClient.invalidateQueries({ queryKey: ["dashboard"] });
@@ -984,6 +996,16 @@ export function ReservationDetailScreen({ data, role }: ReservationDetailScreenP
                 placeholder="Reason for cancelling reservation"
               />
             </div>
+            <BiometricVerifyGate
+              clientIds={[reservation.clientId]}
+              purpose="RESERVATION_CANCEL"
+              entityType="reservation"
+              entityId={reservation.id}
+              role={role}
+              requireEvenIfUnenrolled
+              resetKey={cancelOpen}
+              onChange={setCancelBioGate}
+            />
           </div>
           <DialogFooter>
             <Button
@@ -996,7 +1018,9 @@ export function ReservationDetailScreen({ data, role }: ReservationDetailScreenP
             <Button
               variant="dangerSolid"
               onClick={handleCancel}
-              disabled={isSubmitting || cancelReason.trim().length < 5}
+              disabled={
+                isSubmitting || cancelReason.trim().length < 5 || !cancelBioGate.ready
+              }
             >
               {isSubmitting ? "Cancelling…" : "Confirm Cancellation"}
             </Button>

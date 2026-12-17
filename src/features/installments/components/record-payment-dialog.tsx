@@ -32,6 +32,7 @@ import {
   shouldShowBankFields,
   type InitialPaymentPreset,
 } from "../payment-form-helpers";
+import { paymentInstrumentIssues } from "@/lib/payment-instrument";
 import type { BookingScheduleDetail } from "../queries";
 import { summarizeBookingSurcharges } from "../surcharge";
 import type { PrintableReceiptData } from "./payment-receipt-dialog";
@@ -84,6 +85,9 @@ export function RecordPaymentDialog({
   const [proof, setProof] = React.useState<PaymentProofValue | null>(null);
   const [submitting, setSubmitting] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = React.useState<
+    Partial<Record<"amount" | "chequeNo" | "bank", string>>
+  >({});
   const [wasOpen, setWasOpen] = React.useState(open);
   const idempotencyKeyRef = React.useRef<string>("");
 
@@ -99,6 +103,7 @@ export function RecordPaymentDialog({
     setNotes("");
     setProof(null);
     setError(null);
+    setFieldErrors({});
   } else if (!open && wasOpen) {
     setWasOpen(false);
   }
@@ -207,10 +212,21 @@ export function RecordPaymentDialog({
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    setFieldErrors({});
 
     const trimmed = amountPkr.replace(/,/g, "").trim();
     if (!trimmed || isNaN(Number(trimmed)) || Number(trimmed) <= 0) {
-      setError("Please enter a valid positive payment amount.");
+      setFieldErrors({ amount: "Enter a valid payment amount greater than 0." });
+      setError("Enter a valid payment amount greater than 0.");
+      return;
+    }
+
+    const instrument = paymentInstrumentIssues(method, chequeNo, bank);
+    if (instrument.length > 0) {
+      const next: Partial<Record<"amount" | "chequeNo" | "bank", string>> = {};
+      for (const item of instrument) next[item.field] = item.message;
+      setFieldErrors(next);
+      setError(instrument[0]!.message);
       return;
     }
 
@@ -409,7 +425,13 @@ export function RecordPaymentDialog({
                 className="mt-1"
                 disabled={isSurchargeBlocked}
                 required
+                aria-invalid={Boolean(fieldErrors.amount)}
               />
+              {fieldErrors.amount ? (
+                <p className="mt-1 text-[11px] font-medium text-bad">
+                  {fieldErrors.amount}
+                </p>
+              ) : null}
             </div>
             <div>
               <label className="text-[11px] font-medium text-ink-muted uppercase">
@@ -519,9 +541,15 @@ export function RecordPaymentDialog({
                     type="text"
                     value={chequeNo}
                     onChange={(e) => setChequeNo(e.target.value)}
-                    placeholder="Optional"
+                    placeholder={method === "BANK_TRANSFER" ? "Optional" : "Required"}
+                    aria-invalid={Boolean(fieldErrors.chequeNo)}
                     className="mt-1"
                   />
+                  {fieldErrors.chequeNo ? (
+                    <p className="mt-1 text-[11px] font-medium text-bad">
+                      {fieldErrors.chequeNo}
+                    </p>
+                  ) : null}
                 </div>
 
                 <div>
@@ -533,8 +561,14 @@ export function RecordPaymentDialog({
                     value={bank}
                     onChange={(e) => setBank(e.target.value)}
                     placeholder="e.g. HBL"
+                    aria-invalid={Boolean(fieldErrors.bank)}
                     className="mt-1"
                   />
+                  {fieldErrors.bank ? (
+                    <p className="mt-1 text-[11px] font-medium text-bad">
+                      {fieldErrors.bank}
+                    </p>
+                  ) : null}
                 </div>
               </>
             )}

@@ -14,12 +14,14 @@ import { formatDecimal, parseDecimal } from "@/lib/money";
 import { assertCan } from "@/lib/permissions";
 import { changeUnitStatusInTx } from "@/features/units/status-service";
 import { allocatePaymentReceiptNumber } from "@/features/sales/document-numbers";
+import { copySalePartiesFromBooking } from "@/features/sales/parties";
 import { resolveOptionalPaymentProof } from "@/features/documents/payment-proof-helpers";
 import { syncBookingInvoicesInTx } from "@/features/billing/sync";
 import {
   invalidateDashboardBundleCache,
   invalidateNavCountsCache,
 } from "@/features/dashboard/queries";
+import { assertNoOpenTransfer } from "@/features/transfers/lock";
 import { recalculateInstallmentAllocations, validateReschedule } from "./calculator";
 import { calculateInstallmentSurcharge, summarizeBookingSurcharges } from "./surcharge";
 import { getClientProfileWithBookings, searchInstallmentsClients } from "./queries";
@@ -239,6 +241,7 @@ export async function recordInstallmentPayment(input: unknown) {
     if (!unit) {
       throw new NotFoundError("Unit not found");
     }
+    await assertNoOpenTransfer(tx, unit.id);
 
     const paidAt = parsed.paidAt ? new Date(parsed.paidAt) : new Date();
 
@@ -512,19 +515,25 @@ export async function recordInstallmentPayment(input: unknown) {
         session.user,
       );
 
-      await tx.insert(sales).values({
-        unitId: unit.id,
-        clientId: booking.clientId,
-        bookingId: booking.id,
-        serialNo: booking.serialNo,
-        applicationFormNo: booking.applicationFormNo,
-        registrationNo: booking.registrationNo,
-        salePrice: booking.netPrice,
-        soldAt: paidAt,
-        notes: `Completed booking ${booking.bookingNo}`,
-        status: "ACTIVE",
-        createdBy: session.user.id,
-      });
+      const [saleRecord] = await tx
+        .insert(sales)
+        .values({
+          unitId: unit.id,
+          clientId: booking.clientId,
+          bookingId: booking.id,
+          serialNo: booking.serialNo,
+          applicationFormNo: booking.applicationFormNo,
+          registrationNo: booking.registrationNo,
+          salePrice: booking.netPrice,
+          soldAt: paidAt,
+          notes: `Completed booking ${booking.bookingNo}`,
+          status: "ACTIVE",
+          createdBy: session.user.id,
+        })
+        .returning({ id: sales.id });
+      if (saleRecord) {
+        await copySalePartiesFromBooking(tx, saleRecord.id, booking.id, booking.clientId);
+      }
     }
 
     return {
@@ -561,7 +570,11 @@ export async function voidPayment(input: unknown) {
   // Resolve bookingId read-only first so locks inside the transaction always follow
   // the canonical order: bookings -> units -> installments -> payments.
   const [paymentRef] = await db
-    .select({ id: payments.id, bookingId: payments.bookingId })
+    .select({
+      id: payments.id,
+      bookingId: payments.bookingId,
+      category: payments.category,
+    })
     .from(payments)
     .where(eq(payments.id, parsed.paymentId))
     .limit(1);
@@ -587,7 +600,7 @@ export async function voidPayment(input: unknown) {
       );
     }
 
-    if (booking.status === "COMPLETED") {
+    if (booking.status === "COMPLETED" && paymentRef.category !== "TRANSFER_FEE") {
       throw new ValidationError(
         "Cannot void payments on a completed (sold) booking. Reverse the sale or process a buyback first.",
       );
@@ -601,6 +614,9 @@ export async function voidPayment(input: unknown) {
 
     if (!unit) {
       throw new NotFoundError("Unit not found");
+    }
+    if (paymentRef.category !== "TRANSFER_FEE") {
+      await assertNoOpenTransfer(tx, unit.id);
     }
 
     const allInstRows = await tx
@@ -787,6 +803,7 @@ export async function editPayment(input: unknown) {
     if (!unit) {
       throw new NotFoundError("Unit not found");
     }
+    await assertNoOpenTransfer(tx, unit.id);
 
     const allInstRows = await tx
       .select()
@@ -988,19 +1005,25 @@ export async function editPayment(input: unknown) {
         session.user,
       );
 
-      await tx.insert(sales).values({
-        unitId: unit.id,
-        clientId: booking.clientId,
-        bookingId: booking.id,
-        serialNo: booking.serialNo,
-        applicationFormNo: booking.applicationFormNo,
-        registrationNo: booking.registrationNo,
-        salePrice: booking.netPrice,
-        soldAt: paidAt,
-        notes: `Completed booking ${booking.bookingNo}`,
-        status: "ACTIVE",
-        createdBy: session.user.id,
-      });
+      const [saleRecord] = await tx
+        .insert(sales)
+        .values({
+          unitId: unit.id,
+          clientId: booking.clientId,
+          bookingId: booking.id,
+          serialNo: booking.serialNo,
+          applicationFormNo: booking.applicationFormNo,
+          registrationNo: booking.registrationNo,
+          salePrice: booking.netPrice,
+          soldAt: paidAt,
+          notes: `Completed booking ${booking.bookingNo}`,
+          status: "ACTIVE",
+          createdBy: session.user.id,
+        })
+        .returning({ id: sales.id });
+      if (saleRecord) {
+        await copySalePartiesFromBooking(tx, saleRecord.id, booking.id, booking.clientId);
+      }
     }
 
     return {
@@ -1044,6 +1067,7 @@ export async function rescheduleInstallments(input: unknown) {
         `Cannot reschedule ${booking.status.toLowerCase()} bookings.`,
       );
     }
+    await assertNoOpenTransfer(tx, booking.unitId);
 
     // Fetch all current installments
     const existingInst = await tx
