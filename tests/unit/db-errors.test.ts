@@ -14,6 +14,21 @@ describe("error utilities", () => {
     );
   });
 
+  it("maps oversized upload and production flight errors to a safe message", () => {
+    expect(errorMessage(new Error("Body exceeded 1 MB limit."))).toBe(
+      "This file is too large to import. Use an .xlsx or .csv under 5 MB.",
+    );
+    expect(
+      errorMessage(
+        new Error(
+          "Minified React error #441; visit https://react.dev/errors/441 for the full message",
+        ),
+      ),
+    ).toBe(
+      "Import failed while processing the spreadsheet. Try a smaller .xlsx or .csv under 5 MB.",
+    );
+  });
+
   it("masks leaky connection string error patterns", () => {
     const errorWithSecret = new Error(
       "Connection failed at postgres://user:secret@db.host:5432",

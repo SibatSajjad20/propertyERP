@@ -113,6 +113,8 @@ describe("multi-sheet inventory import", () => {
     const parsed = await parseSpreadsheetBuffer(buffer, "sardars.xlsx");
     expect(parsed.sheetName).toBe("Inventory List");
     expect(parsed.dataRows).toBe(368);
+    expect(Object.getPrototypeOf(parsed.rawRows[0])).toBe(Object.prototype);
+    expect(() => JSON.parse(JSON.stringify(parsed))).not.toThrow();
 
     const mapping = detectHeaderMapping(parsed.headers);
     expect(mapping.unitCode).toBe("Unique Unit #");

@@ -46,6 +46,9 @@ export function isTransientDbError(err: unknown): boolean {
 
 const FORBIDDEN_PATTERN = /forbidden|not allowed|permission/i;
 const UNAUTHORIZED_PATTERN = /unauthorized|sign in required|unauthenticated/i;
+const BODY_LIMIT_PATTERN = /body exceeded|request entity too large/i;
+const FLIGHT_PROD_PATTERN =
+  /minified react error #441|an error occurred in the server components render/i;
 
 export class AppError extends Error {
   readonly code: string;
@@ -133,6 +136,12 @@ export function errorMessage(error: unknown): string {
     }
     if (UNAUTHORIZED_PATTERN.test(message)) {
       return "Sign in required";
+    }
+    if (BODY_LIMIT_PATTERN.test(message)) {
+      return "This file is too large to import. Use an .xlsx or .csv under 5 MB.";
+    }
+    if (FLIGHT_PROD_PATTERN.test(message)) {
+      return "Import failed while processing the spreadsheet. Try a smaller .xlsx or .csv under 5 MB.";
     }
   }
   return "Something went wrong. Try again, or ask an administrator.";

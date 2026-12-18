@@ -14,23 +14,24 @@ import {
   invalidateNavCountsCache,
 } from "@/features/dashboard/queries";
 import { requireSession } from "@/lib/auth";
-import { ConflictError, NotFoundError, ValidationError } from "@/lib/errors";
+import {
+  ConflictError,
+  errorMessage,
+  NotFoundError,
+  ValidationError,
+} from "@/lib/errors";
 import { logger } from "@/lib/logger";
 import { moneyEquals } from "@/lib/money";
 import { allocateDocumentNumbers } from "@/features/sales/document-numbers";
 import { insertSaleParties } from "@/features/sales/parties";
 import { assertCan } from "@/lib/permissions";
 import { isSellableCategory } from "./cleaning";
-import { parseSpreadsheetBuffer, validateFileSize } from "./excel";
+import { parseUploadedSpreadsheet, readUploadFromFormData } from "./parse-upload";
 import { listImportBatches, loadImportContext } from "./queries";
 import { commitImportSchema, importPreviewSchema, rollbackBatchSchema } from "./schema";
 import type { CleanedImportRow, ColumnMapping, ImportMode } from "./types";
 import { IMPORT_CHUNK_SIZE } from "./types";
-import {
-  detectHeaderMappingDetailed,
-  validateImportBatch,
-  type ImportDbContext,
-} from "./validation";
+import { validateImportBatch, type ImportDbContext } from "./validation";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -142,60 +143,16 @@ export async function previewImport(input: unknown) {
  * and loads database context for validation.
  */
 export async function uploadAndParseSpreadsheet(formData: FormData) {
-  const session = await requireSession();
+  const session = await requireSession({ redirect: false });
   assertCan(session.user.role, "units.import");
-
-  const file = formData.get("file");
-  if (!file || !(file instanceof File)) {
-    throw new ValidationError("No valid spreadsheet file provided.");
-  }
-
-  const lowerName = file.name.toLowerCase();
-  if (lowerName.endsWith(".xls")) {
-    throw new ValidationError(
-      "Legacy .xls binary spreadsheets are not supported. Please re-save as .xlsx or .csv.",
-    );
-  }
-  const validExtensions = [".xlsx", ".csv"];
-  const hasValidExt = validExtensions.some((ext) => lowerName.endsWith(ext));
-  if (!hasValidExt) {
-    throw new ValidationError("File must be a .xlsx or .csv document.");
-  }
-
-  try {
-    validateFileSize(file.size);
-  } catch (err) {
-    throw new ValidationError(
-      err instanceof Error ? err.message : "File exceeds maximum allowed size.",
-    );
-  }
-
-  const buffer = Buffer.from(await file.arrayBuffer());
-  const preferredSheetRaw = String(formData.get("sheetName") ?? "").trim();
-  const preferredSheet =
-    preferredSheetRaw && preferredSheetRaw.length <= 80 ? preferredSheetRaw : undefined;
-  const parsed = await parseSpreadsheetBuffer(buffer, file.name, {
-    sheetName: preferredSheet,
+  const upload = readUploadFromFormData(formData);
+  const buffer = Buffer.from(await upload.blob.arrayBuffer());
+  return parseUploadedSpreadsheet({
+    fileName: upload.fileName,
+    buffer,
+    sheetName: upload.sheetName,
+    role: session.user.role,
   });
-  const sampleRow = parsed.rawRows[0] ?? {};
-  const detected = detectHeaderMappingDetailed(parsed.headers, sampleRow);
-  const context = await loadImportContext(session.user.role);
-
-  return {
-    fileName: parsed.fileName,
-    sheetName: parsed.sheetName,
-    sheetNames: parsed.sheetNames,
-    headers: parsed.headers,
-    rawRows: parsed.rawRows,
-    totalRows: parsed.totalRows,
-    headerRow: parsed.headerRow,
-    dataRows: parsed.dataRows,
-    blankSkipped: parsed.blankSkipped,
-    summarySkipped: parsed.summarySkipped,
-    mapping: detected.mapping,
-    mappingFields: detected.fields,
-    context,
-  };
 }
 
 interface RecordedUnitChange {
@@ -311,6 +268,24 @@ async function ensureCategory(
  * Writes audit log per change, records rate history on rate changes,
  * enforces version locks, and goes through the status invariants.
  */
+export async function commitImportBatchAction(input: unknown) {
+  try {
+    const data = await commitImportBatch(input);
+    return { ok: true as const, data };
+  } catch (err) {
+    return { ok: false as const, error: errorMessage(err) };
+  }
+}
+
+export async function rollbackLatestBatchAction(input?: unknown) {
+  try {
+    const data = await rollbackLatestBatch(input);
+    return { ok: true as const, data };
+  } catch (err) {
+    return { ok: false as const, error: errorMessage(err) };
+  }
+}
+
 export async function commitImportBatch(input: unknown) {
   const parsed = commitImportSchema.parse(input);
   const session = await requireSession();

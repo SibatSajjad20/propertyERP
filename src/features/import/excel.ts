@@ -210,7 +210,8 @@ export function parseSheetMatrix(
       continue;
     }
 
-    const rowObj: Record<string, unknown> = Object.create(null);
+    // Plain objects only — Server Actions / RSC cannot serialize Object.create(null).
+    const rowObj: Record<string, unknown> = {};
     for (let c = 0; c < headers.length; c++) {
       const header = safeSpreadsheetKey(headers[c] ?? "");
       if (!header) continue;
@@ -291,11 +292,9 @@ export async function parseSpreadsheetBuffer(
   }
 
   const workbook = new ExcelJS.Workbook();
-  const arrayBuffer = buffer.buffer.slice(
-    buffer.byteOffset,
-    buffer.byteOffset + buffer.byteLength,
-  );
-  await workbook.xlsx.load(arrayBuffer as ArrayBuffer);
+  const bytes = new Uint8Array(buffer.byteLength);
+  bytes.set(buffer);
+  await workbook.xlsx.load(bytes);
 
   const sheetNames = workbook.worksheets.map((ws) => ws.name);
   if (sheetNames.length === 0) {
@@ -348,7 +347,7 @@ export async function generateErrorRowsWorkbook(
   };
 
   for (const errRow of errorRows) {
-    const sanitizedRaw: Record<string, unknown> = Object.create(null);
+    const sanitizedRaw: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(errRow.raw ?? {})) {
       const key = safeSpreadsheetKey(k);
       if (!key) continue;

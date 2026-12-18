@@ -8,11 +8,11 @@ import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/page-header";
 import { cn } from "@/lib/cn";
 import {
-  commitImportBatch,
+  commitImportBatchAction,
   getImportBatches,
-  rollbackLatestBatch,
-  uploadAndParseSpreadsheet,
+  rollbackLatestBatchAction,
 } from "../actions";
+import { errorMessage, ValidationError } from "@/lib/errors";
 import type {
   ColumnMapping,
   ImportBatchSummary,
@@ -61,7 +61,11 @@ export function ImportScreen({ initialBatches }: ImportScreenProps) {
   const [rollingBack, setRollingBack] = React.useState(false);
 
   const applyParseResult = (
-    res: Awaited<ReturnType<typeof uploadAndParseSpreadsheet>>,
+    res: Omit<ParsedUpload, "mappingFields"> & {
+      mapping: ColumnMapping;
+      mappingFields: Record<ImportColumnKey, MappingFieldMeta>;
+      context: ImportDbContext;
+    },
   ) => {
     setParsedData({
       fileName: res.fileName,
@@ -88,15 +92,27 @@ export function ImportScreen({ initialBatches }: ImportScreenProps) {
       formData.append("file", file);
       if (sheetName) formData.append("sheetName", sheetName);
 
-      const res = await uploadAndParseSpreadsheet(formData);
-      applyParseResult(res);
+      const response = await fetch("/api/import/parse", {
+        method: "POST",
+        body: formData,
+      });
+      const payload = (await response.json().catch(() => null)) as
+        (Parameters<typeof applyParseResult>[0] & { error?: string }) | null;
+      if (!response.ok || !payload || payload.error) {
+        throw new ValidationError(
+          payload?.error ||
+            (response.status === 413
+              ? "This file is too large to import. Use an .xlsx or .csv under 5 MB."
+              : "Failed to parse file."),
+        );
+      }
+      applyParseResult(payload);
       setStep("mapping");
       toast.success(
-        `Spreadsheet parsed: ${res.sheetName} · ${res.dataRows} data rows (header row ${res.headerRow}).`,
+        `Spreadsheet parsed: ${payload.sheetName} · ${payload.dataRows} data rows (header row ${payload.headerRow}).`,
       );
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Failed to parse file.";
-      toast.error(msg);
+      toast.error(errorMessage(err));
     } finally {
       setUploading(false);
     }
@@ -154,16 +170,19 @@ export function ImportScreen({ initialBatches }: ImportScreenProps) {
         .map((r) => r.cleaned)
         .filter((r): r is NonNullable<typeof r> => r !== null);
 
-      const res = await commitImportBatch({
+      const res = await commitImportBatchAction({
         fileName: parsedData.fileName,
         mode,
         mapping,
         rows: importableRows,
         createMissingStructure,
       });
+      if (!res.ok) {
+        throw new ValidationError(res.error);
+      }
 
       toast.success(
-        `Import complete: ${res.totalCount} rows · ${res.createdCount} created, ${res.updatedCount} updated, ${res.skippedCount} skipped, ${res.errorCount} errors.`,
+        `Import complete: ${res.data.totalCount} rows · ${res.data.createdCount} created, ${res.data.updatedCount} updated, ${res.data.skippedCount} skipped, ${res.data.errorCount} errors.`,
       );
 
       setBatches(await getImportBatches());
@@ -175,8 +194,7 @@ export function ImportScreen({ initialBatches }: ImportScreenProps) {
       setMapping(null);
       setSourceFile(null);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Failed to commit import batch.";
-      toast.error(msg);
+      toast.error(errorMessage(err));
     } finally {
       setCommitting(false);
     }
@@ -222,12 +240,14 @@ export function ImportScreen({ initialBatches }: ImportScreenProps) {
   const handleRollback = async (batchId: string) => {
     setRollingBack(true);
     try {
-      await rollbackLatestBatch({ batchId });
+      const res = await rollbackLatestBatchAction({ batchId });
+      if (!res.ok) {
+        throw new ValidationError(res.error);
+      }
       toast.success("Latest import batch reverted successfully.");
       setBatches(await getImportBatches());
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Failed to rollback batch.";
-      toast.error(msg);
+      toast.error(errorMessage(err));
       throw err;
     } finally {
       setRollingBack(false);
