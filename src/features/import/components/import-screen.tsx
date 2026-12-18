@@ -272,8 +272,8 @@ export function ImportScreen({ initialBatches }: ImportScreenProps) {
   return (
     <div className="flex min-h-0 flex-1 flex-col space-y-6">
       <PageHeader
-        title="Batch Import Pipeline"
-        description="Upload spreadsheets (.xlsx or .csv) to create or update units, map columns, and verify data before importing."
+        title="Import"
+        description="Upload a spreadsheet to create or update units. Map columns, review warnings, then import."
         actions={
           <Button variant="secondary" size="md" asChild>
             <a href="/api/export/full">Full export</a>
@@ -282,7 +282,7 @@ export function ImportScreen({ initialBatches }: ImportScreenProps) {
       />
 
       {/* 4-Step Stepper */}
-      <div className="flex max-w-full [scrollbar-width:none] items-center gap-6 overflow-x-auto border-b border-line pb-3 [&::-webkit-scrollbar]:hidden">
+      <div className="flex max-w-full [scrollbar-width:none] items-center gap-5 overflow-x-auto border-b border-line pb-3 [&::-webkit-scrollbar]:hidden">
         {stepperItems.map((s, idx) => {
           const isDone = idx < currentStepIdx;
           const isActive = idx === currentStepIdx;

@@ -52,7 +52,7 @@ export function ImportBatchHistory({
   };
 
   return (
-    <div className="overflow-hidden rounded-[8px] border border-line bg-surface">
+    <div className="overflow-hidden rounded-[12px] border border-line bg-surface shadow-card">
       <div className="flex items-center justify-between border-b border-line bg-subtle/30 px-5 py-3.5">
         <div>
           <h2 className="text-[13px] font-semibold text-ink">Ingested Batches</h2>

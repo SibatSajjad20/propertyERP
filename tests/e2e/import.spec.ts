@@ -40,7 +40,7 @@ test("full import workflow: upload CSV, map columns, preview validation, commit 
   await signIn(page, inventoryEmail, inventoryPassword);
   await page.goto("/import");
 
-  await expect(page.getByRole("heading", { name: "Batch Import Pipeline" })).toBeVisible({
+  await expect(page.getByRole("heading", { name: "Import", level: 1 })).toBeVisible({
     timeout: 15_000,
   });
   await expect(page.getByText("Choose a spreadsheet or drag & drop")).toBeVisible({
@@ -75,14 +75,16 @@ test("full import workflow: upload CSV, map columns, preview validation, commit 
   await page.getByRole("button", { name: "Proceed to validation preview" }).click();
 
   // Step 3: Validation preview table
-  await expect(page.getByText("File & Mode")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText("Create + update existing")).toBeVisible({
+    timeout: 15_000,
+  });
   await expect(page.getByText(testUnitCode)).toBeVisible({ timeout: 15_000 });
   await expect(page.getByRole("button", { name: /Valid/i })).toBeVisible({
     timeout: 15_000,
   });
 
   // Commit import
-  const commitBtn = page.getByRole("button", { name: /Commit \d+ units/i });
+  const commitBtn = page.getByRole("button", { name: /Import \d+ rows/i });
   await expect(commitBtn).toBeEnabled({ timeout: 15_000 });
   await commitBtn.click();
 

@@ -96,7 +96,7 @@ export function ImportUploadDropzone({
         onDrop={handleDrop}
         onClick={() => !loading && fileInputRef.current?.click()}
         className={cn(
-          "flex cursor-pointer flex-col items-center justify-center rounded-[8px] border-2 border-dashed p-10 text-center transition-colors select-none",
+          "flex cursor-pointer flex-col items-center justify-center rounded-[12px] border-2 border-dashed p-10 text-center transition-colors select-none",
           dragActive
             ? "border-primary bg-primary/5"
             : "border-line-strong bg-surface hover:border-ink-muted",

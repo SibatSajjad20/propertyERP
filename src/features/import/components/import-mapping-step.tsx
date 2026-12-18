@@ -177,67 +177,71 @@ export function ImportMappingStep({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4 rounded-[8px] border border-line bg-surface p-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
+      <div className="flex flex-col gap-4 rounded-[12px] border border-line bg-surface p-5 shadow-card lg:flex-row lg:items-start lg:justify-between">
+        <div className="min-w-0">
           <span className="text-[11px] font-medium tracking-wider text-ink-muted uppercase">
             Uploaded file
           </span>
-          <div className="mt-0.5 flex items-center gap-2">
-            <span className="id text-[13px] font-medium text-ink">{fileName}</span>
-            <span className="text-[12px] text-ink-muted">({totalRows} data rows)</span>
-          </div>
-          <p className="mt-1 text-[11px] text-ink-muted">
-            Header row {headerRow ?? 1}
+          <p
+            className="mt-0.5 truncate text-[13px] font-medium text-ink"
+            title={fileName}
+          >
+            {fileName}
+          </p>
+          <p className="mt-1 text-[12px] text-ink-muted">
+            {totalRows} data rows · header row {headerRow ?? 1}
             {blankSkipped ? ` · ${blankSkipped} blank skipped` : ""}
             {summarySkipped ? ` · ${summarySkipped} summary skipped` : ""}
           </p>
         </div>
 
-        {sheetNames && sheetNames.length > 1 ? (
+        <div className="flex shrink-0 flex-wrap items-end gap-4">
+          {sheetNames && sheetNames.length > 1 ? (
+            <div className="flex flex-col gap-1.5">
+              <span className="text-[11px] font-medium tracking-wider text-ink-muted uppercase">
+                Sheet
+              </span>
+              <Select value={sheetName} onValueChange={(val) => onSheetChange?.(val)}>
+                <SelectTrigger className="w-[220px]" aria-label="Spreadsheet sheet">
+                  <SelectValue placeholder="Select sheet" />
+                </SelectTrigger>
+                <SelectContent>
+                  {sheetNames.map((name) => (
+                    <SelectItem key={name} value={name}>
+                      {name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          ) : null}
+
           <div className="flex flex-col gap-1.5">
             <span className="text-[11px] font-medium tracking-wider text-ink-muted uppercase">
-              Sheet
+              Import mode
             </span>
-            <Select value={sheetName} onValueChange={(val) => onSheetChange?.(val)}>
-              <SelectTrigger className="w-[220px]" aria-label="Spreadsheet sheet">
-                <SelectValue placeholder="Select sheet" />
-              </SelectTrigger>
-              <SelectContent>
-                {sheetNames.map((name) => (
-                  <SelectItem key={name} value={name}>
-                    {name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        ) : null}
-
-        <div className="flex flex-col gap-1.5">
-          <span className="text-[11px] font-medium tracking-wider text-ink-muted uppercase">
-            Import mode
-          </span>
-          <div className="inline-flex rounded-[6px] border border-line bg-subtle p-0.5">
-            {(
-              [
-                ["CREATE_ONLY", "Create only"],
-                ["CREATE_AND_UPDATE", "Create + update"],
-                ["UPSERT", "Upsert by unit code"],
-              ] as const
-            ).map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                onClick={() => setMode(value)}
-                className={`rounded-[4px] px-3 py-1 text-[12px] font-medium transition-colors ${
-                  mode === value
-                    ? "bg-surface text-ink shadow-[0_1px_2px_rgba(0,0,0,0.05)]"
-                    : "text-ink-muted hover:text-ink"
-                }`}
-              >
-                {label}
-              </button>
-            ))}
+            <div className="inline-flex h-9 items-center rounded-[8px] border border-line bg-subtle p-0.5">
+              {(
+                [
+                  ["CREATE_ONLY", "Create only"],
+                  ["CREATE_AND_UPDATE", "Create + update"],
+                  ["UPSERT", "Upsert by unit code"],
+                ] as const
+              ).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => setMode(value)}
+                  className={`h-8 rounded-[8px] px-3 text-[13px] font-medium whitespace-nowrap transition-colors ${
+                    mode === value
+                      ? "bg-surface text-ink shadow-[0_1px_2px_rgba(0,0,0,0.05)]"
+                      : "text-ink-muted hover:text-ink"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
       </div>
@@ -251,7 +255,7 @@ export function ImportMappingStep({
         Auto-create missing floors and categories
       </label>
 
-      <div className="overflow-hidden rounded-[8px] border border-line bg-surface">
+      <div className="overflow-hidden rounded-[12px] border border-line bg-surface shadow-card">
         <div className="border-b border-line bg-subtle/30 px-5 py-3.5">
           <h2 className="text-[13px] font-semibold text-ink">Column Mapping</h2>
           <p className="text-[11px] text-ink-muted">
