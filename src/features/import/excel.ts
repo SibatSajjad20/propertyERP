@@ -292,9 +292,10 @@ export async function parseSpreadsheetBuffer(
   }
 
   const workbook = new ExcelJS.Workbook();
-  const bytes = new Uint8Array(buffer.byteLength);
-  bytes.set(buffer);
-  await workbook.xlsx.load(bytes);
+  // ExcelJS types Buffer from an older @types/node; Node 24 Buffer is Buffer<ArrayBuffer>.
+  await workbook.xlsx.load(
+    Buffer.from(buffer) as unknown as Parameters<ExcelJS.Workbook["xlsx"]["load"]>[0],
+  );
 
   const sheetNames = workbook.worksheets.map((ws) => ws.name);
   if (sheetNames.length === 0) {
