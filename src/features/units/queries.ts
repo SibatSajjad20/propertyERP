@@ -1,11 +1,26 @@
 import "server-only";
 
 import { cache } from "react";
-import { and, asc, desc, eq, ilike, isNull, or, sql, type SQL } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  ilike,
+  inArray,
+  isNull,
+  or,
+  sql,
+  type SQL,
+} from "drizzle-orm";
 import { db, withTransientDbRetry } from "@/db";
 import { user } from "@/db/schema/auth";
 import { blocks, categories, floors, properties } from "@/db/schema/property";
-import { bookings, clients } from "@/db/schema/sales";
+import { bookings, clients, sales } from "@/db/schema/sales";
+import {
+  IMPORT_SOLD_CLIENT_CNIC,
+  IMPORT_SOLD_REFERENCE,
+} from "@/features/import/sold-placeholder";
 import {
   fallbackPartyFromPrimary,
   formatJointNames,
@@ -260,13 +275,18 @@ export async function listInventory(query: Partial<InventoryQuery> = {}): Promis
       "server timing: listInventory",
     );
 
-    const jointUnitIds = await listJointUnitIds(pageRows.map((row) => row.id));
+    const pageIds = pageRows.map((row) => row.id);
+    const [jointUnitIds, importedSoldUnitIds] = await Promise.all([
+      listJointUnitIds(pageIds),
+      listImportedSoldUnitIds(pageIds),
+    ]);
 
     return {
       rows: pageRows.map((row) => ({
         ...row,
         soldAt: row.soldAt ? row.soldAt.toISOString() : null,
         isJoint: jointUnitIds.has(row.id),
+        isImportedSale: importedSoldUnitIds.has(row.id),
       })),
       totals,
       totalCount: totals.count,
@@ -523,4 +543,29 @@ export async function getUnitActiveBooking(
     paidTotal: row.paidTotal,
     isJoint: joint,
   };
+}
+
+export async function listImportedSoldUnitIds(unitIds: string[]): Promise<Set<string>> {
+  if (unitIds.length === 0) return new Set();
+
+  const rows = await db
+    .select({ unitId: sales.unitId })
+    .from(sales)
+    .innerJoin(clients, eq(sales.clientId, clients.id))
+    .where(
+      and(
+        inArray(sales.unitId, unitIds),
+        eq(sales.status, "ACTIVE"),
+        isNull(sales.bookingId),
+        eq(sales.reference, IMPORT_SOLD_REFERENCE),
+        eq(clients.cnic, IMPORT_SOLD_CLIENT_CNIC),
+      ),
+    );
+
+  return new Set(rows.map((row) => row.unitId));
+}
+
+export async function isUnitImportedSale(unitId: string): Promise<boolean> {
+  const ids = await listImportedSoldUnitIds([unitId]);
+  return ids.has(unitId);
 }

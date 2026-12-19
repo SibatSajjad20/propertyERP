@@ -66,6 +66,8 @@ import {
   type BiometricGateState,
 } from "@/features/biometrics/components/biometric-verify-gate";
 import { buybackSale } from "../actions";
+import { isImportedPlaceholderSale } from "@/features/import/sold-placeholder";
+import { CorrectImportedSaleDialog } from "./correct-imported-sale-dialog";
 import { calculateBuybackWithCommission } from "../calculator";
 import { PrintableReceiptDialog } from "./printable-documents";
 import { VoucherPreviewDialog } from "@/features/billing/components/voucher-preview-dialog";
@@ -86,6 +88,7 @@ export function SoldDetailScreen({
   const router = useRouter();
   const [activeTab, setActiveTab] = React.useState("overview");
   const [buybackOpen, setBuybackOpen] = React.useState(false);
+  const [correctOpen, setCorrectOpen] = React.useState(false);
   const [receiptOpen, setReceiptOpen] = React.useState(false);
   const [saleReceiptOpen, setSaleReceiptOpen] = React.useState(false);
   const [downPaymentModalOpen, setDownPaymentModalOpen] = React.useState(false);
@@ -144,6 +147,14 @@ export function SoldDetailScreen({
   const payments = !isDirect ? (data.data.payments ?? []) : [];
 
   const isBoughtBack = item.status === "BOUGHT_BACK" || Boolean(buybackRecord);
+  const isCorrected = item.status === "CORRECTED";
+  const isImportedSale =
+    isDirect &&
+    isImportedPlaceholderSale({
+      bookingId: item.bookingId,
+      reference: item.reference,
+      clientCnic: item.clientCnic,
+    });
   const pricingArea = effectivePricingArea(item.grossAreaSqft, item.netAreaSqft);
   const pricingSummary = React.useMemo(() => {
     const computedAsking = isDirect
@@ -262,8 +273,12 @@ export function SoldDetailScreen({
         title={item.unitCode}
         badge={
           <span className="inline-flex items-center gap-1.5">
-            <Pill tone={isBoughtBack ? "muted" : "sold"}>
-              {isBoughtBack ? "Bought Back (Available)" : "Sold"}
+            <Pill tone={isBoughtBack || isCorrected ? "muted" : "sold"}>
+              {isCorrected
+                ? "Corrected (Available)"
+                : isBoughtBack
+                  ? "Bought Back (Available)"
+                  : "Sold"}
             </Pill>
             {item.isJoint ? <JointBadge /> : null}
           </span>
@@ -328,7 +343,19 @@ export function SoldDetailScreen({
                   </DropdownMenuItem>
                 )}
 
-                {!isBoughtBack && isAdmin && (
+                {!isBoughtBack && !isCorrected && isImportedSale && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onClick={() => setCorrectOpen(true)}>
+                      <ArrowUUpLeft
+                        weight="light"
+                        className="mr-2 size-4 text-ink-muted"
+                      />
+                      Correct imported sale
+                    </DropdownMenuItem>
+                  </>
+                )}
+                {!isBoughtBack && !isCorrected && !isImportedSale && isAdmin && (
                   <>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem
@@ -362,8 +389,18 @@ export function SoldDetailScreen({
               </a>
             </Button>
 
-            {/* Buyback button */}
-            {!isBoughtBack && isAdmin && (
+            {!isBoughtBack && !isCorrected && isImportedSale && (
+              <Button
+                variant="secondary"
+                size="md"
+                onClick={() => setCorrectOpen(true)}
+                className="gap-1.5"
+              >
+                <ArrowUUpLeft weight="light" className="size-4" />
+                Correct imported sale
+              </Button>
+            )}
+            {!isBoughtBack && !isCorrected && !isImportedSale && isAdmin && (
               <Button
                 variant="danger"
                 size="md"
@@ -698,6 +735,17 @@ export function SoldDetailScreen({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {isImportedSale ? (
+        <CorrectImportedSaleDialog
+          open={correctOpen}
+          onOpenChange={setCorrectOpen}
+          unitId={item.unitId}
+          unitCode={item.unitCode}
+          expectedVersion={item.unitVersion}
+          onCorrected={() => router.push("/sold")}
+        />
+      ) : null}
 
       {/* Buyback Dialog with Live Gain/Loss preview & DatePicker */}
       <Dialog open={buybackOpen} onOpenChange={setBuybackOpen}>

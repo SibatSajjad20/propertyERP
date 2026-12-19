@@ -17,7 +17,13 @@ export const reservationStatuses = [
 export type ReservationStatus = (typeof reservationStatuses)[number];
 export const reservationStatusEnum = pgEnum("reservation_status", reservationStatuses);
 
-export const bookingStatuses = ["ACTIVE", "COMPLETED", "CANCELLED", "RETURNED"] as const;
+export const bookingStatuses = [
+  "PENDING_DISCOUNT",
+  "ACTIVE",
+  "COMPLETED",
+  "CANCELLED",
+  "RETURNED",
+] as const;
 export type BookingStatus = (typeof bookingStatuses)[number];
 export const bookingStatusEnum = pgEnum("booking_status", bookingStatuses);
 
@@ -50,7 +56,7 @@ export const discountTypes = ["AMOUNT", "PERCENT"] as const;
 export type DiscountType = (typeof discountTypes)[number];
 export const discountTypeEnum = pgEnum("discount_type", discountTypes);
 
-export const saleStatuses = ["ACTIVE", "BOUGHT_BACK"] as const;
+export const saleStatuses = ["ACTIVE", "BOUGHT_BACK", "CORRECTED"] as const;
 export type SaleStatus = (typeof saleStatuses)[number];
 export const saleStatusEnum = pgEnum("sale_status", saleStatuses);
 
@@ -163,10 +169,13 @@ export const auditActions = [
   "RESERVATION_CANCEL",
   "RESERVATION_EXTEND",
   "BOOKING_CREATE",
+  "DISCOUNT_APPROVE",
+  "DISCOUNT_REJECT",
   "BOOKING_CANCEL",
   "BOOKING_RETURN",
   "PAYMENT_RECORD",
   "BUYBACK",
+  "IMPORT_SALE_CORRECT",
   "PAYMENT_VOID",
   "PAYMENT_EDIT",
   "INSTALLMENT_RESCHEDULE",

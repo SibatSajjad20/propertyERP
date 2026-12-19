@@ -36,6 +36,7 @@ function revalidateMergePaths(unitIds: string[] = []) {
   revalidateTag("report-summary", "max");
   revalidatePath("/inventory");
   revalidatePath("/inventory/merges");
+  revalidatePath("/requests");
   revalidatePath("/dashboard");
   for (const id of unitIds) {
     revalidatePath(`/units/${id}`);

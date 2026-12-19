@@ -49,6 +49,7 @@ import type {
   StatusHistoryEntry,
 } from "../types";
 import { InventoryTable } from "./inventory-table";
+import { CorrectImportedSaleDialog } from "@/features/sales/components/correct-imported-sale-dialog";
 import {
   useInventoryOptionsQuery,
   useInventoryQuery,
@@ -93,6 +94,7 @@ export function InventoryScreen({
   const [query, setQuery] = useState<InventoryQuery>(initialQuery);
   const [search, setSearch] = useState(initialQuery.q ?? "");
   const [showSoldOn, setShowSoldOn] = useState(false);
+  const [correctingUnit, setCorrectingUnit] = useState<InventoryRow | null>(null);
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const queryMatchesServer =
@@ -588,6 +590,7 @@ export function InventoryScreen({
             router.push(`/units/${row.id}/edit` as Route);
           });
         }}
+        onCorrectImportedSale={(row) => setCorrectingUnit(row)}
         onSort={handleSort}
         emptyMessage={emptyMessage}
         onNearEnd={() => {
@@ -596,6 +599,18 @@ export function InventoryScreen({
           }
         }}
       />
+      {correctingUnit ? (
+        <CorrectImportedSaleDialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setCorrectingUnit(null);
+          }}
+          unitId={correctingUnit.id}
+          unitCode={correctingUnit.unitCode}
+          expectedVersion={correctingUnit.version}
+          onCorrected={() => setCorrectingUnit(null)}
+        />
+      ) : null}
     </div>
   );
 }

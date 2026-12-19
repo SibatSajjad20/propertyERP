@@ -28,6 +28,7 @@ import {
   FileText,
   Invoice,
   SidebarSimple,
+  Tray,
 } from "@phosphor-icons/react";
 import { cn } from "@/lib/cn";
 import type { UserRole } from "@/db/schema/enums";
@@ -60,6 +61,7 @@ const navIcons: Record<
   "/inventory": Package,
   "/structure": TreeStructure,
   "/import": UploadSimple,
+  "/requests": Tray,
   "/settings/users": Users,
   "/settings/company": Bank,
   "/audit": ClipboardText,
@@ -141,7 +143,7 @@ function NavCountValue({
     return null;
   }
 
-  const isAlert = countKey === "installmentsOverdue";
+  const isAlert = countKey === "installmentsOverdue" || countKey === "requestsPending";
 
   return (
     <span

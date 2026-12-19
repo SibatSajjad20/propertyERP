@@ -249,6 +249,7 @@ function getActionTone(
     action === "DELETE" ||
     action.includes("VOID") ||
     action.includes("CANCEL") ||
+    action === "DISCOUNT_REJECT" ||
     action === "BIOMETRIC_VERIFY_FAIL" ||
     action === "BIOMETRIC_REVOKE"
   ) {
@@ -270,6 +271,8 @@ function getActionTone(
   if (
     action === "REVERSED" ||
     action === "REVERSE_SALE" ||
+    action === "IMPORT_SALE_CORRECT" ||
+    action === "DISCOUNT_APPROVE" ||
     (row.after?.status === "AVAILABLE" && row.action === "STATUS_CHANGE")
   ) {
     return "ok";

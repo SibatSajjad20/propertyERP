@@ -2,7 +2,19 @@
 import "server-only";
 
 import { cache } from "react";
-import { and, asc, desc, eq, ilike, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  ilike,
+  inArray,
+  isNull,
+  lte,
+  ne,
+  or,
+  sql,
+} from "drizzle-orm";
 import { db, withTransientDbRetry } from "@/db";
 import { user } from "@/db/schema/auth";
 import { blocks, categories, floors, properties } from "@/db/schema/property";
@@ -821,18 +833,22 @@ export async function listSoldUnits(filters?: {
     const limit = Math.min(Math.max(filters?.limit ?? 500, 1), 2000);
     const offset = Math.max(filters?.offset ?? 0, 0);
 
+    const soldVisible = ne(sales.status, "CORRECTED");
     const directWhere = pattern
-      ? or(
-          ilike(units.unitCode, pattern),
-          ilike(clients.fullName, pattern),
-          ilike(clients.cnic, pattern),
-          ilike(clients.phone, pattern),
-          ilike(bookings.bookingNo, pattern),
-          ilike(sales.applicationFormNo, pattern),
-          ilike(sales.registrationNo, pattern),
-          sql`${sales.serialNo}::text ILIKE ${pattern}`,
+      ? and(
+          soldVisible,
+          or(
+            ilike(units.unitCode, pattern),
+            ilike(clients.fullName, pattern),
+            ilike(clients.cnic, pattern),
+            ilike(clients.phone, pattern),
+            ilike(bookings.bookingNo, pattern),
+            ilike(sales.applicationFormNo, pattern),
+            ilike(sales.registrationNo, pattern),
+            sql`${sales.serialNo}::text ILIKE ${pattern}`,
+          ),
         )
-      : undefined;
+      : soldVisible;
 
     const completedConditions = [
       eq(bookings.status, "COMPLETED"),
@@ -879,6 +895,8 @@ export async function listSoldUnits(filters?: {
         serialNo: sales.serialNo,
         applicationFormNo: sales.applicationFormNo,
         registrationNo: sales.registrationNo,
+        unitVersion: units.version,
+        reference: sales.reference,
       })
       .from(sales)
       .innerJoin(units, eq(sales.unitId, units.id))
@@ -914,6 +932,8 @@ export async function listSoldUnits(filters?: {
         serialNo: bookings.serialNo,
         applicationFormNo: bookings.applicationFormNo,
         registrationNo: bookings.registrationNo,
+        unitVersion: units.version,
+        reference: sql<string | null>`null`.as("reference"),
       })
       .from(bookings)
       .innerJoin(units, eq(bookings.unitId, units.id))
@@ -1384,11 +1404,14 @@ export async function getUnitOwnershipTimeline(
       events.push({
         id: `sale-${s.id}`,
         type: "SALE",
-        title: `Direct Sale to ${s.clientName}`,
+        title:
+          s.status === "CORRECTED"
+            ? `Imported sale corrected (${s.clientName})`
+            : `Direct Sale to ${s.clientName}`,
         date: s.soldAt,
         amountPkr: s.salePrice,
         actorName: s.actorName ?? undefined,
-        badgeTone: "sold",
+        badgeTone: s.status === "CORRECTED" ? "available" : "sold",
         details: { status: s.status },
       });
     }
@@ -1451,5 +1474,49 @@ export async function getMonthlyRefundsAndBuybacks() {
       buybacksMonthPkr: formatDecimal(buybackPaisa),
       totalMonthReversalsPkr: formatDecimal(totalMonthReversalsPaisa),
     };
+  });
+}
+
+export type PendingDiscountApproval = {
+  bookingId: string;
+  bookingNo: string;
+  unitId: string;
+  unitCode: string;
+  clientName: string;
+  listPrice: string;
+  netPrice: string;
+  discountType: string | null;
+  discountValue: string;
+  discountReason: string | null;
+  paidTotal: string;
+  requestedByName: string | null;
+  createdAt: Date;
+};
+
+export async function listPendingDiscountApprovals(): Promise<PendingDiscountApproval[]> {
+  return withTransientDbRetry(async () => {
+    const rows = await db
+      .select({
+        bookingId: bookings.id,
+        bookingNo: bookings.bookingNo,
+        unitId: units.id,
+        unitCode: units.unitCode,
+        clientName: clients.fullName,
+        listPrice: bookings.listPrice,
+        netPrice: bookings.netPrice,
+        discountType: bookings.discountType,
+        discountValue: bookings.discountValue,
+        discountReason: bookings.discountReason,
+        paidTotal: bookings.paidTotal,
+        requestedByName: user.name,
+        createdAt: bookings.createdAt,
+      })
+      .from(bookings)
+      .innerJoin(units, eq(bookings.unitId, units.id))
+      .innerJoin(clients, eq(bookings.clientId, clients.id))
+      .leftJoin(user, eq(bookings.createdBy, user.id))
+      .where(eq(bookings.status, "PENDING_DISCOUNT"))
+      .orderBy(desc(bookings.createdAt));
+    return rows;
   });
 }

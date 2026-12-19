@@ -26,6 +26,7 @@ export type InventoryRow = {
   notes: string | null;
   isMergedUnit?: boolean;
   isJoint?: boolean;
+  isImportedSale?: boolean;
   version: number;
   soldAt: string | null;
   soldBy: string | null;

@@ -16,7 +16,8 @@ import {
   reservations,
   sales,
 } from "@/db/schema/sales";
-import { units, unitStatusHistory } from "@/db/schema/units";
+import { unitMergeRequests, units, unitStatusHistory } from "@/db/schema/units";
+import { unitTransfers } from "@/db/schema/transfers";
 import { maybeExpireOverdueReservations } from "@/features/sales/cron";
 import { getMonthlyRefundsAndBuybacks } from "@/features/sales/queries";
 import { logger } from "@/lib/logger";
@@ -1184,6 +1185,7 @@ export interface NavCounts {
   reservationsActive: number;
   soldTotal: number;
   installmentsOverdue: number;
+  requestsPending: number;
 }
 
 export const getNavCounts = cache(async function getNavCounts(): Promise<NavCounts> {
@@ -1197,13 +1199,19 @@ export const getNavCounts = cache(async function getNavCounts(): Promise<NavCoun
       active_bookings: number;
       active_reservations: number;
       overdue_installments: number;
+      pending_discounts: number;
+      pending_merges: number;
+      pending_transfers: number;
     }>(sql`
       select
         count(*) filter (where ${units.archivedAt} is null)::int as units_total,
         count(*) filter (where ${units.archivedAt} is null and ${units.status} = 'SOLD')::int as sold_total,
         (select count(*)::int from ${bookings} where ${bookings.status} = 'ACTIVE') as active_bookings,
         (select count(*)::int from ${reservations} where ${reservations.status} = 'ACTIVE') as active_reservations,
-        (select count(*)::int from ${installments} inner join ${bookings} on ${installments.bookingId} = ${bookings.id} where ${bookings.status} = 'ACTIVE' and ${installments.paidAmount} < ${installments.amount} and ${installments.dueDate} < now())::int as overdue_installments
+        (select count(*)::int from ${installments} inner join ${bookings} on ${installments.bookingId} = ${bookings.id} where ${bookings.status} = 'ACTIVE' and ${installments.paidAmount} < ${installments.amount} and ${installments.dueDate} < now())::int as overdue_installments,
+        (select count(*)::int from ${bookings} where ${bookings.status} = 'PENDING_DISCOUNT') as pending_discounts,
+        (select count(*)::int from ${unitMergeRequests} where ${unitMergeRequests.status} = 'PENDING') as pending_merges,
+        (select count(*)::int from ${unitTransfers} where ${unitTransfers.status} = 'PENDING_APPROVAL') as pending_transfers
       from ${units}
     `);
 
@@ -1214,6 +1222,10 @@ export const getNavCounts = cache(async function getNavCounts(): Promise<NavCoun
       bookingsActive: Number(row?.active_bookings ?? 0),
       reservationsActive: Number(row?.active_reservations ?? 0),
       installmentsOverdue: Number(row?.overdue_installments ?? 0),
+      requestsPending:
+        Number(row?.pending_discounts ?? 0) +
+        Number(row?.pending_merges ?? 0) +
+        Number(row?.pending_transfers ?? 0),
     };
     cachedNavCounts = {
       expiresAt: Date.now() + NAV_COUNTS_CACHE_TTL_MS,

@@ -87,6 +87,7 @@ function revalidateTransferPaths(opts: {
   revalidateTag("dashboard", "max");
   revalidateTag("report-summary", "max");
   revalidatePath("/transfers");
+  revalidatePath("/requests");
   revalidatePath("/clients");
   revalidatePath("/bookings");
   revalidatePath("/sold");

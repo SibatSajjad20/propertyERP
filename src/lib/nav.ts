@@ -11,7 +11,8 @@ export type AppNavItem = {
     | "bookingsActive"
     | "reservationsActive"
     | "soldTotal"
-    | "installmentsOverdue";
+    | "installmentsOverdue"
+    | "requestsPending";
 };
 
 export type NavGroup = {
@@ -102,6 +103,12 @@ export const reportsNav: AppNavItem[] = [
 ];
 
 export const adminNav: AppNavItem[] = [
+  {
+    href: "/requests" as Route,
+    label: "Requests",
+    action: "requests.read",
+    countKey: "requestsPending",
+  },
   { href: "/settings/users" as Route, label: "Users", action: "users.read" },
   { href: "/settings/company" as Route, label: "Company", action: "settings.manage" },
   { href: "/audit" as Route, label: "Audit log", action: "audit.read" },

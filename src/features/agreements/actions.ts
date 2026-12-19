@@ -46,11 +46,20 @@ export async function createAgreement(input: unknown) {
 
     if (bookingId) {
       const [bk] = await tx
-        .select({ unitId: bookings.unitId, clientId: bookings.clientId })
+        .select({
+          unitId: bookings.unitId,
+          clientId: bookings.clientId,
+          status: bookings.status,
+        })
         .from(bookings)
         .where(eq(bookings.id, bookingId))
         .limit(1);
       if (!bk) throw new NotFoundError("Linked booking not found");
+      if (bk.status === "PENDING_DISCOUNT") {
+        throw new ValidationError(
+          "Agreements cannot be created until the discount is approved.",
+        );
+      }
       unitId = bk.unitId;
       clientId = bk.clientId;
     } else if (saleId) {

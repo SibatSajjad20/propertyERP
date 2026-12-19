@@ -13,6 +13,8 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Pill } from "@/components/ui/badge";
 import { JointBadge } from "./joint-badge";
 import { formatPkr, formatPkrCompact } from "@/lib/money";
+import { isImportedPlaceholderSale } from "@/features/import/sold-placeholder";
+import { CorrectImportedSaleDialog } from "./correct-imported-sale-dialog";
 
 interface SoldScreenProps {
   initialData: {
@@ -38,6 +40,8 @@ interface SoldScreenProps {
       applicationFormNo: string;
       registrationNo: string;
       isJoint?: boolean;
+      unitVersion?: number;
+      reference?: string | null;
     }>;
     kpi: {
       totalSold: number;
@@ -51,6 +55,11 @@ export function SoldScreen({ initialData }: SoldScreenProps) {
   const router = useRouter();
   const [search, setSearch] = React.useState("");
   const [statusFilter, setStatusFilter] = React.useState("ALL");
+  const [correcting, setCorrecting] = React.useState<{
+    unitId: string;
+    unitCode: string;
+    expectedVersion: number;
+  } | null>(null);
 
   const activeCount = initialData.rows.filter((r) => r.status === "ACTIVE").length;
   const boughtBackCount = initialData.rows.filter(
@@ -248,11 +257,35 @@ export function SoldScreen({ initialData }: SoldScreenProps) {
                       })}
                     </td>
                     <td className="px-4 py-2.5">
-                      {row.status === "ACTIVE" ? (
-                        <Pill tone="sold">Sold</Pill>
-                      ) : (
-                        <Pill tone="muted">Bought Back</Pill>
-                      )}
+                      <div className="flex items-center justify-between gap-2">
+                        {row.status === "ACTIVE" ? (
+                          <Pill tone="sold">Sold</Pill>
+                        ) : (
+                          <Pill tone="muted">Bought Back</Pill>
+                        )}
+                        {row.status === "ACTIVE" &&
+                        row.unitVersion &&
+                        isImportedPlaceholderSale({
+                          bookingId: row.bookingId,
+                          reference: row.reference,
+                          clientCnic: row.clientCnic,
+                        }) ? (
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              setCorrecting({
+                                unitId: row.unitId,
+                                unitCode: row.unitCode,
+                                expectedVersion: row.unitVersion!,
+                              });
+                            }}
+                          >
+                            Correct
+                          </Button>
+                        ) : null}
+                      </div>
                     </td>
                   </tr>
                 ))
@@ -261,6 +294,18 @@ export function SoldScreen({ initialData }: SoldScreenProps) {
           </table>
         </div>
       </div>
+      {correcting ? (
+        <CorrectImportedSaleDialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setCorrecting(null);
+          }}
+          unitId={correcting.unitId}
+          unitCode={correcting.unitCode}
+          expectedVersion={correcting.expectedVersion}
+          onCorrected={() => setCorrecting(null)}
+        />
+      ) : null}
     </div>
   );
 }

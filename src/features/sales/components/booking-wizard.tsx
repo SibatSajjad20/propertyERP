@@ -737,16 +737,22 @@ export function BookingWizard({
 
       const result = response.data;
 
-      toast.success(`Booking ${result?.bookingNo || ""} created successfully!`, {
-        action: result?.id
-          ? {
-              label: "Download receipt",
-              onClick: () => {
-                window.location.href = `/api/documents/booking/${result.id}/receipt.pdf`;
-              },
-            }
-          : undefined,
-      });
+      if (result?.status === "PENDING_DISCOUNT") {
+        toast.success(
+          `Booking ${result.bookingNo || ""} submitted for discount approval. It stays pending until an Administrator decides.`,
+        );
+      } else {
+        toast.success(`Booking ${result?.bookingNo || ""} created successfully!`, {
+          action: result?.id
+            ? {
+                label: "Download receipt",
+                onClick: () => {
+                  window.location.href = `/api/documents/booking/${result.id}/receipt.pdf`;
+                },
+              }
+            : undefined,
+        });
+      }
       if (result?.id) {
         router.push(`/bookings/${result.id}` as never);
       }

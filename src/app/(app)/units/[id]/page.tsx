@@ -13,12 +13,14 @@ import { UnitOwnershipTimeline } from "@/features/sales/components/unit-ownershi
 import { listJointUnitIds } from "@/features/sales/parties";
 import { getUnitOwnershipTimeline } from "@/features/sales/queries";
 import { UnitActionDropdown } from "@/features/units/components/unit-action-dropdown";
+import { CorrectImportedSaleButton } from "@/features/sales/components/correct-imported-sale-button";
 import { StatusHistory } from "@/features/units/components/status-history";
 import { MergedUnitDetailsCard } from "@/features/units/components/merged-unit-details-card";
 import { getMergeDetailsForUnit } from "@/features/units/merge-queries";
 import {
   getUnitActiveBooking,
   getUnitById,
+  isUnitImportedSale,
   listUnitStatusHistory,
 } from "@/features/units/queries";
 import { requireSession } from "@/lib/auth";
@@ -63,13 +65,15 @@ export default async function UnitDetailPage({
     notFound();
   }
 
-  const [history, timeline, mergeInfo, activeBooking, jointUnitIds] = await Promise.all([
-    listUnitStatusHistory(id),
-    getUnitOwnershipTimeline(id),
-    getMergeDetailsForUnit(id),
-    getUnitActiveBooking(id),
-    listJointUnitIds([id]),
-  ]);
+  const [history, timeline, mergeInfo, activeBooking, jointUnitIds, importedSale] =
+    await Promise.all([
+      listUnitStatusHistory(id),
+      getUnitOwnershipTimeline(id),
+      getMergeDetailsForUnit(id),
+      getUnitActiveBooking(id),
+      listJointUnitIds([id]),
+      row.unit.status === "SOLD" ? isUnitImportedSale(id) : Promise.resolve(false),
+    ]);
   const isJointUnit = jointUnitIds.has(id) || Boolean(activeBooking?.isJoint);
 
   const canManage = can(session.user.role, "units.manage");
@@ -171,9 +175,18 @@ export default async function UnitDetailPage({
                 </Link>
               </Button>
             ) : unit.status === "SOLD" ? (
-              <Button asChild variant="primary" size="md">
-                <Link href={`/sold?q=${unit.unitCode}` as Route}>View sold record</Link>
-              </Button>
+              <>
+                {importedSale ? (
+                  <CorrectImportedSaleButton
+                    unitId={unit.id}
+                    unitCode={unit.unitCode}
+                    expectedVersion={unit.version}
+                  />
+                ) : null}
+                <Button asChild variant="primary" size="md">
+                  <Link href={`/sold?q=${unit.unitCode}` as Route}>View sold record</Link>
+                </Button>
+              </>
             ) : unit.status === "RESERVED" ? (
               <Button asChild variant="primary" size="md">
                 <Link href={`/reservations?q=${unit.unitCode}` as Route}>

@@ -574,7 +574,8 @@ export function PaymentPlanPanel({
                 <span>
                   High Discount Warning: {discountCalc.effectivePercent}% discount exceeds
                   the {MAX_SALES_DISCOUNT_PERCENT}% sales limit.
-                  {!isAdmin && " Requires Administrator authorization."}
+                  {!isAdmin &&
+                    " This booking will wait for Administrator approval before it becomes active."}
                 </span>
               </div>
               <div className="mt-2.5">

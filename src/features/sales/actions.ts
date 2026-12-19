@@ -132,6 +132,7 @@ function formatActionError(err: unknown): string {
 import { effectivePricingArea } from "@/lib/area";
 import { computeTotalPrice, formatDecimal, parseDecimal } from "@/lib/money";
 import { changeUnitStatusInTx } from "@/features/units/status-service";
+import { isImportedPlaceholderSale } from "@/features/import/sold-placeholder";
 import { noteAutoExpirableReservation } from "./cron";
 import { recordInstallmentPayment } from "@/features/installments/actions";
 import {
@@ -147,6 +148,8 @@ import {
 import {
   adjustDownPaymentShortfallSchema,
   buybackSaleSchema,
+  approveDiscountSchema,
+  correctImportedSaleSchema,
   cancelReservationSchema,
   createBookingSchema,
   createDirectSaleSchema,
@@ -155,6 +158,7 @@ import {
   recordCommissionPayoutSchema,
   recordPaymentSchema,
   recordReservationTokenPaymentSchema,
+  rejectDiscountSchema,
   returnBookingSchema,
   voidCommissionPaymentSchema,
   voidReservationTokenPaymentSchema,
@@ -181,6 +185,7 @@ function revalidateSalesPaths(unitId?: string, bookingId?: string) {
   revalidatePath("/billing");
   revalidatePath("/sold");
   revalidatePath("/reports/commissions");
+  revalidatePath("/requests");
   revalidatePath("/");
   if (unitId) revalidatePath(`/units/${unitId}`);
   if (bookingId) {
@@ -582,6 +587,24 @@ export async function createBooking(input: unknown) {
         throw new ValidationError("This unit is not sellable.");
       }
 
+      const [openBooking] = await tx
+        .select({ id: bookings.id, status: bookings.status })
+        .from(bookings)
+        .where(
+          and(
+            eq(bookings.unitId, unit.id),
+            sql`${bookings.status} in ('ACTIVE', 'PENDING_DISCOUNT')`,
+          ),
+        )
+        .limit(1);
+      if (openBooking) {
+        throw new ValidationError(
+          openBooking.status === "PENDING_DISCOUNT"
+            ? "This unit already has a booking waiting for discount approval."
+            : "This unit already has an active booking.",
+        );
+      }
+
       let activeReservation: typeof reservations.$inferSelect | undefined;
       if (parsed.reservationId) {
         const [lockedReservation] = await tx
@@ -650,11 +673,12 @@ export async function createBooking(input: unknown) {
       );
 
       if (discountCalc.requiresAdmin) {
-        assertCan(session.user.role, "sales.large_discount");
         if (!parsed.discountReason || parsed.discountReason.trim().length === 0) {
           throw new ValidationError("A reason is required for discounts exceeding 10%.");
         }
       }
+      const pendingDiscountApproval =
+        discountCalc.requiresAdmin && !can(session.user.role, "sales.large_discount");
 
       const netPricePkr = discountCalc.netPricePkr;
       const netPricePaisa = parseDecimal(netPricePkr);
@@ -822,7 +846,11 @@ export async function createBooking(input: unknown) {
           plan: parsed.plan,
           installmentCount: parsed.installmentCount,
           startDate: new Date(parsed.startDate),
-          status: isFullyPaid ? "COMPLETED" : "ACTIVE",
+          status: pendingDiscountApproval
+            ? "PENDING_DISCOUNT"
+            : isFullyPaid
+              ? "COMPLETED"
+              : "ACTIVE",
           paidTotal: formatDecimal(initialPaidTotalPaisa),
           salesAgent: session.user.name,
           bookingOffice: "SARDAR'S MALL",
@@ -993,8 +1021,9 @@ export async function createBooking(input: unknown) {
         });
       }
 
-      // Unit status transition
-      if (isFullyPaid) {
+      // Unit status transition. A pending discount holds the unit as BOOKED
+      // until an administrator approves the concession.
+      if (!pendingDiscountApproval && isFullyPaid) {
         // Auto SOLD when paid 100%
         await changeUnitStatusInTx(
           tx,
@@ -1038,7 +1067,9 @@ export async function createBooking(input: unknown) {
             expectedVersion: unit.version,
             toStatus: "BOOKED",
             bookingRef: bookingNo,
-            reason: `Booked under ${bookingNo}`,
+            reason: pendingDiscountApproval
+              ? `Pending discount approval under ${bookingNo}`
+              : `Booked under ${bookingNo}`,
           },
           session.user,
         );
@@ -1736,6 +1767,107 @@ export async function buybackSale(input: unknown) {
   return created;
 }
 
+export async function correctImportedSale(input: unknown) {
+  const parsed = parseInput(correctImportedSaleSchema, input);
+  const session = await requireSession();
+  assertCan(session.user.role, "sales.correct_imported");
+
+  const result = await db.transaction(async (tx) => {
+    const [unit] = await tx
+      .select()
+      .from(units)
+      .where(eq(units.id, parsed.unitId))
+      .for("update");
+
+    if (!unit) {
+      throw new NotFoundError("Unit not found");
+    }
+    if (unit.status !== "SOLD") {
+      throw new ValidationError(
+        `Only imported sold units can be corrected (current status: ${unit.status}).`,
+      );
+    }
+    if (unit.version !== parsed.expectedVersion) {
+      throw new ValidationError(
+        "This unit was changed by someone else. Reload to see the latest.",
+      );
+    }
+
+    const [sale] = await tx
+      .select()
+      .from(sales)
+      .where(and(eq(sales.unitId, unit.id), eq(sales.status, "ACTIVE")))
+      .for("update");
+
+    if (!sale) {
+      throw new ValidationError(
+        "Only Excel-imported sold units can be corrected this way. Use buyback for a real sale.",
+      );
+    }
+
+    const [client] = await tx
+      .select({ cnic: clients.cnic })
+      .from(clients)
+      .where(eq(clients.id, sale.clientId))
+      .limit(1);
+
+    if (
+      !isImportedPlaceholderSale({
+        bookingId: sale.bookingId,
+        reference: sale.reference,
+        clientCnic: client?.cnic,
+      })
+    ) {
+      throw new ValidationError(
+        "Only Excel-imported sold units can be corrected this way. Use buyback for a real sale.",
+      );
+    }
+
+    await tx.update(sales).set({ status: "CORRECTED" }).where(eq(sales.id, sale.id));
+
+    await changeUnitStatusInTx(
+      tx,
+      {
+        unitId: unit.id,
+        expectedVersion: unit.version,
+        toStatus: "AVAILABLE",
+        reason: `Imported sale correction: ${parsed.reason}`,
+      },
+      session.user,
+      { importedSaleCorrection: true },
+    );
+
+    await tx.insert(auditLog).values({
+      actorId: session.user.id,
+      entity: "sale",
+      entityId: sale.id,
+      action: "IMPORT_SALE_CORRECT",
+      before: {
+        unitId: unit.id,
+        unitCode: unit.unitCode,
+        saleId: sale.id,
+        status: sale.status,
+      },
+      after: {
+        unitId: unit.id,
+        saleStatus: "CORRECTED",
+        unitStatus: "AVAILABLE",
+        reason: parsed.reason,
+      },
+    });
+
+    return { unitId: unit.id, saleId: sale.id, unitCode: unit.unitCode };
+  });
+
+  logger.info(
+    { unitId: result.unitId, saleId: result.saleId, actorId: session.user.id },
+    "imported sale corrected",
+  );
+  revalidateSalesPaths(result.unitId);
+  revalidatePath(`/sold/${result.saleId}`);
+  return result;
+}
+
 export async function recordReservationTokenPayment(input: unknown) {
   const session = await requireSession();
   assertCan(session.user.role, "reservations.create");
@@ -2341,6 +2473,211 @@ export async function voidCommissionPayment(input: unknown) {
     };
   });
 
+  revalidateSalesPaths(result.unitId, result.bookingId);
+  return result;
+}
+
+export async function approveDiscount(input: unknown) {
+  const parsed = parseInput(approveDiscountSchema, input);
+  const session = await requireSession();
+  assertCan(session.user.role, "sales.large_discount");
+
+  const result = await db.transaction(async (tx) => {
+    const [booking] = await tx
+      .select()
+      .from(bookings)
+      .where(eq(bookings.id, parsed.bookingId))
+      .for("update");
+
+    if (!booking) throw new NotFoundError("Booking not found");
+    if (booking.status !== "PENDING_DISCOUNT") {
+      throw new ValidationError(
+        "Only bookings waiting for discount approval can be approved.",
+      );
+    }
+
+    const [unit] = await tx
+      .select()
+      .from(units)
+      .where(eq(units.id, booking.unitId))
+      .for("update");
+    if (!unit) throw new NotFoundError("Unit not found");
+    await assertNoOpenTransfer(tx, unit.id);
+
+    const fullyPaid = parseDecimal(booking.paidTotal) >= parseDecimal(booking.netPrice);
+    const nextStatus = fullyPaid ? ("COMPLETED" as const) : ("ACTIVE" as const);
+
+    await tx
+      .update(bookings)
+      .set({ status: nextStatus, updatedAt: new Date() })
+      .where(eq(bookings.id, booking.id));
+
+    if (fullyPaid) {
+      await changeUnitStatusInTx(
+        tx,
+        {
+          unitId: unit.id,
+          expectedVersion: unit.version,
+          toStatus: "SOLD",
+          bookingRef: booking.bookingNo,
+          soldPricePkr: booking.netPrice,
+          reason: `Discount approved and booking ${booking.bookingNo} paid in full`,
+        },
+        session.user,
+      );
+
+      const partyRows = await tx
+        .select({ clientId: bookingParties.clientId })
+        .from(bookingParties)
+        .where(eq(bookingParties.bookingId, booking.id))
+        .orderBy(asc(bookingParties.sortOrder));
+
+      const [saleRecord] = await tx
+        .insert(sales)
+        .values({
+          unitId: unit.id,
+          clientId: booking.clientId,
+          bookingId: booking.id,
+          serialNo: booking.serialNo,
+          applicationFormNo: booking.applicationFormNo,
+          registrationNo: booking.registrationNo,
+          salePrice: booking.netPrice,
+          soldAt: new Date(),
+          notes: `Completed booking ${booking.bookingNo} after discount approval`,
+          status: "ACTIVE",
+          createdBy: session.user.id,
+        })
+        .returning({ id: sales.id });
+      if (saleRecord) {
+        await insertSaleParties(
+          tx,
+          saleRecord.id,
+          partyRows.map((row) => row.clientId),
+        );
+      }
+    }
+
+    await tx.insert(auditLog).values({
+      actorId: session.user.id,
+      entity: "booking",
+      entityId: booking.id,
+      action: "DISCOUNT_APPROVE",
+      after: {
+        bookingNo: booking.bookingNo,
+        unitId: booking.unitId,
+        discountType: booking.discountType,
+        discountValue: booking.discountValue,
+        discountReason: booking.discountReason,
+        netPrice: booking.netPrice,
+        status: nextStatus,
+      },
+    });
+
+    return { bookingId: booking.id, unitId: booking.unitId, status: nextStatus };
+  });
+
+  logger.info(
+    { bookingId: result.bookingId, actorId: session.user.id },
+    "discount approved",
+  );
+  revalidateSalesPaths(result.unitId, result.bookingId);
+  return result;
+}
+
+export async function rejectDiscount(input: unknown) {
+  const parsed = parseInput(rejectDiscountSchema, input);
+  const session = await requireSession();
+  assertCan(session.user.role, "sales.large_discount");
+
+  const result = await db.transaction(async (tx) => {
+    const [booking] = await tx
+      .select()
+      .from(bookings)
+      .where(eq(bookings.id, parsed.bookingId))
+      .for("update");
+
+    if (!booking) throw new NotFoundError("Booking not found");
+    if (booking.status !== "PENDING_DISCOUNT") {
+      throw new ValidationError(
+        "Only bookings waiting for discount approval can be rejected.",
+      );
+    }
+
+    const [unit] = await tx
+      .select()
+      .from(units)
+      .where(eq(units.id, booking.unitId))
+      .for("update");
+    if (!unit) throw new NotFoundError("Unit not found");
+    await assertNoOpenTransfer(tx, unit.id);
+
+    const now = new Date();
+    await tx
+      .update(payments)
+      .set({
+        isVoided: true,
+        voidedAt: now,
+        voidedReason: parsed.reason,
+        voidedBy: session.user.id,
+        updatedAt: now,
+      })
+      .where(and(eq(payments.bookingId, booking.id), eq(payments.isVoided, false)));
+
+    await tx
+      .update(installments)
+      .set({ status: "CANCELLED", updatedAt: now })
+      .where(
+        and(
+          eq(installments.bookingId, booking.id),
+          sql`${installments.status} IN ('PENDING', 'PARTIAL', 'OVERDUE')`,
+        ),
+      );
+
+    await tx
+      .update(commissions)
+      .set({ status: "CANCELLED", updatedAt: now })
+      .where(eq(commissions.bookingId, booking.id));
+
+    await tx
+      .update(bookings)
+      .set({
+        status: "CANCELLED",
+        paidTotal: "0.00",
+        updatedAt: now,
+      })
+      .where(eq(bookings.id, booking.id));
+
+    await changeUnitStatusInTx(
+      tx,
+      {
+        unitId: unit.id,
+        expectedVersion: unit.version,
+        toStatus: "AVAILABLE",
+        reason: parsed.reason,
+      },
+      session.user,
+    );
+
+    await tx.insert(auditLog).values({
+      actorId: session.user.id,
+      entity: "booking",
+      entityId: booking.id,
+      action: "DISCOUNT_REJECT",
+      after: {
+        bookingNo: booking.bookingNo,
+        unitId: booking.unitId,
+        reason: parsed.reason,
+        status: "CANCELLED",
+      },
+    });
+
+    return { bookingId: booking.id, unitId: booking.unitId };
+  });
+
+  logger.info(
+    { bookingId: result.bookingId, actorId: session.user.id },
+    "discount rejected",
+  );
   revalidateSalesPaths(result.unitId, result.bookingId);
   return result;
 }

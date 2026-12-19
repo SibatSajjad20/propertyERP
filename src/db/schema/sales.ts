@@ -293,7 +293,7 @@ export const bookings = pgTable(
     index("bookings_status_created_at_idx").on(table.status, table.createdAt),
     uniqueIndex("bookings_one_active_per_unit_idx")
       .on(table.unitId)
-      .where(sql`${table.status} = 'ACTIVE'`),
+      .where(sql`${table.status} in ('ACTIVE', 'PENDING_DISCOUNT')`),
   ],
 );
 

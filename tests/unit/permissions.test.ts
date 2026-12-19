@@ -35,6 +35,7 @@ const allowed: Record<UserRole, ReadonlySet<string>> = {
     "reports.read",
     "sales.read",
     "sales.create",
+    "sales.correct_imported",
     "commissions.read",
     "commissions.manage",
     "customers.read",
@@ -67,6 +68,7 @@ const allowed: Record<UserRole, ReadonlySet<string>> = {
     "reports.read",
     "sales.read",
     "sales.create",
+    "sales.correct_imported",
     "commissions.read",
     "commissions.manage",
     "customers.read",
@@ -120,6 +122,14 @@ describe("permission matrix", () => {
     expect(can("INVENTORY_MANAGER", "bookings.cancel")).toBe(false);
     expect(can("SALES", "sales.buyback")).toBe(false);
     expect(can("INVENTORY_MANAGER", "sales.buyback")).toBe(false);
+    expect(can("SALES", "sales.correct_imported")).toBe(true);
+    expect(can("INVENTORY_MANAGER", "sales.correct_imported")).toBe(true);
+    expect(can("ADMIN", "sales.correct_imported")).toBe(true);
+    expect(can("ADMIN", "requests.read")).toBe(true);
+    expect(can("SALES", "requests.read")).toBe(false);
+    expect(can("INVENTORY_MANAGER", "requests.read")).toBe(false);
+    expect(can("SALES", "sales.large_discount")).toBe(false);
+    expect(can("INVENTORY_MANAGER", "sales.large_discount")).toBe(false);
     expect(can("SALES", "biometrics.override")).toBe(false);
     expect(can("INVENTORY_MANAGER", "biometrics.override")).toBe(false);
     expect(can("SALES", "biometrics.revoke")).toBe(false);

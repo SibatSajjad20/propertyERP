@@ -34,6 +34,7 @@ export async function changeUnitStatusInTx(
   tx: UnitTx,
   parsed: ChangeUnitStatusInput,
   sessionUser: { id: string | null; role: UserRole },
+  options?: { importedSaleCorrection?: boolean },
 ) {
   assertCan(sessionUser.role, "units.change_status");
 
@@ -58,7 +59,11 @@ export async function changeUnitStatusInTx(
 
   const reversing = current.status === "SOLD" && parsed.toStatus === "AVAILABLE";
   if (reversing) {
-    assertCan(sessionUser.role, "units.reverse_sale");
+    if (options?.importedSaleCorrection) {
+      assertCan(sessionUser.role, "sales.correct_imported");
+    } else {
+      assertCan(sessionUser.role, "units.reverse_sale");
+    }
     if (!parsed.reason || parsed.reason.length < REVERSE_REASON_MIN) {
       throw new ValidationError(REVERSE_REASON_MESSAGE);
     }
@@ -177,7 +182,9 @@ export async function changeUnitStatusInTx(
     entity: "unit",
     entityId: current.id,
     action: reversing
-      ? "REVERSE_SALE"
+      ? options?.importedSaleCorrection
+        ? "IMPORT_SALE_CORRECT"
+        : "REVERSE_SALE"
       : parsed.toStatus === "SOLD"
         ? "SALE"
         : "STATUS_CHANGE",

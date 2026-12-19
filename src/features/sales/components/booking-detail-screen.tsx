@@ -48,8 +48,10 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
+  DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { DatePicker } from "@/components/ui/date-picker";
 import { MoneyInput } from "@/components/ui/money-input";
@@ -66,7 +68,12 @@ import { formatDecimal, formatPkr, parseDecimal, summarizePricing } from "@/lib/
 import { cn } from "@/lib/cn";
 import { toast } from "sonner";
 import type { UserRole, PaymentMethod, DocumentType } from "@/db/schema/enums";
-import { recordPayment, returnBooking } from "../actions";
+import {
+  approveDiscount,
+  recordPayment,
+  rejectDiscount,
+  returnBooking,
+} from "../actions";
 import { allocatePayment, calculateRefund } from "../calculator";
 import { getPaymentAllocationLabel } from "@/features/installments/calculator";
 import {
@@ -149,6 +156,9 @@ export function BookingDetailScreen({
   // Dialog states
   const [recordPaymentOpen, setRecordPaymentOpen] = React.useState(false);
   const [returnBookingOpen, setReturnBookingOpen] = React.useState(false);
+  const [discountRejectOpen, setDiscountRejectOpen] = React.useState(false);
+  const [discountRejectReason, setDiscountRejectReason] = React.useState("");
+  const [discountBusy, setDiscountBusy] = React.useState(false);
   const [returnBioGate, setReturnBioGate] = React.useState<BiometricGateState>({
     ready: false,
     requiresVerification: false,
@@ -371,6 +381,7 @@ export function BookingDetailScreen({
 
   const isAdmin = role === "ADMIN";
   const isActive = booking.status === "ACTIVE";
+  const isPendingDiscount = booking.status === "PENDING_DISCOUNT";
   const pricingArea = effectivePricingArea(booking.grossAreaSqft, booking.netAreaSqft);
   const pricingSummary = React.useMemo(
     () =>
@@ -530,11 +541,13 @@ export function BookingDetailScreen({
   const statusTone =
     booking.status === "ACTIVE"
       ? "primary"
-      : booking.status === "COMPLETED"
-        ? "available"
-        : booking.status === "CANCELLED"
-          ? "sold"
-          : "neutral";
+      : booking.status === "PENDING_DISCOUNT"
+        ? "warn"
+        : booking.status === "COMPLETED"
+          ? "available"
+          : booking.status === "CANCELLED"
+            ? "sold"
+            : "neutral";
 
   return (
     <div className="space-y-6">
@@ -547,7 +560,10 @@ export function BookingDetailScreen({
           <span className="flex items-center gap-1.5">
             {booking.isJoint ? <JointBadge /> : null}
             <Pill tone={statusTone}>
-              {booking.status} · {booking.paidPercent}% paid
+              {booking.status === "PENDING_DISCOUNT"
+                ? "Pending discount"
+                : booking.status}{" "}
+              · {booking.paidPercent}% paid
             </Pill>
           </span>
         }
@@ -597,12 +613,14 @@ export function BookingDetailScreen({
                   Down payment receipt
                 </DropdownMenuItem>
 
-                <DropdownMenuItem asChild>
-                  <Link href={`/agreements?bookingId=${booking.id}` as never}>
-                    <FileText weight="light" className="mr-2 size-4 text-ink-muted" />
-                    Agreement
-                  </Link>
-                </DropdownMenuItem>
+                {!isPendingDiscount && (
+                  <DropdownMenuItem asChild>
+                    <Link href={`/agreements?bookingId=${booking.id}` as never}>
+                      <FileText weight="light" className="mr-2 size-4 text-ink-muted" />
+                      Agreement
+                    </Link>
+                  </DropdownMenuItem>
+                )}
 
                 {isActive && isAdmin && (
                   <>
@@ -659,6 +677,57 @@ export function BookingDetailScreen({
           </div>
         }
       />
+
+      {isPendingDiscount && (
+        <div className="rounded-[10px] border border-reserved/35 bg-reserved/10 px-4 py-3 text-[13px]">
+          <p className="font-semibold text-ink">Waiting for discount approval</p>
+          <p className="mt-1 text-ink-muted">
+            This booking used a discount above 10%. The unit stays booked. You can view
+            the booking, but you cannot record more payments or create an agreement until
+            an Administrator approves the discount.
+            {booking.discountReason ? ` Reason given: ${booking.discountReason}` : ""}
+          </p>
+          {isAdmin && (
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={discountBusy}
+                onClick={() => {
+                  setDiscountRejectReason("");
+                  setDiscountRejectOpen(true);
+                }}
+              >
+                Reject discount
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                disabled={discountBusy}
+                loading={discountBusy}
+                onClick={async () => {
+                  setDiscountBusy(true);
+                  try {
+                    await approveDiscount({ bookingId: booking.id });
+                    toast.success("Discount approved. The booking is now active.");
+                    router.refresh();
+                  } catch (err: unknown) {
+                    toast.error(
+                      err instanceof Error
+                        ? err.message
+                        : "Could not approve the discount.",
+                    );
+                  } finally {
+                    setDiscountBusy(false);
+                  }
+                }}
+              >
+                Approve discount
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Partial Down Payment Pending Banner */}
       {isActive &&
@@ -2023,6 +2092,63 @@ export function BookingDetailScreen({
               disabled={togglingExempt || exemptReason.trim().length < 5}
             >
               {togglingExempt ? "Saving…" : "Confirm Policy Change"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={discountRejectOpen} onOpenChange={setDiscountRejectOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Reject discount</DialogTitle>
+            <DialogDescription>
+              The booking will be cancelled, recorded payments will be voided, and the
+              unit will return to Available.
+            </DialogDescription>
+          </DialogHeader>
+          <div>
+            <Label htmlFor="booking-reject-discount-reason">Reason</Label>
+            <Textarea
+              id="booking-reject-discount-reason"
+              value={discountRejectReason}
+              onChange={(e) => setDiscountRejectReason(e.target.value)}
+              placeholder="Why this discount cannot be approved"
+              className="mt-1"
+            />
+          </div>
+          <DialogFooter>
+            <Button
+              variant="secondary"
+              size="md"
+              onClick={() => setDiscountRejectOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              size="md"
+              disabled={discountBusy || discountRejectReason.trim().length < 10}
+              loading={discountBusy}
+              onClick={async () => {
+                setDiscountBusy(true);
+                try {
+                  await rejectDiscount({
+                    bookingId: booking.id,
+                    reason: discountRejectReason,
+                  });
+                  toast.success("Discount rejected. The unit is available again.");
+                  setDiscountRejectOpen(false);
+                  router.refresh();
+                } catch (err: unknown) {
+                  toast.error(
+                    err instanceof Error ? err.message : "Could not reject the discount.",
+                  );
+                } finally {
+                  setDiscountBusy(false);
+                }
+              }}
+            >
+              Reject discount
             </Button>
           </DialogFooter>
         </DialogContent>

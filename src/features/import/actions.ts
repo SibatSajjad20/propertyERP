@@ -32,14 +32,13 @@ import { commitImportSchema, importPreviewSchema, rollbackBatchSchema } from "./
 import type { CleanedImportRow, ColumnMapping, ImportMode } from "./types";
 import { IMPORT_CHUNK_SIZE } from "./types";
 import { validateImportBatch, type ImportDbContext } from "./validation";
+import { IMPORT_SOLD_CLIENT_CNIC, IMPORT_SOLD_REFERENCE } from "./sold-placeholder";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 function asAuditJson(row: object): Record<string, unknown> {
   return JSON.parse(JSON.stringify(row)) as Record<string, unknown>;
 }
-
-const IMPORT_SOLD_CLIENT_CNIC = "99999-0000000-1";
 
 async function ensureImportedSoldSale(
   tx: Tx,
@@ -116,7 +115,7 @@ async function ensureImportedSoldSale(
       soldAt: args.unit.soldAt ?? args.now,
       notes: buyerNote,
       paymentMethod: "CASH",
-      reference: "Excel import SOLD",
+      reference: IMPORT_SOLD_REFERENCE,
       salesAgent: args.actorName,
       bookingOffice: "SARDAR'S MALL",
       status: "ACTIVE",

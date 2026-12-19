@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { createColumnHelper, tableFeatures, useTable } from "@tanstack/react-table";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { DotsThree, Eye, PencilSimple } from "@phosphor-icons/react";
+import { ArrowUUpLeft, DotsThree, Eye, PencilSimple } from "@phosphor-icons/react";
 import { UnitStatusBadge } from "@/components/ui/unit-status-badge";
 import {
   DropdownMenu,
@@ -52,6 +52,7 @@ export interface InventoryTableProps {
   canReverse?: boolean;
   onRowClick: (row: InventoryRow) => void;
   onEdit?: (row: InventoryRow) => void;
+  onCorrectImportedSale?: (row: InventoryRow) => void;
   onSort: (field: InventorySortField) => void;
   emptyMessage: string;
   onNearEnd?: () => void;
@@ -65,6 +66,7 @@ export function InventoryTable({
   canManage = false,
   onRowClick,
   onEdit,
+  onCorrectImportedSale,
   onSort,
   emptyMessage,
   onNearEnd,
@@ -185,7 +187,7 @@ export function InventoryTable({
                   <DotsThree weight="light" className="size-4" />
                 </button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-36">
+              <DropdownMenuContent align="end" className="w-52">
                 <DropdownMenuItem onClick={() => onRowClick(row.original)}>
                   <Eye weight="light" className="mr-2 size-3.5 text-ink-muted" />
                   View details
@@ -199,6 +201,15 @@ export function InventoryTable({
                     Edit unit
                   </DropdownMenuItem>
                 )}
+                {row.original.isImportedSale && onCorrectImportedSale && (
+                  <DropdownMenuItem onClick={() => onCorrectImportedSale(row.original)}>
+                    <ArrowUUpLeft
+                      weight="light"
+                      className="mr-2 size-3.5 text-ink-muted"
+                    />
+                    Correct imported sale
+                  </DropdownMenuItem>
+                )}
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
@@ -207,7 +218,7 @@ export function InventoryTable({
     );
 
     return helper.columns(cols);
-  }, [showSoldOn, canManage, onRowClick, onEdit]);
+  }, [showSoldOn, canManage, onRowClick, onEdit, onCorrectImportedSale]);
 
   const table = useTable({
     features: inventoryTableFeatures,

@@ -490,6 +490,21 @@ export const createDirectSaleSchema = z
     refineInstrument(data.paymentMethod, data.chequeNo, data.bank, ctx);
   });
 
+export const correctImportedSaleSchema = z.object({
+  unitId: z.string().uuid(),
+  expectedVersion: z.number().int().positive(),
+  reason: z.string().trim().min(10, "A reason of at least 10 characters is required"),
+});
+
+export const approveDiscountSchema = z.object({
+  bookingId: z.string().uuid(),
+});
+
+export const rejectDiscountSchema = z.object({
+  bookingId: z.string().uuid(),
+  reason: z.string().trim().min(10, "A reason of at least 10 characters is required"),
+});
+
 export const buybackSaleSchema = z.object({
   unitId: z.string().uuid(),
   saleId: z.string().uuid().optional(),
@@ -515,6 +530,9 @@ export type RecordPaymentInput = z.infer<typeof recordPaymentSchema>;
 export type ReturnBookingInput = z.infer<typeof returnBookingSchema>;
 export type JointBuyerInput = z.infer<typeof jointBuyerSchema>;
 export type CreateDirectSaleInput = z.infer<typeof createDirectSaleSchema>;
+export type CorrectImportedSaleInput = z.infer<typeof correctImportedSaleSchema>;
+export type ApproveDiscountInput = z.infer<typeof approveDiscountSchema>;
+export type RejectDiscountInput = z.infer<typeof rejectDiscountSchema>;
 export type BuybackSaleInput = z.infer<typeof buybackSaleSchema>;
 export type BookingCommissionInput = z.infer<typeof bookingCommissionSchema>;
 export type RecordCommissionPayoutInput = z.infer<typeof recordCommissionPayoutSchema>;

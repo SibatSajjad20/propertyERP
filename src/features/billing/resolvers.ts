@@ -1009,7 +1009,8 @@ export async function resolveSaleReceipt(
     areaSqft: area,
     stamp: resolveReceiptStamp({
       source: "sale",
-      isCancelledOrReversed: saleRow.status === "BOUGHT_BACK",
+      isCancelledOrReversed:
+        saleRow.status === "BOUGHT_BACK" || saleRow.status === "CORRECTED",
     }),
     narration: buildReceiptNarration({
       clientName: saleRow.clientName,

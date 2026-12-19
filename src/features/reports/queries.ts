@@ -10,6 +10,7 @@ import {
   inArray,
   isNull,
   lte,
+  ne,
   or,
   sql,
 } from "drizzle-orm";
@@ -554,7 +555,7 @@ export async function getSoldUnitsReport(
     const hasCustomDates = Boolean(filters.startDate || filters.endDate);
     const hasExplicitPreset = Boolean(filters.preset && filters.preset !== "this_month");
 
-    const conditions = [];
+    const conditions = [ne(sales.status, "CORRECTED")];
     if (!hasSearch || hasExplicitPreset || hasCustomDates) {
       conditions.push(gte(sales.soldAt, startDate), lte(sales.soldAt, endDate));
     }
@@ -1573,6 +1574,7 @@ export async function getClientLedgerReport(
     }
 
     for (const s of clientSales) {
+      if (s.status === "CORRECTED") continue;
       if (!seenUnits.has(s.unitId)) {
         seenUnits.add(s.unitId);
         associatedUnits.push({

@@ -312,9 +312,9 @@ export async function listBillingReceipts(): Promise<BillingReceiptListItem[]> {
       bookingNo: s.applicationFormNo,
       stamp: resolveReceiptStamp({
         source: "sale",
-        isCancelledOrReversed: s.status === "BOUGHT_BACK",
+        isCancelledOrReversed: s.status === "BOUGHT_BACK" || s.status === "CORRECTED",
       }),
-      isVoided: s.status === "BOUGHT_BACK",
+      isVoided: s.status === "BOUGHT_BACK" || s.status === "CORRECTED",
     });
   }
 

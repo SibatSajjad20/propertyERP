@@ -78,6 +78,9 @@ export function BookingsScreen({ initialData }: BookingsScreenProps) {
   const completedCount = initialData.rows.filter((r) => r.status === "COMPLETED").length;
   const returnedCount = initialData.rows.filter((r) => r.status === "RETURNED").length;
   const cancelledCount = initialData.rows.filter((r) => r.status === "CANCELLED").length;
+  const pendingDiscountCount = initialData.rows.filter(
+    (r) => r.status === "PENDING_DISCOUNT",
+  ).length;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col space-y-5">
@@ -153,6 +156,17 @@ export function BookingsScreen({ initialData }: BookingsScreenProps) {
                   All{" "}
                   <span className="ml-1 text-[11px] opacity-70">
                     ({initialData.rows.length})
+                  </span>
+                </span>
+              ),
+            },
+            {
+              value: "PENDING_DISCOUNT",
+              label: (
+                <span>
+                  Pending{" "}
+                  <span className="ml-1 text-[11px] opacity-70">
+                    ({pendingDiscountCount})
                   </span>
                 </span>
               ),
@@ -278,6 +292,9 @@ export function BookingsScreen({ initialData }: BookingsScreenProps) {
                       </div>
                     </td>
                     <td className="px-4 py-2.5">
+                      {row.status === "PENDING_DISCOUNT" && (
+                        <Pill tone="warn">Pending discount</Pill>
+                      )}
                       {row.status === "ACTIVE" && <Pill tone="primary">Active</Pill>}
                       {row.status === "COMPLETED" && (
                         <Pill tone="available">Completed</Pill>
